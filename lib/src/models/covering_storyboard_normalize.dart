@@ -145,15 +145,13 @@ SplayTreeMap<int, TimelineExposure> _withTheEdgesTheCutOwes(
 /// frames: the panels tiling the conte, with the holds its のりしろ asks of
 /// them — a [blank] one where nothing of it is in the conte.
 ///
-/// No block is lost to it. ↩️Two were, in the cut pressed and in each linked
-/// with it (상담 2027-01-01):
+/// ⚠️One past the conte's end is none of its panels: the cut ends where the
+/// last of them does by then ([cutLengthToTheLastBlockOf]).
 ///
-/// - One past the conte's end stays where it is, as the store leaves one
-///   (the REFUSES clause above). That is why the holds are laid here: the
-///   store tiles no row with such a block, and the のりしろ was empty.
-/// - One that ends in the のりしろ before the conte has a frame of it, in
-///   front of what follows ([panelsFromTheConteStart]). It folded onto the
-///   conte's first frame, under the one that stands there.
+/// ↩️One that ends in the のりしろ before the conte was lost: it folded onto
+/// the conte's first frame, under the one that stands there. It has a frame
+/// of the conte now, in front of what follows ([panelsFromTheConteStart] ·
+/// 상담 2027-01-01).
 SplayTreeMap<int, TimelineExposure> timelineMadeAConte(
   SplayTreeMap<int, TimelineExposure> timeline, {
   required int cutDuration,
@@ -169,10 +167,7 @@ SplayTreeMap<int, TimelineExposure> timelineMadeAConte(
   return _withTheEdgesTheCutOwes(
     tiled ?? {conteStart: blank()},
     handles: handles,
-  )..addAll({
-    for (final MapEntry(key: start, value: block) in timeline.entries)
-      if (!block.ghost && start >= conteStart + cutDuration) start: block,
-  });
+  );
 }
 
 const _panelHold = TimelineRunEdgeMark(mode: TimelineRunEdgeMode.hold);

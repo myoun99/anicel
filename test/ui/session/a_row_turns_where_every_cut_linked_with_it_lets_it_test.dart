@@ -131,10 +131,11 @@ void main() {
     expect([for (final id in [one, two]) cutOf(s, id).layers], layers);
   });
 
+  // 🗣️유저 2027-01-02: 「콘티로 바꾼 순간 길어지도록. 그게 직관적이니까」.
   for (final past in ['one', 'every']) {
     for (final pressed in ['here', 'there']) {
-      test('🚨a cut with $past block past its end keeps it as its row is made '
-          'the conte from $pressed', () {
+      test('🚨a cut with $past block past its end is as long as to hold it '
+          'once its row is made the conte from $pressed', () {
         final (:s, :one, :two, :row, :there) = linkedCuts(shown: 1);
         final end = cutOf(s, one).duration;
         final lane = cutOf(s, one).layers.byId(row)!.timeline;
@@ -142,13 +143,15 @@ void main() {
           layer: cutOf(s, one).layers.byId(row)!.copyWith(
             timeline: {
               if (past == 'one') 0: lane[0]!,
-              end + 2: lane[2]!,
+              end + 2: lane[2]!.copyWith(length: 3),
             },
           ),
         );
         final was = blocks(s, one, row);
         expect(was, contains(end + 2), reason: '⛔premise');
-        final layers = [for (final id in [one, two]) cutOf(s, id).layers];
+        s.repository.updateCutLeadingGap(cutId: two, leadingGapFrames: 2);
+        final cuts = [cutOf(s, one), cutOf(s, two)];
+        final steps = s.historyManager.undoCount;
 
         s.layerSwitches.changeLayerKind(
           pressed == 'here' ? row : there,
@@ -156,14 +159,46 @@ void main() {
         );
 
         expect(cutOf(s, one).layers.byId(row)!.kind, LayerKind.storyboard);
-        expect(blocks(s, one, row), {if (past == 'every') 0: 0, ...was});
+        expect(
+          (cutOf(s, one).duration, cutOf(s, two).duration),
+          (end + 5, cuts.last.duration),
+          reason: 'each to its own last block',
+        );
+        expect(
+          cutOf(s, two).leadingGapFrames,
+          0,
+          reason: 'the cut after it gives way as to its end line',
+        );
+        expect(blocks(s, one, row).keys, [0, end + 2]);
+        expect(blocks(s, one, row)[end + 2], was[end + 2]);
         expect(uncovered(s, one, row), isEmpty);
         expect(uncovered(s, two, there), isEmpty);
+        expect(s.historyManager.undoCount, steps + 1);
         s.historyManager.undo();
-        expect([for (final id in [one, two]) cutOf(s, id).layers], layers);
+        expect([cutOf(s, one), cutOf(s, two)], cuts);
       });
     }
   }
+
+  test('a cut is as long as it was where its row\'s last block starts in it, '
+      'however far that runs', () {
+    final (:s, :one, two: _, :row, there: _) = linkedCuts(shown: 1);
+    final end = cutOf(s, one).duration;
+    final lane = cutOf(s, one).layers.byId(row)!.timeline;
+    s.repository.replaceLayer(
+      layer: cutOf(s, one).layers.byId(row)!.copyWith(
+        timeline: {
+          0: lane[0]!,
+          end - 1: lane[2]!.copyWith(length: 4),
+        },
+      ),
+    );
+
+    s.layerSwitches.changeLayerKind(row, LayerKind.storyboard);
+
+    expect(cutOf(s, one).layers.byId(row)!.kind, LayerKind.storyboard);
+    expect(cutOf(s, one).duration, end);
+  });
 
   // 상담 2027-01-01: the conte starts after the のりしろ an O.L arriving asks
   // for, and its first and last panels hold over it — which the store gives
@@ -206,10 +241,20 @@ void main() {
 
         for (final (id, its) in [(one, row), (two, there)]) {
           final lane = cutOf(s, id).layers.byId(its)!.timeline;
-          expect(lane[ends[id]! + beyond]?.frameId, bank[2]!.frameId);
+          final handles = cutTransitionHandlesIn(
+            s.repository.requireProject(),
+            id,
+          );
+          final end = handles.head + cutOf(s, id).duration;
+          final last = drawingBlocks(
+            lane,
+          ).lastWhere((block) => !block.entry.ghost);
+          expect(last.entry.frameId, bank[2]!.frameId);
+          expect(last.endIndexExclusive, end, reason: 'the cut ends with it');
+          expect(end, greaterThan(ends[id]! + beyond), reason: '$id');
           expect(
             [
-              for (var at = 0; at < ends[id]! + (id == one ? 2 : 0); at += 1)
+              for (var at = 0; at < end + handles.tail; at += 1)
                 if (exposedFrameIdAt(lane, at) == null) at,
             ],
             isEmpty,

@@ -3197,7 +3197,7 @@ class EditorSessionManager extends ChangeNotifier
   late final FoldersAndAttachments folders = FoldersAndAttachments(project: this, selection: this, changes: this, controllers: activeCutControllers, activeCut: _activeCutEdits, handOffOnFolderFold: standing.handOffCurrentRowOnFolderFold, keepStandingShown: standing.keepStandingShown, layerVerbs: layerVerbs);
 
   // The layer switches (Round 6): eye, mute, audio, blend mode, target kind.
-  late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo);
+  late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo, setCutLength: edgeDrag.setCutLength);
 
   // What a hand does to the layers inside a cel.
   late final CelLayerVerbs celLayers = CelLayerVerbs(project: this, changes: this, renderCaches: renderCaches, dragPreview: dragPreview, strokeInFlight: () => strokeInFlight);

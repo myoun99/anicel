@@ -11,7 +11,8 @@ import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
 import '../../models/layer_section_defaults.dart' show firstUnusedLayerName;
 import '../../models/project.dart';
-import '../../models/timeline_coverage.dart' show exposedFrameIdAt;
+import '../../models/timeline_coverage.dart'
+    show drawingBlocks, exposedFrameIdAt;
 import '../../models/timeline_exposure.dart';
 import '../../models/track_transitions.dart' show cutTransitionHandlesIn;
 import '../project_lookup.dart' show requireCut, requireLayerAnywhere;
@@ -196,6 +197,31 @@ Layer bornRowOfKind(
               )
             : createDefaultAnimationLayer(layerId: layerId, cut: cut))
         .copyWith(mark: LayerMark.bornOfKind(kind));
+
+/// How long the cut of [row] is once [row] is its conte: to the end of the
+/// last block, where one starts past the cut's own.
+///
+/// 🗣️a-row-made-conte-takes-its-cut-to-its-last-block (유저 2027-01-02):
+/// 「컷이 거기까지 길어짐. 근데 애초에 콘티로 바꾼 순간 길어지도록. 그게
+/// 직관적이니까」. ↩️Such a block stood past the conte's end, and the cut went
+/// out to it at the first comma after.
+int cutLengthToTheLastBlockOf(
+  Project project,
+  ({CutId cutId, LayerId layerId}) row,
+) {
+  final layer = requireLayerAnywhere(project, row.layerId);
+  final duration = requireCut(project, row.cutId).duration;
+  // A synced row's timing is its base's.
+  final last = isSyncedAttachedLayer(layer)
+      ? null
+      : drawingBlocks(
+          layer.timeline,
+        ).where((block) => !block.entry.ghost).lastOrNull;
+  final head = cutTransitionHandlesIn(project, row.cutId).head;
+  return last == null || last.startIndex < head + duration
+      ? duration
+      : last.endIndexExclusive - head;
+}
 
 /// The row [row] laid over the whole of its cut, as one that turns into the
 /// conte is.

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../models/attached_layer_resolve.dart'
     show groupFoldOpen, isSyncedAttachedLayer, ridesInAMode;
 import '../../models/attached_mode.dart';
@@ -19,13 +21,14 @@ import '../../services/commands/update_layer_kind_command.dart'
 import '../../services/commands/update_layer_matte_command.dart';
 import '../../services/commands/update_layer_timesheet_command.dart';
 import '../../services/editing/default_layer_helpers.dart'
-    show rowCoveringItsCut;
+    show cutLengthToTheLastBlockOf, rowCoveringItsCut;
 
 import '../../services/project_lookup.dart'
     show
         cutWritingRow,
         eachSyncOnce,
         layerAnywhereOrNull,
+        requireCut,
         requireLayerAnywhere,
         rowTwirlsOf,
         stackWritingRow;
@@ -54,12 +57,14 @@ class LayerSwitchVerbs {
     required FrameIds frameIds,
     required ActiveCutControllers controllers,
     required VisibilitySolo solo,
+    required void Function(Cut cut, int length) setCutLength,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
        _frameIds = frameIds,
        _controllers = controllers,
-       _solo = solo;
+       _solo = solo,
+       _setCutLength = setCutLength;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -67,6 +72,9 @@ class LayerSwitchVerbs {
   final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
   final VisibilitySolo _solo;
+
+  /// A cut's end line dragged there (`EdgeDragVerbs.setCutLength`).
+  final void Function(Cut cut, int length) _setCutLength;
 
   void toggleLayerVisibility(LayerId layerId) => _setEyesByHand(
     endsTheSolo: _rowAnywhere(layerId).kind.hasPictureEye,
@@ -543,9 +551,11 @@ class LayerSwitchVerbs {
   }
 
   /// Lays each row that turns into the conte with the row
-  /// ([cutId], [layerId]) over the whole of its cut ([rowCoveringItsCut]) —
-  /// once for a cut shown in several timelines ([eachSyncOnce]). ↩️The one
-  /// pressed alone was: the others were contes with holes.
+  /// ([cutId], [layerId]) over the whole of its cut ([rowCoveringItsCut]),
+  /// which ends where the last block of them does by then
+  /// ([cutLengthToTheLastBlockOf]) — once for a cut shown in several
+  /// timelines ([eachSyncOnce]). ↩️The one pressed alone was: the others were
+  /// contes with holes.
   void _coverEachCut(CutId cutId, LayerId layerId) {
     final project = _project.repository.requireProject();
     final turning = rowsTurningTogether(
@@ -557,6 +567,17 @@ class LayerSwitchVerbs {
     final cuts = eachSyncOnce(project, [
       for (final row in turning) row.cutId,
     ], standing: cutId);
+    for (final id in cuts) {
+      // Each as the ones before it left the track.
+      final now = _project.repository.requireProject();
+      _setCutLength(
+        requireCut(now, id),
+        [
+          for (final row in turning)
+            if (row.cutId == id) cutLengthToTheLastBlockOf(now, row),
+        ].reduce(math.max),
+      );
+    }
     for (final row in turning) {
       if (!cuts.contains(row.cutId)) {
         continue;
