@@ -6,6 +6,7 @@ import 'layer_effect.dart'
         sameEffectChainShape;
 import 'layer_id.dart';
 import 'layer_kind.dart';
+import 'media_reference.dart';
 
 /// What a row is set to that every row 겸용 with it is set to as well — what
 /// shows of it, on the canvas, on the sheet or on the row — in the order the
@@ -19,6 +20,10 @@ enum RowSetting {
   matte,
   opacity,
   layerColor,
+
+  /// The file its cels are made of ([MediaReference.file]), or that they are
+  /// of none — where each row stands its picture is its own.
+  file,
   transformSwitch,
   transformBasis,
 
@@ -38,6 +43,7 @@ enum RowSetting {
     matte => a.matte == b.matte,
     opacity => a.opacity == b.opacity,
     layerColor => a.layerColor == b.layerColor,
+    file => a.mediaReference?.file == b.mediaReference?.file,
     transformSwitch => a.transformEnabled == b.transformEnabled,
     transformBasis => a.transformBasis == b.transformBasis,
     effects => sameEffectChainShape(a.effects, b.effects),
@@ -64,6 +70,12 @@ List<RowSetting> rowSettingsApart(Layer a, Layer b) => [
 /// [there] is the row of [row]'s cut that a row of [origin]'s is linked to,
 /// for what names other rows ([Layer.rowsRead]). A matte lent that reaches
 /// none there leaves [row]'s as it was (`UpdateLayerMatteCommand`).
+///
+/// 🗣️F-374-Q10 (유저 2026-10-17: 「같은 셀을 보는 쓰임을 전부 같이」): the
+/// file is the group's, as the cels are ([ReferenceFile]). ↩️Each kept its
+/// own, or none, over the origin's cels (1.0.1 too, 2027-01-02): a movie's
+/// row made one with a drawn one showed nothing there, its cel holding no
+/// picture of its own.
 Layer rowSetAs(
   Layer origin, {
   required Layer row,
@@ -84,6 +96,7 @@ Layer rowSetAs(
         : matte.copyWith(row: lent),
     opacity: origin.opacity,
     layerColor: origin.layerColor,
+    mediaReference: _shownAs(origin.mediaReference, own: row.mediaReference),
     transformEnabled: origin.transformEnabled,
     transformBasis: origin.transformBasis,
     effects: origin.kind.mirrorsEffects
@@ -91,3 +104,11 @@ Layer rowSetAs(
         : effectChainWithSharedShape(chain, onto: row.effects),
   );
 }
+
+/// What a row that showed its [own] file shows of [origin]'s: the file, from
+/// where the cels have it laid, standing where its own stood — or as the
+/// origin's does, where it had none.
+MediaReference? _shownAs(MediaReference? origin, {MediaReference? own}) =>
+    origin == null || own == null
+    ? origin
+    : own.showing(origin.file).copyWith(laid: origin.laid);

@@ -133,6 +133,7 @@ extension RowSettingWords on RowSetting {
       RowSetting.matte => strings.railMatte,
       RowSetting.opacity => strings.brOpacity,
       RowSetting.layerColor => EffectKind.layerColor.labelFor(language),
+      RowSetting.file => strings.tlLayerReference,
       RowSetting.transformSwitch => ofTransform(strings.tlBypassLaneTemplate),
       RowSetting.transformBasis => ofTransform(strings.tlFxBasisTemplate),
       RowSetting.effects => strings.exApplyLayerFx,

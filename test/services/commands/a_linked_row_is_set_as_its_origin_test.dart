@@ -1,7 +1,10 @@
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
@@ -17,12 +20,15 @@ import 'package:anicel/src/models/row_settings.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_matte.dart';
+import 'package:anicel/src/models/transform_pose.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/commands/convert_to_linked_cut_command.dart';
 import 'package:anicel/src/services/commands/convert_to_linked_cut_plan.dart';
 import 'package:anicel/src/services/project_repository.dart';
 import 'package:anicel/src/ui/text/model_vocabulary.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/reference_to.dart';
 
 /// 🗣️검증/서피스 2026-12-23: a 겸용 변경 of two cuts whose direction rows
 /// were 27% and 100% said only which rows it links, and the 27% was 100%.
@@ -129,6 +135,7 @@ void main() {
     RowSetting.layerColor => row.copyWith(
       layerColor: const LayerColor(main: 0xFFFF0000, sub: 0xFFFFFFFF),
     ),
+    RowSetting.file => row.copyWith(mediaReference: referenceTo('b.png')),
     RowSetting.transformSwitch => row.copyWith(transformEnabled: false),
     RowSetting.transformBasis => row.copyWith(transformBasis: FxBasis.block),
     RowSetting.effects => row.copyWith(
@@ -201,6 +208,85 @@ void main() {
 
       expect(result.told, isEmpty);
       expect(result.row.matte, const TrackMatte(row: LayerId('lent-2')));
+    });
+  });
+
+  /// 🗣️F-374-Q10 (유저 2026-10-17): 「같은 셀을 보는 쓰임을 전부 같이」.
+  group('the file its cels are of', () {
+    TransformPose at(double x) =>
+        TransformPose(center: CanvasPoint(x: x, y: 0));
+
+    test('is the origin\'s, laid where the origin\'s cels have it, and '
+        'stands where the row\'s own stood', () {
+      final result = converted(
+        [
+          row('a-1', 'A').copyWith(
+            mediaReference: referenceTo('a.png').copyWith(
+              pose: at(10),
+              laid: at(3),
+            ),
+          ),
+        ],
+        [
+          row('a-2', 'A').copyWith(
+            mediaReference: referenceTo('b.png').copyWith(pose: at(20)),
+          ),
+        ],
+      );
+
+      expect(result.told, [RowSetting.file]);
+      expect(
+        result.row.mediaReference,
+        referenceTo('a.png').copyWith(pose: at(20), laid: at(3)),
+      );
+    });
+
+    test('is the origin\'s as it stands, for a row of none', () {
+      final shown = referenceTo('a.mp4', frameOffset: 7);
+      final result = converted(
+        [row('a-1', 'A').copyWith(mediaReference: shown)],
+        [row('a-2', 'A')],
+      );
+
+      expect(result.told, [RowSetting.file]);
+      expect(result.row.mediaReference, shown);
+    });
+
+    /// The marks the linked bank has, of a cel each row names its own way —
+    /// the first of the file the origin shows, and the fifth of [target]'s.
+    Map<FrameId, int?> marks({required String target}) {
+      Layer showing(String file, {required int picture}) {
+        final cel = '${picture + 1}';
+        return row('a-$cel', 'A').copyWith(
+          mediaReference: referenceTo(file),
+          frames: [
+            Frame(
+              id: FrameId(cel),
+              duration: 1,
+              name: cel,
+              filePicture: picture,
+            ),
+          ],
+        );
+      }
+
+      final result = converted(
+        [showing('a.gif', picture: 0)],
+        [showing(target, picture: 4)],
+      );
+      return {for (final cel in result.row.frames) cel.id: cel.filePicture};
+    }
+
+    test('is not that of a cel which joins it from a row of another: laid '
+        'again, it would be some other picture', () {
+      expect(marks(target: 'b.gif'), {
+        const FrameId('1'): 0,
+        const FrameId('5'): null,
+      });
+      expect(marks(target: 'a.gif'), {
+        const FrameId('1'): 0,
+        const FrameId('5'): 4,
+      });
     });
   });
 

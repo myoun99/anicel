@@ -327,13 +327,20 @@ final class RowsBeingLinked {
         in resolution.picturesHandedOver.entries) {
       moves(from, to);
     }
+    // Which picture of its file a cel is says nothing on a row of another.
+    final sameFile =
+        origin.origin.mediaReference?.assetPath ==
+        target.target.mediaReference?.assetPath;
     final joiningFrames = <Frame>[];
     for (final frameId in resolution.joiningFrameIds) {
       final under = resolution.joiningUnder[frameId] ?? frameId;
       moves(frameId, under);
       final frame = target.target.frameById(frameId)!;
       joiningFrames.add(
-        under == frameId ? frame : frame.copyWith(id: under),
+        frame.copyWith(
+          id: under,
+          filePicture: sameFile ? frame.filePicture : null,
+        ),
       );
     }
     return [...origin.origin.frames, ...joiningFrames];
