@@ -246,7 +246,9 @@ case "${LANE_TEST_FLUTTER:-ok}" in
   red) [ "$1" = analyze ] && exit 1 ;;
   edit) [ "$1" = analyze ] && echo edited >> a.txt ;;
   commit) [ "$1" = analyze ] && { echo x >> during.txt; git add during.txt; git commit -q -m "during the gates"; } ;;
-  together) [ "$1" = analyze ] && { sleep 3; echo "$(basename "$PWD") analyze done" >> "$LANE_TEST_LOG"; } ;;
+  # Till the tests have begun, or a minute: three seconds were over before
+  # them on a full machine.
+  together) [ "$1" = analyze ] && { for i in $(seq 240); do grep -q 'test/architecture' "$LANE_TEST_LOG" && break; sleep 0.25; done; echo "$(basename "$PWD") analyze done" >> "$LANE_TEST_LOG"; } ;;
   red_arch) [ "$1" = test ] && { echo "[E] the red one"; exit 1; } ;;
   red_named) [ "$1" = test ] && { echo "[E] one that came back green"; echo "[affected] FAILED — batch(es) 1 of 2, exit 1"
     echo "[affected] RED test/a_test.dart · it is red — Expected: true"; echo "[affected] RED test/b_test.dart · and this — late"; exit 1; } ;;
