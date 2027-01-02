@@ -1658,6 +1658,25 @@ gates() {
   crate_gate "$name" "$p"
 }
 
+# Whether the trunk, as it stands in the main checkout, was green in a file
+# the words in $1 are red in: then a red is the lane's, and nothing is run.
+# Its own last landing asked most of them, and every green is kept by what
+# its file read (affected_tests), a landing's with the other bundles'.
+# ↩️A checkout of the trunk was made and furnished first, and its tests run,
+# to hear the same: 18:51 to past 18:58 on 2027-01-02, seven lanes waiting,
+# for two files master had been green in.
+trunk_is_known_green() {
+  local asked left
+  asked="$(mktemp "${TMPDIR:-/tmp}/lane-known.XXXXXX")"
+  cut -f1 "$1" | sort -u >"$asked"
+  left="$(cd "$ROOT" && bash tool/run.sh affected_tests --list --bundle --files-from "$asked" 2>/dev/null)" \
+    || { rm -f "$asked"; return 1; }
+  left="$(comm -23 "$asked" <(tr -d '\r' <<<"$left" | tr '\\' / | sort -u))"
+  rm -f "$asked"
+  [ -n "$left" ] || return 1
+  echo "lane: $TRUNK was green in $(tr '\n' ' ' <<<"$left")— the red is the lane's"
+}
+
 # Whether all that is red in the lane at $2 is a ratchet saying something got
 # BETTER: then its ceilings are lowered and its ledgers' lines taken out here
 # (tool/mend_ratchets.dart, which goes down only), those files are asked
@@ -1710,6 +1729,7 @@ red_as_the_trunk_is() {
   local name="$1" words="$2" place at log theirs mine
   place="$(landing_place)"
   [ -n "$place" ] && [ -s "$words" ] && ! grep -q $'\t$' "$words" || return 1
+  trunk_is_known_green "$words" && return 1
   at="$place-trunk" log="$place-trunk/build/lane-architecture.log"
   echo "lane: the red tests are asked of $TRUNK as it stands"
   [ -f "$at/.git" ] || git -C "$ROOT" worktree add --detach "$at" "$TRUNK" >/dev/null 2>&1 \

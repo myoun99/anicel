@@ -290,6 +290,9 @@ if [ "$(basename "$1")" = affected_tests.dart ]; then
   esac
   shift; echo "$(basename "$PWD") $*" >> "$LANE_TEST_LOG.affected"
   # The near ones a land's gate would ask: LANE_TEST_NEAR of them.
+  # And asked of a list, what is not green with its inputs: all of it, or
+  # nothing where LANE_TEST_TRUNK_GREEN is set.
+  case " $* " in *" --list --bundle --files-from "*) [ -n "${LANE_TEST_TRUNK_GREEN:-}" ] || cat "${@: -1}"; exit 0 ;; esac
   case " $* " in *" --list "*) [ -z "${LANE_TEST_PAST:-}" ] || echo "[affected] read by every test, asked of their own readers: $LANE_TEST_PAST"
     [ -z "${LANE_TEST_UNCHOSEN:-}" ] || { echo "$LANE_TEST_UNCHOSEN"; exit 1; }
     for i in $(seq "${LANE_TEST_NEAR:-0}"); do echo "test/near${i}_test.dart"; done; exit 0 ;; esac
@@ -1367,6 +1370,10 @@ O=$(LANE_TEST_WORDS="$B7" LANE_TEST_TRUNK_WORDS="${B7/404/318}" out "$E/home" la
 has "🚨the same test with another number is the lane's" "$O" "the architecture gate is red"
 O=$(LANE_TEST_WORDS="$A7" out "$E/home" land red2)
 has "green on the trunk, it is the lane's" "$O" "the architecture gate is red"
+T7N="$(wc -l < "$LANE_TEST_LOG.trunk")"
+O=$(LANE_TEST_TRUNK_GREEN=1 LANE_TEST_WORDS="$A7" LANE_TEST_TRUNK_WORDS="$A7" out "$E/home" land red2)
+has "known green on the trunk, it is the lane's at once" "$O" "master was green in test/a_test.dart"
+check "and no checkout of the trunk is asked" "$(wc -l < "$LANE_TEST_LOG.trunk")" "$T7N"
 O=$(LANE_TEST_WORDS='test/a_test.dart\t\n' LANE_TEST_TRUNK_WORDS='test/a_test.dart\t\n' out "$E/home" land red2)
 has "and so is a red that gives no reason" "$O" "the architecture gate is red"
 rm -f "$E/cache/anicel/landing_place"
