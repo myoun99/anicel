@@ -104,4 +104,14 @@ void main() {
       reason: 'it was asked again',
     );
   });
+
+  test('🚨a share is run by the tool that tells its keys: this checkout\'s, '
+      'and not the one the main checkout holds', () {
+    final asked = askOfItsOwn(dart: 'sdk/dart', list: 'l', reds: 'r');
+    expect(asked, [
+      'sdk/dart', 'tool/affected_tests.dart', //
+      '--files-from', 'l', '--reds-to', 'r',
+    ]);
+    expect(askOfItsOwn(dart: null, list: 'l', reds: 'r').first, 'dart');
+  });
 }

@@ -37,11 +37,11 @@ import 'dart:io';
 
 import 'affected_tests.dart' show BatchKind, kindOf;
 import 'apple_answer.dart' show recordsIn;
-import 'bash_executable.dart';
 import 'board_door.dart';
 import 'machine_cache.dart';
 import 'import_graph.dart';
 import 'say_on_board.dart';
+import 'stuck_stacks.dart' show sdkDart;
 import 'test_results.dart';
 import 'whole_run.dart';
 
@@ -289,6 +289,22 @@ Future<void> main(List<String> args) async {
   }
 }
 
+/// What asks the files of [list] of this checkout's own `affected_tests`.
+///
+/// 🚨NOT THROUGH `tool/run.sh`, which answers from a worktree with the main
+/// checkout's (the machine's line is one version): its greens are then kept
+/// under that version's keys, and the answer is made of this one's. 📏The
+/// Mac 2027-01-03, its main checkout two days behind: 1,789 files green in
+/// 26 minutes, and not one of them told as green.
+List<String> askOfItsOwn({
+  required String? dart,
+  required String list,
+  required String reds,
+}) => [
+  dart ?? 'dart', 'tool/affected_tests.dart', //
+  '--files-from', list, '--reds-to', reds,
+];
+
 /// Runs this machine's [share] of the commit it stands at, and tells [board]
 /// what was not green.
 Future<int> _run(Share share, String board) async {
@@ -300,12 +316,14 @@ Future<int> _run(Share share, String board) async {
     final list = File('${temp.path}/files')..writeAsStringSync(files.join('\n'));
     final reds = File('${temp.path}/reds');
     stdout.writeln('shared_check: ${files.length} files of ${here.commit}');
+    final [dart, ...asked] = askOfItsOwn(
+      dart: sdkDart(Platform.environment),
+      list: list.path,
+      reds: reds.path,
+    );
     final run = await Process.start(
-      bashExecutable,
-      [
-        'tool/run.sh', 'affected_tests', //
-        '--files-from', list.path, '--reds-to', reds.path,
-      ],
+      dart,
+      asked,
       environment: {kWholeReason: '넓은 검사의 ${share.name} 몫'},
       mode: ProcessStartMode.inheritStdio,
     );
