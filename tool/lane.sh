@@ -1581,6 +1581,11 @@ gates() {
     tested=0
   fi
   if [ "$tested" -ne 0 ]; then
+    # Which tests hold landings up, and how often: when, whose, which.
+    # ↩️Asked on 2027-01-02 which of them a lane is to ask before its gate,
+    # there was no count: a landed lane's logs go with it.
+    cut -f1 "$p/build/lane-red-words" 2>/dev/null | sort -u \
+      | sed "s#^#$(date +%Y-%m-%dT%H:%M:%S)\t$name\t#" >>"$MACHINE_FOLDER/gate_reds.tsv"
     reds="$(grep -a '^\[affected\] RED ' "$p/build/lane-architecture.log")"
     if [ -n "$reds" ]; then
       echo "$reds" >&2

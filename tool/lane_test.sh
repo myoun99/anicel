@@ -1666,9 +1666,12 @@ for n in w6 w7 w8; do quiet "$E/home" open "$n"; done
 mkdir -p "$HW/lane-w6/test" "$HW/lane-w7/test"; commit "$HW/lane-w6" test/t_test.dart "w6 wrote it red"
 commit "$HW/lane-w7" test/w7_test.dart "w7 starts a process"; commit "$HW/lane-w8" w8.txt w8
 SCAN7='test/scan_test.dart\tno test starts one — Expected: empty Actual: [ test/w7_test.dart: run(), test/old_test.dart: run() ] a fight\n'
+rm -f "$E/cache/anicel/gate_reds.tsv"
 O=$(LANE_TEST_RED_WHERE=w6w7 LANE_TEST_WORDS="test/t_test.dart\\tit is red — no\\n$SCAN7" out "$E/home" land w6 w7 w8)
 check "two lanes' reds take both down at once, and the third lands" \
   "$(grep -c 'wrote what is red' <<<"$O") $(grep -o 'refused, red — .*' <<<"$O") $(went w8)" "2 refused, red — w6 w7 gone"
+check "🚨and what held them is written down, for good" \
+  "$(cut -f3 "$E/cache/anicel/gate_reds.tsv" | sort | tr '\n' ' ')" "test/scan_test.dart test/t_test.dart "
 quiet "$E/home" drop w6; quiet "$E/home" open w9; commit "$HW/lane-w9" w9.txt w9
 O=$(LANE_TEST_RED_WHERE=w6w7 LANE_TEST_WORDS="${SCAN7/Expected: empty/Expected: <1>}" out "$E/home" land w9 w7)
 check "⛔words that list no offender name nobody" "$(grep -c 'wrote what is red' <<<"$O") $(went w9)" "0 gone"
