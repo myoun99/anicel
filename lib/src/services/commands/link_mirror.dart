@@ -534,6 +534,12 @@ namedTransformWrites(
 /// counterpart in it (the mirrors' rule: a partial match means the
 /// structure diverged, so we stand down rather than guess). A cut whose
 /// layers are all unlinked has no siblings at all.
+///
+/// A row of a track's conte ([Layer.conteKey]) is that TRACK'S (F-343), and a
+/// cut of another track is not asked for one. ↩️It was: where a timeline's
+/// conte had a row more, its cuts linked with one another there were linked
+/// with none of the other timeline's, and a row added to a 동기컷 there was
+/// not in the cut it is one with (2027-01-02, 1.0.1 too).
 List<CutId> linkedCutSiblings(Project project, {required CutId cutId}) =>
     linkedSiblingsOf(requireCut(project, cutId), project);
 
@@ -588,30 +594,39 @@ List<CutId> linkedSiblingsOf(Cut cut, Project project) {
     return const [];
   }
   var linkedLayerCount = 0;
-  final counterpartsByCut = <CutId, int>{};
+  var ofTheConte = 0;
+  final counterpartsByCut = <({CutId cutId, bool onItsTrack}), int>{};
   for (final layer in cut.layers) {
     final group = registry.groupOf(cutId: cutId, layerId: layer.id);
     if (group == null) {
       continue;
     }
+    final track = group.members
+        .firstWhere((member) => member.cutId == cutId)
+        .trackId;
+    final isOfTheConte = layer.conteKey != null;
     linkedLayerCount += 1;
+    ofTheConte += isOfTheConte ? 1 : 0;
     // Per LAYER, per cut: "has a counterpart there" is a boolean — a cut
     // holding TWO members of one group (link-duplicate inside a linked
     // cut) used to count 2 against this layer's 1 and fail the
     // full-match test below, silently excluding a genuine 겸용 sibling.
     // A resize then broke the size lockstep, and the sibling's first
     // stroke destroyed the shared cel bank (adversarial review).
-    final cutsWithCounterpart = <CutId>{
+    final cutsWithCounterpart = {
       for (final member in group.members)
-        if (member.cutId != cutId) member.cutId,
+        if (member.cutId != cutId)
+          if (member.trackId == track || !isOfTheConte)
+            (cutId: member.cutId, onItsTrack: member.trackId == track),
     };
     for (final target in cutsWithCounterpart) {
       counterpartsByCut[target] = (counterpartsByCut[target] ?? 0) + 1;
     }
   }
   return [
-    for (final entry in counterpartsByCut.entries)
-      if (entry.value == linkedLayerCount) entry.key,
+    for (final MapEntry(key: target, value: held) in counterpartsByCut.entries)
+      if (held == linkedLayerCount - (target.onItsTrack ? 0 : ofTheConte))
+        target.cutId,
   ];
 }
 

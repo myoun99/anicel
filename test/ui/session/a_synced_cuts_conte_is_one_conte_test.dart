@@ -541,6 +541,35 @@ void main() {
     expect(contesOf(s), linked);
   });
 
+  // ↩️The row a timeline's conte has more is no row of the other's, and the
+  // synced cut and the one linked with it there share it: asked of it too,
+  // the cut it is one with counted as linked with neither (2027-01-02).
+  for (final onSynced in [true, false]) {
+    test('🎯a row added to ${onSynced ? 'the synced cut' : 'a cut linked with '
+        'it there'} is in every cut they are, where that timeline\'s conte '
+        'has a row more', () {
+      final (:s, :synced, :beside) = inTwoTimelines();
+      copy(s, synced);
+      StoryboardToolbarPanelContext(s).pasteLinkedFrame();
+      final linked = s.requireActiveCut.id;
+      attachTo(s, beside);
+      List<int> rows() => [
+        for (final id in [first, synced, linked])
+          cutsOfEveryTimelineById(projectOf(s))[id]!.layers.length,
+      ];
+      final [had, hadThere, hadLinked] = rows();
+      expect([hadThere, hadLinked], [had + 1, had + 1], reason: '⛔전제');
+      expect({first, synced, beside, linked}, hasLength(4), reason: '⛔전제');
+
+      standIn(s, onSynced ? synced : linked);
+      s.layerStack.addLayer();
+
+      expect(rows(), [had + 1, had + 2, had + 2]);
+      s.undo();
+      expect(rows(), [had, had + 1, had + 1]);
+    });
+  }
+
   test('🎲in any order of adding, moving, naming and opening, the 동기컷 is '
       'one cut after each step, and undoing them all leaves every conte as '
       'it was', () {
