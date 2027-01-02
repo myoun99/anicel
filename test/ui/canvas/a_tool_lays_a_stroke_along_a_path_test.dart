@@ -928,6 +928,41 @@ void main() {
 
     // `LaidWhole.laid`: a piece whose want went back to what is up is not
     // put up — up, it would show for a frame before the screen went back.
+    // 🚨검증/서피스 2027-01-02: a line dragged without a rest stood as the
+    // point it was first laid as, till the hand stopped. Each move of the
+    // hand draws the line it holds into the canvas's picture.
+    testWidgets('🚨a frame of the canvas being drawn whenever it asks, a '
+        'dragged shape comes up all the same', (tester) async {
+      final host = _Host();
+      final overlay = ActiveStrokeOverlayModel();
+      addTearDown(overlay.dispose);
+      final together = PicturesUpTogether();
+      theTreeGoesFirst(tester);
+      await _pump(
+        tester,
+        host,
+        _brush(),
+        overlay: overlay,
+        together: together,
+      );
+
+      host.show!.showStroke(across);
+      var drawn = Completer<void>();
+      unawaited(together.joined(drawn.future));
+      for (var frame = 0; frame < 40 && !overlay.hasStrokeContent; frame++) {
+        await tester.pump();
+        final next = Completer<void>();
+        drawn.complete();
+        await tester.idle();
+        unawaited(together.joined(next.future));
+        drawn = next;
+        expect(together.aStepWaitsFor, isNotNull, reason: '⛔premise');
+      }
+      expect(overlay.hasStrokeContent, isTrue);
+      drawn.complete();
+      await tester.idle();
+    });
+
     testWidgets('🚨the hand went back to the path on screen while another was '
         'being laid: that one never comes up, and the path on screen lands '
         'as the stroke laid in one go', (tester) async {

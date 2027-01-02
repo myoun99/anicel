@@ -108,6 +108,10 @@ class _BrushEditShapeShow implements ShapeShow {
 
   bool _frameAsked = false;
 
+  /// Whether the frames that were being drawn when the next share was due are
+  /// up ([_waitsForTheFramesDrawn]).
+  bool _waited = false;
+
   /// A cel this view can draw on: one there is, on a row that takes marks.
   bool get _canLay => _state.widget.editable && _state.widget.rowAcceptsStrokes;
 
@@ -339,11 +343,32 @@ class _BrushEditShapeShow implements ShapeShow {
     askOnlyToLook(
       () => SchedulerBinding.instance.scheduleFrameCallback((_) {
         _frameAsked = false;
-        if (_state.mounted && !_state._heldForTheFramesDrawn(_askFrame)) {
+        if (_state.mounted && !_waitsForTheFramesDrawn()) {
           _layAFrame();
         }
       }),
     );
+  }
+
+  /// Whether the next share waits for the frames being drawn now, and for
+  /// none begun after them.
+  ///
+  /// 🚨ONCE, NOT TILL NONE IS BEING DRAWN. The line in the hand is in the
+  /// canvas's picture, and each move of the hand draws that: one is being
+  /// drawn whenever this asks, for as long as the hand goes on. ↩️Asked
+  /// again each time, a shape dragged without a rest stood as it was first
+  /// laid till the hand did (검증/서피스 2027-01-02: 「처음의 점 그대로 서
+  /// 있다가, 손이 멈춘 뒤에야 선이 된다」 — from the day the line went into
+  /// the picture, d772da8be3; 1.0.1 drew it over that).
+  bool _waitsForTheFramesDrawn() {
+    final waits =
+        !_waited &&
+        _state._heldForTheFramesDrawn(() {
+          _waited = true;
+          _askFrame();
+        });
+    _waited = false;
+    return waits;
   }
 
   void _layAFrame() {
