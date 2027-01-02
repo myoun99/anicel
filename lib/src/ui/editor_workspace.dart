@@ -3515,12 +3515,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // some. Reading BOTH from one number is what makes a
     // taller fold later need no second edit (유저: 「그래야
     // 수정했을때 아무것도 안고치고 반영되니까」).
+    //
+    // ⚠️On the grid, outward: the columns beside it end there, and a panel
+    // a column shows a part of is cut off there ([DeviceGrid.clearance]).
     final regionPanelHeight = room.hasBottomDock
-        ? bottomHeight +
-              math.max(
-                DockEdgeSplitter.thickness,
-                _collapsedRows.rowExtentOf(EditorWorkspace.bottomGroupId),
-              )
+        ? grid.clearance(
+            bottomHeight +
+                math.max(
+                  DockEdgeSplitter.thickness,
+                  _collapsedRows.rowExtentOf(EditorWorkspace.bottomGroupId),
+                ),
+          )
         : 0.0;
     // ★WHERE THE REGION STANDS: in by its one inset from both sides, and
     // past the strips' pills where it would lie on them — as tall as it is

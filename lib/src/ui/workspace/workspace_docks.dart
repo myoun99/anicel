@@ -305,7 +305,20 @@ class _WorkspaceDocks {
   /// How tall the bottom panel is drawn — read by the layout that positions
   /// it AND by the cover the floor is told about, so the panel and the hole
   /// it makes in the artwork can never disagree.
+  ///
+  /// 🚨ON WHOLE DEVICE PIXELS, AS THE WIDTHS BESIDE IT ARE (card every-
+  /// control-lights-without-its-regions-image, 검증/서피스 2027-01-02).
+  /// ↩️It was the height a hand left, or half the window's, as it came: on
+  /// the Surface (1.5 × 0.8) a stored 712.92 stood the whole region at device
+  /// 958.5. Everything in it lay across two pixels, and a name whose baseline
+  /// came to exactly half a pixel was rounded by the last bit of its sum — up
+  /// where its row was drawn live, down where it was drawn from an image.
   double bottomDockHeight(double availableExtent) {
+    final grid = DeviceGrid.of(_state.context);
+    return grid.position(_bottomDockHeight(availableExtent, grid));
+  }
+
+  double _bottomDockHeight(double availableExtent, DeviceGrid grid) {
     if (_state._bottomDockCollapsed) {
       // Through the same ceiling as the open height: collapsed is smaller,
       // but in a window short enough for even that to crowd the drawing out
@@ -342,8 +355,10 @@ class _WorkspaceDocks {
     // more than half to exist at all is still never squeezed below what it
     // needs. 결정 8's failure mode was a ceiling that could win against the
     // floor; this one cannot.
-    final floor = _state._verticalDockMinimumExtent(
-      EditorWorkspace.bottomGroupId,
+    // ⚠️A floor is a clearance: put on the grid short of itself it would be
+    // a dock its panels do not fit in.
+    final floor = grid.clearance(
+      _state._verticalDockMinimumExtent(EditorWorkspace.bottomGroupId),
     );
     final opening = bottomDockOpening(availableExtent);
     // ★The half binds a DRAGGED height and nothing else, and that is the
