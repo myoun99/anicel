@@ -248,7 +248,7 @@ class MemoryWatch {
   MemoryWatch(
     this._pid, {
     int cap = kMostOneProcessCommits,
-    List<ProcessRow> Function() read = readProcessTable,
+    List<ProcessRow> Function() read = processTableOfLate,
     void Function(int pid) cut = cutTree,
     Duration every = kLookAtMemory,
   }) : _cap = cap,
@@ -366,7 +366,7 @@ Duration cpuOf(List<(String, Duration)> named) =>
 class CpuWatch {
   CpuWatch(
     this._root, {
-    List<ProcessRow> Function() read = readProcessTable,
+    List<ProcessRow> Function() read = processTableOfLate,
     int Function() busy = readMachineBusy,
     Duration every = kLookAtMemory,
   }) : _read = read,
@@ -464,7 +464,7 @@ const kEndedByTheRunner = -1;
 class EndWatch {
   EndWatch(
     this._root, {
-    List<ProcessRow> Function() read = readProcessTable,
+    List<ProcessRow> Function() read = processTableOfLate,
     HeldProcess? Function(int pid) hold = holdProcess,
     Duration every = kLookAtMemory,
   }) : _read = read,
@@ -544,6 +544,27 @@ HeldProcess? holdProcess(int pid) {
     letGo: () => _closeHandle(process),
   );
 }
+
+/// The machine's processes as one of a run's watches read them last, where
+/// that was within half of [kLookAtMemory] — read now, where it was not.
+///
+/// ↩️Till 2027-01-02 the three watches of a batch ([MemoryWatch], [CpuWatch],
+/// [EndWatch]) each read the machine for themselves every two seconds: a
+/// fifth of a core for each run on a machine of six hundred processes, a
+/// whole one for the runs of an afternoon.
+List<ProcessRow> processTableOfLate({
+  List<ProcessRow> Function() read = readProcessTable,
+}) {
+  final last = _lastRead;
+  if (last != null && last.since.elapsed < kLookAtMemory ~/ 2) {
+    return last.table;
+  }
+  final table = read();
+  _lastRead = (table: table, since: Stopwatch()..start());
+  return table;
+}
+
+({List<ProcessRow> table, Stopwatch since})? _lastRead;
 
 /// The machine's processes; empty when they cannot be read, for a watch
 /// that cannot see must not be what fails a run.

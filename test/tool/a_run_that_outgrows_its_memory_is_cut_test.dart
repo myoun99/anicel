@@ -206,6 +206,25 @@ void main() {
       }
     });
 
+    test('🆕the watches of one run read the machine once between them, and '
+        'again a second later', () async {
+      var reads = 0;
+      List<ProcessRow> read() {
+        reads++;
+        return const [];
+      }
+
+      // What an earlier test read may still stand.
+      await Future<void>.delayed(kLookAtMemory ~/ 2);
+      for (var watch = 0; watch < 3; watch++) {
+        processTableOfLate(read: read);
+      }
+      expect(reads, 1);
+      await Future<void>.delayed(kLookAtMemory ~/ 2);
+      processTableOfLate(read: read);
+      expect(reads, 2);
+    });
+
     test('what `ps` prints is read, a name with a space and all — its CPU '
         'time as procps and the BSDs print it, and no zombie', () {
       final rows = rowsFromPs(
