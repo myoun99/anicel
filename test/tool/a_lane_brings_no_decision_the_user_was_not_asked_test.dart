@@ -83,7 +83,11 @@ diff --git a/lib/src/b.dart b/lib/src/b.dart
       return lane.substring(from, lane.indexOf('\n}', from));
     }
 
-    expect(body('refuse_undecided'), contains('tool/decided_by_the_user.dart'));
+    // Of its own commits: a stopped land leaves it lying on other lanes'.
+    expect(
+      body('refuse_undecided'),
+      contains(r'tool/decided_by_the_user.dart "$(own_base "work/$name")" '),
+    );
     expect(body('cmd_firm'), contains('refuse_undecided "'));
     expect(body('cmd_land'), contains('refuse_undecided "'));
   });

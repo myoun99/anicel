@@ -1936,7 +1936,7 @@ refuse_the_held() {
 refuse_undecided() {
   local name
   for name in "$@"; do
-    (cd "$ROOT" && dart tool/decided_by_the_user.dart "$TRUNK" "work/$name") \
+    (cd "$ROOT" && dart tool/decided_by_the_user.dart "$(own_base "work/$name")" "work/$name") \
       || die "work/$name does not go in yet — the lines above"
   done
 }

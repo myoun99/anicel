@@ -564,7 +564,7 @@ void main() {
     test('after the gates and before the merge it asks again, of that '
         'commit', () {
       expect(
-        at(land, r'unmoved_since "$p" "$measured" land'),
+        at(land, r'unmoved_since "$p" "$(measured_at "$p" "$measured")" land'),
         inExclusiveRange(gated, merge),
       );
     });
@@ -606,7 +606,7 @@ void main() {
       expect(
         done,
         inExclusiveRange(
-          at(land, r'unmoved_since "$p" "$measured" land'),
+          at(land, r'unmoved_since "$p" "$(measured_at "$p" "$measured")" land'),
           merge,
         ),
         reason: 'the rebase, the gates and the asking-again are all of the '

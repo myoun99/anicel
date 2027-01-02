@@ -255,7 +255,7 @@ class _Here {
     return _Here._(_git(['rev-parse', 'HEAD']), {
       for (final file in imports.keys)
         if (isSuite(file)) file: File(file).readAsStringSync(),
-    }, cache!);
+    }, cache);
   }
 
   final String commit;
@@ -350,7 +350,7 @@ Future<int> _take(String board) async {
   final here = _Here.read();
   final since = DateTime.now().subtract(const Duration(days: 2));
   final answer = await askBoard(
-    place as BoardServer,
+    place,
     'GET',
     '/api/records?since=${Uri.encodeQueryComponent(since.toIso8601String())}',
   );

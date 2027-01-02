@@ -32,7 +32,8 @@ final _named = RegExp(r'^Decided:\s*(\S+)\s*$', multiLine: true);
 List<({String file, String line})> newDecisionsIn(String diff) {
   final added = <({String file, String line})>[];
   final gone = <({String file, String line})>[];
-  var before = '', after = '';
+  var before = '';
+  var after = '';
   for (final line in const LineSplitter().convert(diff)) {
     if (line.startsWith('--- ')) {
       before = _fileOf(line);
@@ -107,7 +108,7 @@ Future<Iterable<Map<String, dynamic>>> _recordsOf(String card) async {
   if (place is! BoardServer) _stop('「$board」 is not a board server');
   try {
     final answer = await askBoard(
-      place as BoardServer,
+      place,
       'GET',
       '/api/records?id=${Uri.encodeQueryComponent(card)}',
     );

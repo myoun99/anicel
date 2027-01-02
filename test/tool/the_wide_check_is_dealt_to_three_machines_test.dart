@@ -22,7 +22,8 @@ void main() {
       'test/ui/a_layer_test.dart': 'testWidgets; await layer.toImage(1, 1);',
       'test/ui/a_pin_test.dart': '$gcTagMarker\nlibrary; testWidgets',
     };
-    final mac = shareOf(Share.mac, tests), surface = shareOf(Share.surface, tests);
+    final mac = shareOf(Share.mac, tests);
+    final surface = shareOf(Share.surface, tests);
     expect(mac, ['test/core/a_sum_test.dart']);
     expect(mac.toSet().intersection(surface.toSet()), isEmpty);
     for (final none in tests.keys.where((f) => !plain.containsKey(f)).skip(3)) {
