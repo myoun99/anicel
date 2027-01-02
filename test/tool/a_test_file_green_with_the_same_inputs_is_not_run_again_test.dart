@@ -240,6 +240,23 @@ void main() {
         'assets/fonts/f.ttf',
       });
     });
+
+    test("the app's own icons are an input of the tests that read them, and "
+        'of no other', () {
+      final read = Inputs(
+        imports: {
+          'test/a_test.dart': {'test/faces.dart'},
+          'test/b_test.dart': {},
+        },
+        files: [kIconFont, 'assets/fonts/f.ttf'],
+        read: (path) =>
+            path == 'test/faces.dart' ? "File('$kIconFont')" : '',
+      );
+      expect(read.everyTest, isNot(contains(kIconFont)));
+      expect(read.everyTest, contains('assets/fonts/f.ttf'));
+      expect(read.of('test/a_test.dart'), contains(kIconFont));
+      expect(read.of('test/b_test.dart'), isNot(contains(kIconFont)));
+    });
   });
 
   group('the record', () {

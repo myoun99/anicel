@@ -1478,18 +1478,21 @@ gates_folder() {
 # tests. 🆕NEAR TOO (관제 2027-01-01): a bundle's end was asked its near tests
 # by hand, and no land by itself asked any; that day they held two lanes
 # that were green apart and red on each other.
-# ⚠️A change every test reads (test/flutter_test_config.dart) chooses them
-# all. Here it chooses none — the wide check after the landing asks them —
-# and says so.
-NEAR_MOST=1500
+# 🚨NONE OF THEM IS LEFT TO THE WIDE CHECK, HOWEVER MANY (관제 2027-01-02): a
+# change every test reads (test/flutter_test_config.dart) chose all of them,
+# which was past 1,500, so none was asked. The icon font was drawn anew in a
+# bundle of eighteen lanes and they landed unasked, in six minutes, while the
+# wide check stood still. Such a change is asked of the tests that read it
+# themselves, the rest of the bundle as ever, and its name goes into the file
+# $2 — and where they cannot be chosen at all, the gate is red.
 tests_of_the_land() {
-  local p="$1" near
-  near="$(cd "$p" && ANICEL_WHOLE="착지가 고르는 가까운 시험" bash "$ROOT/tool/run.sh" \
-    affected_tests --base "$TRUNK" --few 30 --list 2>/dev/null | tr -d '\r' | grep '^test/.*_test\.dart$')"
-  if [ "$(wc -l <<<"$near")" -gt "$NEAR_MOST" ]; then
-    echo "lane: what changed is read by every test — the near ones are left to the wide check" >&2
-    near=
-  fi
+  local p="$1" past="${2:-/dev/null}" said near
+  said="$(cd "$p" && bash "$ROOT/tool/run.sh" \
+    affected_tests --base "$TRUNK" --few 30 --readers-alone --list 2>&1)" \
+    || { echo "lane: the tests near the change could not be chosen: $(tail -n 3 <<<"$said")" >&2; return 1; }
+  said="$(tr -d '\r' <<<"$said")"
+  sed -n 's/^\[affected\] read by every test, asked of their own readers: //p' <<<"$said" >"$past"
+  near="$(grep '^test/.*_test\.dart$' <<<"$said")"
   { (cd "$p" && find test/architecture -name '*_test.dart' 2>/dev/null); printf '%s\n' "$near"; } \
     | grep . | sort -u
 }
@@ -1588,7 +1591,9 @@ gates() {
     (cd "$p" && step analyze flutter analyze --no-pub) > "$out/analyze" 2>&1 &
   fi
   analyze=$!
-  tests_of_the_land "$p" > "$out/tests"
+  tests_of_the_land "$p" "$out/past" > "$out/tests" \
+    || { end_tree "$analyze"; die "no tests, no landing"; }
+  asked_by_the_land "$out/tests" "$out/past"
   (cd "$p" && TMP="$out/made" TEMP="$out/made" TMPDIR="$out/made" \
     ANICEL_WHOLE="착지의 관문 — $name" step tests bash "$ROOT/tool/run.sh" affected_tests \
     --files-from "$out/tests" --red-words "$out/words" --outside-the-line) > "$out/architecture" 2>&1 &
@@ -1725,13 +1730,24 @@ step_took() {
   [ -z "$HELD_TURN" ] || echo "$1=$2" >>"$HELD_TURN/steps" 2>/dev/null
 }
 
+# How many test files (the list $1) the gate that lands asks, and what it left
+# to fewer than read it ($2, tests_of_the_land): the last gate's, of a bundle
+# asked again.
+asked_by_the_land() {
+  local past; past="$(tr ' ' ',' <"$2")"
+  [ ! -s "$2" ] || echo "lane: read by every test, and asked of their own readers alone: $(cat "$2")"
+  [ -z "$HELD_TURN" ] \
+    || echo "asked=$(wc -l <"$1" | tr -d ' ')${past:+ readers_alone=$past}" >"$HELD_TURN/asked" 2>/dev/null
+}
+
 # One line a landing, in landings.tsv of the machine's folder — what 관제's
 # watch reads (2027-01-01): when it landed, the trunk's commit and the
 # lanes, then name=value words, each there when it is known:
 #   commits · engine=yes|no · firm (its newest commit, before any rebase) ·
 #   waited (for the turn) · analyze · tests · engine (all of it, of
 #   which engine_build and android) · took (from the turn to the merge), in
-#   seconds.
+#   seconds · asked (how many test files) · readers_alone (files every test
+#   reads that changed, asked of their own readers alone).
 # The steps are summed: a bundle that was halved asked them again.
 landing_told() {
   local to="$1" from="$2" engine=no steps; shift 2
@@ -1739,10 +1755,11 @@ landing_told() {
   steps="$(awk -F= '{ took[$1] += $2 } END { for (name in took) printf "%s=%d ", name, took[name] }' \
     "$HELD_TURN/steps" 2>/dev/null)"
   mkdir -p "$MACHINE_FOLDER"
-  printf '%s\t%s\t%s\tcommits=%s engine=%s firm=%s waited=%s %stook=%s\n' \
+  printf '%s\t%s\t%s\tcommits=%s engine=%s firm=%s waited=%s %stook=%s%s\n' \
     "$(date '+%Y-%m-%dT%H:%M:%S')" "${to:0:10}" "$*" \
     "$(git -C "$ROOT" rev-list --count --no-merges "$from..$to")" "$engine" \
-    "$FIRM" "$WAITED" "$steps" "$((SECONDS - TOOK_AT))" >>"$MACHINE_FOLDER/landings.tsv"
+    "$FIRM" "$WAITED" "$steps" "$((SECONDS - TOOK_AT))" \
+    "$(sed 's/^/ /' "$HELD_TURN/asked" 2>/dev/null)" >>"$MACHINE_FOLDER/landings.tsv"
   : >"$HELD_TURN/steps"
   TOOK_AT=$SECONDS
 }

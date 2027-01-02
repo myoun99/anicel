@@ -80,7 +80,14 @@ void main() {
           r'&& red_as_the_trunk_is "$name" "$p/build/lane-red-words"; then',
         ),
       );
-      expect(all, contains(r'tests_of_the_land "$p" > "$out/tests"'));
+      expect(
+        all,
+        contains(
+          'tests_of_the_land "\$p" "\$out/past" > "\$out/tests" \\\n'
+          '    || { end_tree "\$analyze"; die "no tests, no landing"; }',
+        ),
+        reason: 'a gate whose tests could not be chosen asked none',
+      );
       final chosen = codeOf('tests_of_the_land').join('\n');
       expect(
         chosen,
@@ -89,7 +96,12 @@ void main() {
       );
       // 관제 2027-01-01: two lanes green apart were red on each other, and
       // no land asked what stands near.
-      expect(chosen, contains(r'--base "$TRUNK" --few 30 --list'));
+      expect(
+        chosen,
+        contains(r'--base "$TRUNK" --few 30 --readers-alone --list'),
+        reason: '⛔without it the change of one file every test reads chooses '
+            'them all (관제 2027-01-02)',
+      );
       expect(all, contains(r'crate_gate "$name" "$p"'));
       final crate = codeOf('crate_gate').join('\n');
       expect(crate, contains(r'lane_touched "$p" "${CRATE_INPUTS[@]}"; then'));

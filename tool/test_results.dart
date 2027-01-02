@@ -79,6 +79,21 @@ const kEveryTestReads = [
 /// reached it — till that package went (2026-11-13).
 const kEveryTestReadsUnder = ['assets/fonts/'];
 
+/// The app's own icons, among those faces and no such thing (관제 2027-01-02):
+/// it holds no letter, and the tester is handed none of the pubspec's fonts
+/// (test/helpers/app_faces.dart), so a picture without it loaded by name has
+/// its boxes before and after. What reads it spells its file, and is keyed
+/// and chosen by that as a reader of any asset is ([Reaches]). That day it
+/// was drawn anew in a bundle of eighteen lanes, chose every test there is,
+/// and the landing asked not one that stood near them.
+const kIconFont = 'assets/fonts/AnicelIcons.ttf';
+
+/// Whether every test reads [path] without naming it.
+bool everyTestReads(String path) =>
+    path != kIconFont &&
+    (kEveryTestReads.contains(path) ||
+        kEveryTestReadsUnder.any(path.startsWith));
+
 const kTestConfig = 'test/flutter_test_config.dart';
 
 /// The board card the flaky files are put on.
@@ -124,7 +139,8 @@ class Inputs {
   /// keyed once for the whole run, not once a test.
   late final Set<String> everyTest = {
     ...kEveryTestReads,
-    for (final folder in kEveryTestReadsUnder) ..._filesUnder(folder),
+    for (final folder in kEveryTestReadsUnder)
+      ..._filesUnder(folder).where(everyTestReads),
     ...of(kTestConfig),
   };
 

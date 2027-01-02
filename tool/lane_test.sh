@@ -289,7 +289,9 @@ if [ "$(basename "$1")" = affected_tests.dart ]; then
   esac
   shift; echo "$(basename "$PWD") $*" >> "$LANE_TEST_LOG.affected"
   # The near ones a land's gate would ask: LANE_TEST_NEAR of them.
-  case " $* " in *" --list "*) for i in $(seq "${LANE_TEST_NEAR:-0}"); do echo "test/near${i}_test.dart"; done; exit 0 ;; esac
+  case " $* " in *" --list "*) [ -z "${LANE_TEST_PAST:-}" ] || echo "[affected] read by every test, asked of their own readers: $LANE_TEST_PAST"
+    [ -z "${LANE_TEST_UNCHOSEN:-}" ] || { echo "$LANE_TEST_UNCHOSEN"; exit 1; }
+    for i in $(seq "${LANE_TEST_NEAR:-0}"); do echo "test/near${i}_test.dart"; done; exit 0 ;; esac
   [ "${LANE_TEST_AFFECTED:-ok}" = red ] && exit 1
   # It measures for five minutes where what goes next is measured.
   case "${LANE_TEST_AFFECTED:-ok}:$PWD" in slow:*next-in-line) exec sleep 300 ;; esac
@@ -1052,6 +1054,19 @@ has "which names it" "$TOLD" "$(printf '%s\tplaced\tcommits=1 engine=yes firm=' 
 for word in waited analyze tests apple engine engine_build took; do
   has "and how long it took: $word" "$TOLD" " $word="
 done
+has "and how many tests it asked" "$TOLD" " asked="
+quiet "$E/home" open many1; commit "$HW/lane-many1" many1.txt 1
+O=$(LANE_TEST_NEAR=2000 LANE_TEST_PAST="assets/fonts/a.ttf pubspec.yaml" out "$E/home" land many1)
+TOLD="$(tail -n 1 "$E/cache/anicel/landings.tsv")"
+MOST="$(sed -n 's/.* asked=\([0-9]*\).*/\1/p' <<<"$TOLD")"
+check "🚨two thousand near tests are asked, and none left to another check" \
+  "$([ "${MOST:-0}" -ge 2000 ] && echo all)" all
+has "what every test reads is named as it lands" "$O" "asked of their own readers alone: assets/fonts/a.ttf pubspec.yaml"
+has "and in its line" "$TOLD" " readers_alone=assets/fonts/a.ttf,pubspec.yaml"
+quiet "$E/home" open unchosen; commit "$HW/lane-unchosen" unchosen.txt 1
+O=$(LANE_TEST_UNCHOSEN="the graph broke" out "$E/home" land unchosen)
+has "🚨where its tests cannot be chosen nothing lands" "$O" "could not be chosen: the graph broke"
+check "and its lane stands" "$(went unchosen)" stands
 quiet "$E/home" open placed2; mkdir -p "$HW/lane-placed2/packages/gpu_engine/rust"
 commit "$HW/lane-placed2" packages/gpu_engine/rust/q.rs "a line of Rust by hand"
 echo "left by a run" > "$PLACE/gate/checkout/a.txt"

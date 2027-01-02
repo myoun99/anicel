@@ -31,6 +31,8 @@
 //   bash tool/run.sh affected_tests            # the tests near the change
 //   bash tool/run.sh affected_tests --wide     # every test that reaches it
 //   bash tool/run.sh affected_tests --few 30   # near, past no hub's tests
+//   bash tool/run.sh affected_tests --readers-alone   # a landing's: of what
+//       every test reads, the tests that read it themselves, and its name
 //   bash tool/run.sh affected_tests --list     # print them, run nothing
 //   bash tool/run.sh affected_tests --all      # the escape hatch
 //   bash tool/run.sh affected_tests --base HEAD~3     # master when not given
@@ -79,8 +81,8 @@ import 'test_seconds.dart';
 import 'whole_run.dart';
 
 /// Changing one of these means the graph cannot answer, so we do not ask it:
-/// what every suite reads without naming it — the green record's own list
-/// ([kEveryTestReads], [kEveryTestReadsUnder]) — and the analysis options.
+/// what every suite reads without naming it — the green record's own law
+/// ([everyTestReads]) — and the analysis options.
 ///
 /// Dependencies and toolchain change what every file compiles to; the
 /// faces the pubspec bundles reach every suite with no import edge to them
@@ -107,11 +109,22 @@ import 'whole_run.dart';
 /// notice and the licences are read by the code that names their keys and
 /// by the scans that spell them, and [selectTests] chooses those
 /// (`Reaches`); only the faces stay ([kEveryTestReadsUnder]).
-const _runEverything = <String>[
-  ...kEveryTestReads,
-  ...kEveryTestReadsUnder,
-  'analysis_options.yaml',
-];
+///
+/// ↩️But never, in a near run, for the C engine's own sources, while there
+/// were any (🗣️유저 2026-10-21, tests-crowd-the-machine-Q14 「C 레인도
+/// 착지 전엔 가까운 것만」: a lane that changed the C ran all 2,500 files
+/// before it landed — two such lanes were 1,256 of the line's 4,000 waiting
+/// machine-minutes that evening — so near it ran the tests that exercise
+/// the engine, `tool/native_parity_tests.sh`'s, and the wide check every
+/// suite). The C went on 2026-11-13; what a change to the GPU engine's Rust
+/// runs is the graph's answer, near and wide
+/// (connection-round-checklist-Q24).
+bool forcesFullRun(String path) =>
+    path == 'analysis_options.yaml' || everyTestReads(path);
+
+/// What `--readers-alone` says before the files it names, a space between
+/// (`tests_of_the_land` in tool/lane.sh reads it).
+const kReadByEveryTest = 'read by every test, asked of their own readers: ';
 
 /// The tag [gcTagMarker] writes, as `dart_test.yaml` declares it.
 const gcTag = 'gc';
@@ -459,6 +472,9 @@ const kNearConfigImports = 0;
 /// the selection asked each test alone: a change to the session sandbox the
 /// config sets up chose only the few tests that import it — 15% of that
 /// month's lib changes touched what the config reaches.
+///
+/// With [everyReader] false such a change is its own readers' alone
+/// (`--readers-alone`).
 Set<String> selectTests({
   required Set<String> changed,
   required List<String> tests,
@@ -466,12 +482,15 @@ Set<String> selectTests({
   required String Function(String path) read,
   int? within,
   int? configWithin,
+  bool everyReader = true,
 }) {
   final reaches = Reaches(imports, read, within: within);
-  final everySuite = reachesAny(
-    Reaches(imports, read, within: configWithin).of(kTestConfig),
-    changed,
-  );
+  final everySuite =
+      everyReader &&
+      reachesAny(
+        Reaches(imports, read, within: configWithin).of(kTestConfig),
+        changed,
+      );
   return {
     // A changed test runs because it changed, whatever it imports.
     ...changed.where(isSuite),
@@ -490,6 +509,12 @@ Future<void> main(List<String> args) async {
   if (fewAsked && (few == null || few < 1 || wide)) {
     stderr.writeln('--few takes how many tests may import a changed file, 1 '
         'or more, and is the near run\'s: not with --wide.');
+    exit(2);
+  }
+  final readersAlone = args.contains('--readers-alone');
+  if (readersAlone && (wide || runAll)) {
+    stderr.writeln("--readers-alone is the near run's: not with --wide or "
+        '--all.');
     exit(2);
   }
   final within = wide ? null : kNearImports;
@@ -596,7 +621,7 @@ Future<void> main(List<String> args) async {
   }
 
   final blanket = changed.where(forcesFullRun).toList()..sort();
-  if (blanket.isNotEmpty) {
+  if (blanket.isNotEmpty && !readersAlone) {
     _report('running everything: ${blanket.first} changed'
         '${blanket.length > 1 ? ' (and ${blanket.length - 1} more like it)' : ''}.');
     await run(_wholeSuite(), whole: '${blanket.first} 이 바뀌어 모든 시험');
@@ -613,6 +638,20 @@ Future<void> main(List<String> args) async {
         );
 
   String read(String path) => File(path).readAsStringSync();
+  if (readersAlone) {
+    // A landing that chose every test asked none of them: there were too many
+    // (관제 2027-01-02). It asks what reads each change by itself, and says
+    // whose other readers it left.
+    final config = Reaches(imports, read, within: configWithin).of(kTestConfig);
+    final left = {
+      ...blanket,
+      for (final file in changed)
+        if (reachesAny(config, {file})) file,
+    };
+    if (left.isNotEmpty) {
+      _report('$kReadByEveryTest${(left.toList()..sort()).join(' ')}');
+    }
+  }
   Set<String> by(Map<String, Set<String>> imports) => selectTests(
     changed: changed,
     tests: tests,
@@ -620,6 +659,7 @@ Future<void> main(List<String> args) async {
     read: read,
     within: within,
     configWithin: configWithin,
+    everyReader: !readersAlone,
   );
   final selected = {
     ...by(spared?.imports ?? imports),
@@ -1119,22 +1159,6 @@ List<String> _gitLines(List<String> args) {
       .where((l) => l.isNotEmpty)
       .toList();
 }
-
-/// Whether a change to [path] is one the graph cannot answer
-/// ([_runEverything]), so the whole suite runs.
-///
-/// ↩️But never, in a near run, for the C engine's own sources, while there
-/// were any (🗣️유저 2026-10-21, tests-crowd-the-machine-Q14 「C 레인도
-/// 착지 전엔 가까운 것만」: a lane that changed the C ran all 2,500 files
-/// before it landed — two such lanes were 1,256 of the line's 4,000 waiting
-/// machine-minutes that evening — so near it ran the tests that exercise
-/// the engine, `tool/native_parity_tests.sh`'s, and the wide check every
-/// suite). The C went on 2026-11-13; what a change to the GPU engine's Rust
-/// runs is the graph's answer, near and wide
-/// (connection-round-checklist-Q24).
-bool forcesFullRun(String path) => _runEverything.any(
-  (prefix) => prefix.endsWith('/') ? path.startsWith(prefix) : path == prefix,
-);
 
 /// The files `flutter test` runs as suites, out of [graph].
 ///

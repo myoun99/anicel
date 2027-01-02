@@ -14,6 +14,7 @@ import '../../tool/affected_tests.dart'
         withoutTheHubs;
 import '../../tool/import_graph.dart'
     show Reaches, buildImportGraph, kGraphRoots, pathsReadAsText;
+import '../../tool/test_results.dart' show kIconFont;
 
 /// 🚨★★★A SOURCE SCAN RUNS WHEN WHAT IT READS CHANGES.
 ///
@@ -258,6 +259,28 @@ void main() {
       );
     });
 
+    test('🚨a landing asks what every test reads of its own readers, and the '
+        'rest of the change as ever', () {
+      // 관제 2027-01-02: a face drawn anew chose every test there is, and the
+      // landing, which will not ask them all, asked none.
+      const sandbox = 'lib/src/services/persistence/session_scratch.dart';
+      Set<String> chosen({required bool everyReader}) => selectTests(
+        changed: {config, sandbox},
+        tests: sources.keys.toList(),
+        imports: {
+          config: {sandbox},
+        },
+        read: (path) => sources[path] ?? '',
+        everyReader: everyReader,
+      );
+      expect(chosen(everyReader: true), sources.keys.toSet());
+      expect(chosen(everyReader: false), isNot(contains(plain)));
+      expect(
+        chosen(everyReader: false),
+        containsAll([scanAll, scanServices]),
+      );
+    });
+
     test('🚨what the test config reaches is every suite\'s — and what it '
         'does not reach is not', () {
       const sandbox = 'lib/src/services/persistence/session_scratch.dart';
@@ -356,6 +379,9 @@ void main() {
     expect(forcesFullRun(notice), isFalse);
     expect(forcesFullRun(licence), isFalse);
     expect(forcesFullRun('assets/fonts/NanumGothic-Regular.ttf'), isTrue);
+    // The app's own icons hold no letter: their readers' (관제 2027-01-02).
+    expect(forcesFullRun(kIconFont), isFalse);
+    expect(File(kIconFont).existsSync(), isTrue);
     const shows = 'test/services/launch_notice_test.dart';
     const credits = 'test/every_bundled_license_is_shown_test.dart';
     const other = 'test/ui/the_close_button_asks_the_app_test.dart';
