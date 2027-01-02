@@ -312,6 +312,8 @@ fi
 [ "$(basename "$1")" = board_say.dart ] && { cat "$3" >> "$LANE_TEST_LOG.board"; exit 0; }
 # The commits a Mac told the board it is green on.
 [ "$(basename "$1")" = apple_answer.dart ] && { cat "$LANE_TEST_MAC" 2>/dev/null; exit 0; }
+# What a lane decides by itself (tool/decided_by_the_user.dart).
+[ "$(basename "$1")" = decided_by_the_user.dart ] && { [ -z "${LANE_TEST_DECIDES:-}" ]; exit; }
 [ "$(basename "$1")" = flutter_room.dart ] || exit 0
 case "${LANE_TEST_ROOM:-ok}" in
   full) mkdir "$LANE_TEST_LOG.asked" 2>/dev/null && { echo "runs=4 free_gb=9 room=no"; exit 1; } ;;
@@ -1138,6 +1140,11 @@ quiet "$E/home" open rust1; mkdir -p "$HW/lane-rust1/packages/gpu_engine/rust"; 
 O=$(LANE_TEST_FLUTTER=red out "$E/home" firm held1)
 has "🚨one the analyzer has a word on is not firm" "$O" "work/held1 is not firm: analyze is not clean"
 check "and never stands in the line" "$(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ') $(went held1)" "0 stands"
+O=$(LANE_TEST_DECIDES=itself out "$E/home" firm held1)
+has "🚨nor is one that decides what the user was not asked" "$O" "work/held1 does not go in yet"
+O=$(LANE_TEST_DECIDES=itself out "$E/home" land held1)
+has "and no land takes it" "$O" "work/held1 does not go in yet"
+check "and it stands as it did" "$(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ') $(went held1)" "0 stands"
 : > "$LANE_TEST_LOG"
 O=$(cd "$HW/lane-held1" && bash "$E/home/tool/lane.sh" analyze 2>&1)
 check "its owner asks it where it stands, near what changed alone, and its green is kept" \
