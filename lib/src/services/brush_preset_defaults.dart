@@ -183,7 +183,7 @@ final List<BrushGroup> defaultBrushGroups = List.unmodifiable(<BrushGroup>[
 /// Every one laid farther than a tenth of its size took the gap its stamps
 /// had really stood at, drawn at an ordinary pace (a reading every 5 px),
 /// and lays the ink it did within 3% — what it was is kept beside
-/// ([gapsAsFirstGiven]), for a library that still says so.
+/// (`gapsAsFirstGiven`), for a library that still says so.
 ///
 /// 🚨**A FLOW SAYS WHAT ONE STAMP PER TENTH OF THE SIZE LAYS** (유저
 /// 2026-10-01, board `one-pixel-steps-change-a-brush-with-its-size`:
@@ -1589,53 +1589,6 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     ),
   ),
 ];
-
-/// The gap each of these built-ins was given till 2026-12-30, and its second
-/// tip's: what a library saved before then holds of them
-/// ([withItsStampsWhereTheyStood]).
-const Map<String, ({double? spacing, double? dualSpacing})> gapsAsFirstGiven = {
-  'builtin-rough-edge': (spacing: null, dualSpacing: 0.5),
-  'builtin-dry-ink': (spacing: null, dualSpacing: 0.4),
-  'builtin-chalk-preset': (spacing: 0.2, dualSpacing: null),
-  'builtin-charcoal': (spacing: 0.12, dualSpacing: 1.0),
-  'builtin-grit-spray': (spacing: null, dualSpacing: 0.5),
-  'builtin-splatter-preset': (spacing: 0.9, dualSpacing: null),
-  'builtin-stipple': (spacing: 0.6, dualSpacing: null),
-  'builtin-sponge': (spacing: 0.35, dualSpacing: null),
-  'builtin-cloud': (spacing: 0.25, dualSpacing: null),
-  'builtin-concrete': (spacing: null, dualSpacing: 0.4),
-  'builtin-grass': (spacing: 0.45, dualSpacing: null),
-  'builtin-sparkle': (spacing: 1.2, dualSpacing: null),
-  'builtin-snow': (spacing: 1.0, dualSpacing: null),
-  'builtin-bubble': (spacing: 1.4, dualSpacing: null),
-  'builtin-leaves': (spacing: 0.9, dualSpacing: null),
-};
-
-/// [preset] as it drew before a gap was laid as it is written: a built-in
-/// whose gap is still the one it was given takes the one its stamps stood
-/// at, whatever else was changed on it. One a person set stays, and so does
-/// every brush they made or brought in.
-///
-/// ⚠️Of a library saved before then, once: in one saved since, that number
-/// is somebody's.
-BrushPreset withItsStampsWhereTheyStood(BrushPreset preset) {
-  final given = gapsAsFirstGiven[preset.id.value];
-  if (given == null) {
-    return preset;
-  }
-  final now = defaultBrushPresets
-      .firstWhere((builtIn) => builtIn.id == preset.id)
-      .settings;
-  final settings = preset.settings;
-  return preset.copyWith(
-    settings: settings.copyWith(
-      spacing: settings.spacing == given.spacing ? now.spacing : null,
-      dualSpacing: settings.dualSpacing == given.dualSpacing
-          ? now.dualSpacing
-          : null,
-    ),
-  );
-}
 
 /// What a built-in is called when it is made: its id and its English name
 /// in, the stored name out.

@@ -5,6 +5,7 @@ import '../models/brush_hand_settings.dart';
 import '../models/brush_settings.dart';
 import '../models/brush_tip_mask.dart';
 import 'brush_preset_file_service.dart';
+import 'brush_stamps_where_they_stood.dart';
 
 /// 🚨H25-again (유저 2026-09-11): 「사이즈말고도 불투명도나 필압이나 이런거
 /// 문제있을수있으니 싹 다 확인하고 법 하나로 통일」.
@@ -41,6 +42,9 @@ BrushHandSettings brushHandOverlay({
     // A null is kept on purpose: it is how a setting the hand REMOVED — a
     // pressure curve switched off, the blend put back to 通常 — stays so.
     overlay[key] = held[key];
+  }
+  if (_gapKeys.any(overlay.containsKey)) {
+    overlay[stampsStandAtTheGap] = true;
   }
   for (final key in brushSettingsMaskKeys) {
     final tips = brushSettingsMasksAt(hand, key);
@@ -97,7 +101,16 @@ BrushSettings brushSettingsUnderHand(
         _tipsUnderHand(key, overlay, file: file, resolveTip: resolveTip),
       );
     }
-    return settings;
+    if (overlay[stampsStandAtTheGap] == true) {
+      return settings;
+    }
+    // A gap the hand set before one was laid as it is written — the file's
+    // own was drawn in as the file was read.
+    return stampsWhereTheyStood(
+      settings,
+      first: overlay.containsKey(_gapKeys.first),
+      second: overlay.containsKey(_gapKeys.last),
+    );
   } on Object {
     return file;
   }
@@ -126,6 +139,9 @@ Map<String, BrushHandSettings> brushHandSettingsToCarry(
         byName: (_) => false,
       ),
 };
+
+/// The gaps of a brush's two tips, as [BrushSettings.toJson] names them.
+const List<String> _gapKeys = ['spacing', 'dualSpacing'];
 
 bool _namesATip(String key) =>
     brushSettingsMaskKeys.contains(key) ||

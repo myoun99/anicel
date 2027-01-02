@@ -4,6 +4,7 @@ import '../models/brush_hand_settings.dart';
 import '../models/brush_preset.dart';
 import '../models/import/import_warning.dart';
 import 'brush_hand_overlay.dart';
+import 'brush_stamps_where_they_stood.dart';
 
 /// The extension of a brush file Anicel writes itself.
 const String anicelBrushExtension = 'anibrush';
@@ -83,6 +84,7 @@ const int brushPackVersion = 2;
 
 String encodeBrushPack(BrushPack pack) => jsonEncode({
   'anicelBrushPack': brushPackVersion,
+  stampsStandAtTheGap: true,
   'presets': [for (final preset in pack.presets) preset.toJson()],
   if (pack.handSettings.isNotEmpty)
     'handSettings': brushHandSettingsBankToJson(pack.handSettings),
@@ -99,10 +101,13 @@ BrushPack decodeBrushPack(String source) {
   final List<BrushPreset> presets;
   final Map<String, BrushHandSettings> hand;
   try {
-    presets = [
+    final asSaved = [
       for (final entry in presetsJson)
         BrushPreset.fromJson(entry as Map<String, dynamic>),
     ];
+    presets = decoded[stampsStandAtTheGap] == true
+        ? asSaved
+        : [for (final preset in asSaved) withItsStampsWhereTheyStood(preset)];
     final handJson = decoded['handSettings'];
     hand = brushHandSettingsBankFromJson(
       handJson is Map<String, dynamic> ? handJson : null,

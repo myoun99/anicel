@@ -8,6 +8,7 @@ import '../models/brush_settings.dart';
 import '../models/brush_tip_mask.dart';
 import 'brush_preset_defaults.dart';
 import 'brush_preset_id_mint.dart';
+import 'brush_stamps_where_they_stood.dart';
 import 'persistence/app_support_path.dart';
 import 'persistence/versioned_settings_file.dart';
 
@@ -74,7 +75,7 @@ class BrushPresetFileService {
   /// makes a roster change reach the person running the app" above no longer
   /// holds — board F-218 reworked the roster under version 9.
   /// ↩️「이행코드같은거 만들지마」 was before the release. After it, asked
-  /// again for the gaps the built-ins stand at ([_gapsLaidAsWritten]): 유저
+  /// again for the gaps the built-ins stand at ([stampsStandAtTheGap]): 유저
   /// 2026-12-30 「맞아. 공개후라 이행코드 문제없어」.
   // 8: the paper texture stores its SOURCE plus invert/brightness/contrast,
   // where 7 stored one mask with the levels already baked in. A 7 file would
@@ -83,11 +84,6 @@ class BrushPresetFileService {
   // was written before those existed, so keeping it would hide every new row
   // behind a library the user never edited.
   static const int libraryVersion = 9;
-
-  /// Says that a file was saved since a gap is laid as it is written: one
-  /// without it holds the built-ins' gaps as they were first given, and is
-  /// read with their stamps where they stood ([withItsStampsWhereTheyStood]).
-  static const String _gapsLaidAsWritten = 'gapsLaidAsWritten';
 
   /// Reads the preset library; a missing, unreadable or older file yields the
   /// built-in defaults (nothing is written back until the next save).
@@ -120,7 +116,7 @@ class BrushPresetFileService {
           _presetWithResolvedTips(entry as Map<String, dynamic>, resolveTip),
       ];
       final presets = _withUniquePresetIds(
-        decoded[_gapsLaidAsWritten] == true
+        decoded[stampsStandAtTheGap] == true
             ? asSaved
             : [for (final preset in asSaved) withItsStampsWhereTheyStood(preset)],
       );
@@ -191,7 +187,7 @@ class BrushPresetFileService {
     filePath: filePath,
     version: libraryVersion,
     json: {
-      _gapsLaidAsWritten: true,
+      stampsStandAtTheGap: true,
       'groups': [for (final group in library.groups) group.toJson()],
       'presets': [
         for (final preset in library.presets) _presetJsonWithTipIds(preset),

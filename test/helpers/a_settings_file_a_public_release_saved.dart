@@ -419,7 +419,9 @@ final Map<CanvasTool, BrushSettings> _sampleHands = {
   ),
 };
 
-/// How a brush draws.
+/// How a brush draws — its gap where its stamps stand. ⚠️1.0.1's stood
+/// nearer than the gap it wrote, and are read where they stood
+/// (`withItsStampsWhereTheyStood`): what its files are told to hold is that.
 Map<String, Object?> brushFactsOf(BrushSettings settings) => {
   'size': settings.shape.size,
   'opacity': settings.shape.opacity,
