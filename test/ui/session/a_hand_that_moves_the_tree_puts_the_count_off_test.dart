@@ -1,5 +1,4 @@
 import '../../helpers/a_bar_that_has_learned_its_cuts.dart';
-import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -48,7 +47,6 @@ import '../../helpers/draw_on_current_frame.dart' show inkCel;
 /// laid where the camera's frame stands — no frame is made of the camera,
 /// and a camera dragged over a tag moves none (Q4).
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofALay});
   TestWidgetsFlutterBinding.ensureInitialized();
   const canvasSize = CanvasSize(width: 8, height: 8);
 
@@ -159,6 +157,7 @@ void main() {
   test('a hand whose tree stands counts as ever, and lets go owing '
       'nothing', () {
     final s = session();
+    addTearDown(s.dispose);
     final budget = s.playbackRig.playbackCache;
     final before = budget.playbackReadyRuns(0, 24);
     expect(before, isNotEmpty, reason: 'the premise: frames of nothing');
@@ -175,6 +174,7 @@ void main() {
   test('a scrub and a stroke under a hand count as ever, and it lets go '
       'owing nothing', () {
     final s = session();
+    addTearDown(s.dispose);
     final budget = s.playbackRig.playbackCache;
     final before = budget.playbackReadyRuns(0, 24);
     var heard = 0;
@@ -206,6 +206,7 @@ void main() {
   test('🚨a hand that moves the frames leaves its cut not ready, counts '
       'nothing under it, and the cut is counted once it lets go', () {
     final s = session();
+    addTearDown(s.dispose);
     final budget = s.playbackRig.playbackCache;
     final open = s.activeCutOrNull!;
     expect(open.id, const CutId('open'), reason: 'the premise');
@@ -418,6 +419,7 @@ void main() {
   test('🚨a camera dragged moves no frame: its bar is the frames as they '
       'stand whenever it is asked, and the hand lets go owing nothing', () {
     final s = session();
+    addTearDown(s.dispose);
     final budget = s.playbackRig.playbackCache;
     final open = s.activeCutOrNull!;
     final before = budget.playbackReadyRuns(0, 24);
@@ -507,6 +509,7 @@ void main() {
   test('🚨the camera\'s opacity slider dims the camera view and moves no '
       'frame: its bar is the frames as they stand (F-363)', () {
     final s = session();
+    addTearDown(s.dispose);
     final budget = s.playbackRig.playbackCache;
     final before = budget.playbackReadyRuns(0, 24);
     expect(before, isNotEmpty, reason: 'the premise: frames of nothing');

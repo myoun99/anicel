@@ -20,6 +20,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// after a pass (its binding's `_runTestBody`) — so what its widgets free
 /// as they go is asked unfreed. Green since fde9a96ef, the file leaves
 /// none — 124 (forced red again, it lists that screen once more).
+/// ↩️2027-01-02, three of the fourteen that left a lay leave none — 122: two
+/// never ended the sessions they made. The wide check was red that morning in
+/// four files of one bundle, each holding a picture laid for a session of the
+/// file before them. The eleven others are widget tests, and leave one with
+/// their sessions ended too.
 /// ⚠️A file whose tests are red is not counted here: its red is the reason.
 /// A file here declares which it leaves
 /// ([itsTestsLeaveScreensOfTheEngine]); a screen of another kind is red
