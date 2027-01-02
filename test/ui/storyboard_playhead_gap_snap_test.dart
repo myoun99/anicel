@@ -112,7 +112,7 @@ void main() {
     expect(s.editingSession.gapGlobalFrame, aEnd + 1);
     expect(notifies, 0, reason: 'gap entry no longer rebuilds mid-drag');
 
-    commitStoryboardScrub(s);
+    s.frameScrub.endFrameScrub();
     expect(s.activeCutId, isNull, reason: 'the release lands the deselect');
     expect(notifies, 1, reason: 'ONE notify for the whole drag');
   });
@@ -132,7 +132,7 @@ void main() {
     expect(s.editingSession.gapGlobalFrame, aEnd + 3);
     expect(notifies, 0, reason: 'moves ride the parking notifier only');
 
-    commitStoryboardScrub(s);
+    s.frameScrub.endFrameScrub();
     expect(s.activeCutId, isNull, reason: 'the release lands the deselect');
     expect(
       s.editingSession.gapGlobalFrame,
@@ -152,7 +152,7 @@ void main() {
     expect(s.editingSession.gapGlobalFrame, isNull);
     expect(s.currentFrameIndex, 2);
     expect(notifies, 1, reason: 'the crossing is the one notify');
-    commitStoryboardScrub(s);
+    s.frameScrub.endFrameScrub();
     expect(s.activeCutId, first);
     expect(s.editingSession.gapGlobalFrame, isNull);
     expect(s.currentFrameIndex, 2);
@@ -175,7 +175,7 @@ void main() {
     expect(s.editingSession.gapGlobalFrame, 2);
     expect(notifies, 0, reason: 'moves never rebuild the panels');
 
-    commitStoryboardScrub(s);
+    s.frameScrub.endFrameScrub();
     expect(s.activeCutId, isNull, reason: 'the release lands the deselect');
     expect(
       s.playheadCursors.trackFrameNow(),

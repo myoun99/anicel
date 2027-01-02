@@ -1046,7 +1046,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     // the release commits the selection once.
                     onScrubGlobalFrame: (frame) =>
                         scrubStoryboardGlobalFrame(_session, frame),
-                    onScrubEnd: () => commitStoryboardScrub(_session),
+                    onScrubEnd: _session.frameScrub.endFrameScrub,
                     onScrubPress: _session.clearTimelineSelections,
                     readyRunsIn: _readyRuns.of(
                       _session.repository.requireProject(),

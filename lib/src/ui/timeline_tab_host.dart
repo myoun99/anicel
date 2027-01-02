@@ -582,11 +582,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
                   _session.frameScrub.scrubFrameIndex(frameIndex);
                 }
               },
-              onScrubEnd: () {
-                if (!_session.playbackRig.playback.isActive) {
-                  _session.frameScrub.commitFrameScrub();
-                }
-              },
+              onScrubEnd: _session.frameScrub.endFrameScrub,
               onScrubPress: _session.clearTimelineSelections,
               // End-line drag = cut length (UI-R18 #14): the boundary grip
               // end-trims the ACTIVE cut through the storyboard's trim

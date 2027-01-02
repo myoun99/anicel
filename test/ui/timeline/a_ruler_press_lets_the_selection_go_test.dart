@@ -32,6 +32,8 @@ import 'timeline_ruler_probe.dart';
 /// lets every timeline selection go, a frame range and a run of rows alike,
 /// whether a run plays or not; a press that pans is the pan's, and keeps
 /// them.
+///
+/// And a drag a run begins under ends as the hand lets go, on all three.
 void main() {
   Project project() => Project(
     id: const ProjectId('press'),
@@ -171,6 +173,31 @@ void main() {
         expect(nothingSelected(session), isTrue);
         session.playbackRig.playback.stop();
         await tester.pump();
+        await rest(tester);
+      });
+
+      testWidgets('🎯a drag a run begins under is over once the hand lets go', (
+        tester,
+      ) async {
+        final session = await strip.pump(tester);
+        final gesture = await tester.startGesture(
+          strip.numbers(strip.cell(tester, 3)),
+        );
+        await tester.pump();
+        await gesture.moveTo(strip.numbers(strip.cell(tester, 6)));
+        await tester.pump();
+        expect(session.frameScrub.active.value, isTrue, reason: 'premise');
+        session.playbackRig.playback.play(scope: strip.scope);
+        await tester.pump();
+        expect(session.playbackRig.playback.isActive, isTrue, reason: 'premise');
+
+        await gesture.up();
+        await tester.pump();
+        expect(session.frameScrub.active.value, isFalse);
+        expect(session.playbackRig.playback.isActive, isTrue);
+        session.playbackRig.playback.stop();
+        await tester.pump();
+        expect(session.playheadIsCarried, isFalse, reason: 'nor after the run');
         await rest(tester);
       });
 

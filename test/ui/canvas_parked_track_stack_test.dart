@@ -11,8 +11,6 @@ import 'package:anicel/src/ui/playback/canvas_playback_controller.dart'
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/session/frame_scrub.dart';
-import 'package:anicel/src/ui/storyboard_playhead_mapping.dart'
-    show commitStoryboardScrub;
 
 import '../helpers/draw_on_current_frame.dart';
 import '../helpers/a_canvas_standing_on_a_frame.dart';
@@ -451,7 +449,7 @@ void main() {
     // Space mid-drag: playback engages; the release path has no editing
     // seek to commit and must abandon the preview instead.
     s.playbackRig.playback.play(scope: PlaybackScope.allCuts);
-    commitStoryboardScrub(s);
+    s.frameScrub.endFrameScrub();
     expect(s.frameScrub.active.value, isFalse);
     expect(s.frameScrub.inGap.value, isFalse);
 

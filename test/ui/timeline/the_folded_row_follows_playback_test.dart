@@ -17,7 +17,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/storyboard_playhead_mapping.dart'
-    show commitStoryboardScrub, scrubStoryboardGlobalFrame;
+    show scrubStoryboardGlobalFrame;
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_cursor_layer.dart';
@@ -501,7 +501,7 @@ void main() {
       reason: '🚨a scrub through the gap left the strip\'s playhead where '
           'its snapshot was taken',
     );
-    commitStoryboardScrub(session);
+    session.frameScrub.endFrameScrub();
     await tester.pumpAndSettle();
   });
 

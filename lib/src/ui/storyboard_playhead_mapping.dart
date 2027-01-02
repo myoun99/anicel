@@ -237,21 +237,6 @@ void scrubStoryboardGlobalFrame(EditorSessionManager session, int globalFrame) {
   session.frameScrub.scrubGlobalFrame(globalFrame);
 }
 
-/// The storyboard ruler drag's release: commits the scrubbed playhead once
-/// (playback drags have nothing to commit).
-void commitStoryboardScrub(EditorSessionManager session) {
-  if (!session.playbackRig.playback.isActive) {
-    session.frameScrub.commitFrameScrub();
-    return;
-  }
-  // Playback took the transport mid-drag: there is no editing seek to
-  // commit, but the scrub's FLAGS must not leak past the gesture — a
-  // stuck scrub flag would freeze the canvas in scrub mode, and a stuck
-  // gap flag would swallow the NEXT drag's gap edge (the D6 stale
-  // picture, resurrected one drag per leak). One verb clears them all.
-  session.frameScrub.abandonFrameScrubPreview();
-}
-
 /// Switching into the storyboard clamps an over-end playhead back onto the
 /// CUT's last frame (UI-R9 #4 — the runway is a clipped view of the cut,
 /// so tab-switching never lands the playhead in the trailing gap); the

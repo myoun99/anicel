@@ -6,8 +6,6 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/frame_scrub.dart';
-import 'package:anicel/src/ui/storyboard_playhead_mapping.dart'
-    show commitStoryboardScrub;
 
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/name_tags_laid.dart';
@@ -130,7 +128,7 @@ void main() {
       reason: 'back on its own cut, the line is back',
     );
 
-    commitStoryboardScrub(s);
+    s.frameScrub.endFrameScrub();
     await drainWarming(tester);
   });
 }

@@ -56,7 +56,7 @@ void main() {
     expect(s.activeCutId, first, reason: 'moves never deselect mid-drag');
     expect(s.editingSession.gapGlobalFrame, aEnd + 2);
 
-    commitStoryboardScrub(s);
+    s.frameScrub.endFrameScrub();
     expect(s.activeCutId, isNull, reason: 'the release commits no-cut');
     expect(
       s.editingSession.gapGlobalFrame,

@@ -273,12 +273,20 @@ class FrameScrub {
     _editingFrameCursor.value = frameIndex;
   }
 
-  /// Ends a live scrub without the landing seek — the storyboard release
-  /// path when playback took the transport mid-drag (there is no editing
-  /// seek to commit, but the flags must not leak past the gesture: a stuck
-  /// gap flag would swallow the next drag's gap edge and resurrect the D6
-  /// stale picture, one drag per leak — adversarial review).
-  void abandonFrameScrubPreview() {
+  /// The hand let go of a ruler, the timeline's or the storyboard's.
+  ///
+  /// A run may have begun under it, and then there is no seek to commit: the
+  /// scrub ends all the same. ↩️The timeline's ended nothing there, and the
+  /// canvas took the playhead for carried until the next drag's end.
+  void endFrameScrub() => _playbackRig.playback.isActive
+      ? _abandonFrameScrub()
+      : commitFrameScrub();
+
+  /// Ends a live scrub without the landing seek: the flags must not leak
+  /// past the gesture — a stuck gap flag would swallow the next drag's gap
+  /// edge and resurrect the D6 stale picture, one drag per leak
+  /// (adversarial review).
+  void _abandonFrameScrub() {
     if (active.value) {
       active.value = false;
     }
