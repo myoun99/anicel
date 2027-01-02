@@ -61,6 +61,12 @@ pub(crate) enum ShowStep {
     /// Screen `screen`'s canvas through `camera`, laid in normal at
     /// `opacity` (65535 whole).
     Screen { screen: usize, camera: Camera, opacity: u32 },
+    /// [`ShowStep::Screen`], of its canvas's pixels `piece` alone — [left,
+    /// top, right, bottom) —, a cell of a sheet beside another's: read past
+    /// its edges as its edge pixels are, so a pixel that lies on two cells
+    /// shows its own whole and no seam (drawn.rs `DrawStep::Piece`, which
+    /// has the law).
+    Piece { screen: usize, camera: Camera, opacity: u32, piece: [i32; 4] },
     /// Opens a transparent buffer over the one on top.
     Open,
     /// Closes the buffer on top onto the one under it, in normal at
@@ -78,7 +84,10 @@ impl ShowStep {
     /// them or the camera lands nothing, saying so.
     fn step(self, screens: &[&Screen]) -> Option<Step> {
         Some(match self {
-            ShowStep::Screen { screen, camera, opacity } => {
+            // ⚠️The walk reads a piece as the canvas it is of: it shows one
+            // only where no sheet of the device's holds the canvas
+            // (`Shown::show`).
+            ShowStep::Screen { screen, camera, opacity } | ShowStep::Piece { screen, camera, opacity, .. } => {
                 let Some(shown) = screens.get(screen) else {
                     return fail(format!("a show lays screen {screen} of {}", screens.len()));
                 };

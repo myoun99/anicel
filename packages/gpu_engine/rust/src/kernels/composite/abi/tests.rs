@@ -2121,11 +2121,13 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
         show(words, cameras, screens).expect_err("refused").replace("a body handed over unwaited failed: ", "")
     };
     let one = &flat_cameras[..6];
-    assert_eq!(refused(&[1, 8], &[], &pointers), "the show's word 1 is step kind 8, of none");
+    assert_eq!(refused(&[1, 9], &[], &pointers), "the show's word 1 is step kind 9, of none");
     assert_eq!(refused(&[1, 2], &[], &pointers), "the show's step at word 1 is cut short");
     assert_eq!(refused(&[2, 65536], &[], &pointers), "the show's step at word 0 lays at 65536, past whole");
     assert_eq!(refused(&[0, 0, NEAREST, 65535], &[], &pointers), "0 cameras for the show's screens' rows");
     assert_eq!(refused(&[1, 2, 65535], one, &pointers), "1 cameras for the show's 0 screens' rows");
+    let nothing = [8, 0, NEAREST, 65535, 5, 5, 5, 9];
+    assert_eq!(refused(&nothing, one, &pointers), "the show's step at word 0 shows [5, 5, 5, 9] of a screen, nothing");
     let bent = [6, 0, 0, 20 * 256, 0, 5 * 256, 5 * 256, 0, 20 * 256];
     assert!(refused(&bent, &[], &pointers).ends_with("is not convex"), "{}", last_error());
     let twice = [pointers[0], pointers[1], pointers[0]];

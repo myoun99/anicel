@@ -648,6 +648,99 @@ fn a_screen_on_a_floor_of_its_own_is_drawn_on_it() {
     assert!(past == 0, "most {most}, {past} channels past 2");
 }
 
+// 🚨A PIECE OF A CANVAS SHOWS ITS OWN INK WHOLE TO ITS EDGE, AND NONE OF
+// WHAT LIES PAST IT (card a-stroke-over-two-rows-of-a-sheet-shows-a-seam):
+// two cells of a page are each shown so, side by side, and a stroke over both
+// is one.
+#[test]
+fn a_piece_of_a_canvas_is_whole_to_its_edge_and_shows_nothing_past_it() {
+    let Rig { engine, composite } = rig();
+    let (black, red) = (0xff00_0000, 0xff00_00ff);
+    for (scale, mode) in [
+        (2.0, ResampleMode::Nearest),
+        (1.0, ResampleMode::Nearest),
+        (0.75, ResampleMode::Bilinear),
+        (0.5, ResampleMode::Blend),
+        (0.4, ResampleMode::Blend),
+        (0.35, ResampleMode::Blend),
+        (0.33, ResampleMode::Blend),
+        (0.25, ResampleMode::Blend),
+    ] {
+        // 40 × 30 of the screen's pixels, whole at some scales and not at others.
+        let piece = [100, 50, 100 + (40.0 / scale) as i32, 50 + (30.0 / scale) as i32];
+        let inside = |x: i32, y: i32| piece[0] <= x && x < piece[2] && piece[1] <= y && y < piece[3];
+        let (pages, set, _) = composite_of(|x, y| if inside(x, y) { black } else { red }, CANVAS);
+        let mut screen = Screen::new(WORLD, 1.0).expect("screen");
+        screen.compose(engine, composite, &laid(&pages, &set), WORLD, composite.widest()).expect("compose");
+        let pan = (8.0 - 100.0 * scale, 6.0 - 50.0 * scale);
+        let camera = Camera { mode, ..camera(scale, (1.0, 0.0), pan) };
+        let shown = |step| shown_through(&mut Shown::default(), &[&screen], &[step]);
+        let drawn = shown(ShowStep::Piece { screen: 0, camera, opacity: WHOLE, piece });
+        for (at, texel) in drawn.chunks(4).enumerate() {
+            let (x, y) = (at as u32 % SCREEN.0, at as u32 / SCREEN.0);
+            // The last pixel each way may lie half on it.
+            if (8..48).contains(&x) && (6..36).contains(&y) {
+                assert_eq!(texel, [0, 0, 0, 255], "({x}, {y}) at {scale}");
+            } else if !(6..50).contains(&x) || !(4..38).contains(&y) {
+                assert_eq!(texel, [0; 4], "({x}, {y}) at {scale}, past it");
+            }
+            assert_eq!(texel[0], 0, "({x}, {y}) at {scale}: what lies past the piece");
+        }
+        // The premise: read as all of its canvas, what lies past the piece is
+        // in the pixels along its edge under 100%.
+        let whole = shown(ShowStep::Screen { screen: 0, camera, opacity: WHOLE });
+        assert!(whole.chunks(4).any(|texel| texel[0] != 0), "at {scale}");
+    }
+}
+
+// Away from its edges a piece is its canvas, to the bit.
+#[test]
+fn a_piece_of_a_canvas_is_the_canvas_within_its_edges() {
+    let screen = screen_of(41);
+    let piece = [100, 50, 340, 230];
+    for (scale, mode) in [(1.0, ResampleMode::Nearest), (0.4, ResampleMode::Blend), (0.25, ResampleMode::Blend)] {
+        let pan = (-1.3 - 100.0 * scale, -1.6 - 50.0 * scale);
+        let camera = Camera { mode, ..camera(scale, (1.0, 0.0), pan) };
+        let shown = |step| shown_through(&mut Shown::default(), &[&screen], &[step]);
+        let of = shown(ShowStep::Piece { screen: 0, camera, opacity: 40000, piece });
+        let whole = shown(ShowStep::Screen { screen: 0, camera, opacity: 40000 });
+        let row = SCREEN.0 as usize * 4;
+        for (y, (of, whole)) in of.chunks(row).zip(whole.chunks(row)).enumerate().take(40) {
+            assert!(of[4 * 4..50 * 4] == whole[4 * 4..50 * 4], "row {y} at {scale}");
+        }
+    }
+}
+
+// A cel's screen holds what of it the panel shows, which a cell of the sheet
+// may be larger than: what it does not hold is not there, and its own last
+// pixels are not drawn on in its place.
+#[test]
+fn a_piece_past_what_its_screen_holds_shows_nothing_there() {
+    let Rig { engine, composite } = rig();
+    let (pages, set, _) = composite_of(|_, _| 0xff00_0000, CANVAS);
+    let held = [100, 50, 140, 80];
+    let mut screen = Screen::new(held, 1.0).expect("screen");
+    screen.compose(engine, composite, &laid(&pages, &set), held, composite.widest()).expect("compose");
+    for (scale, mode) in [(1.0, ResampleMode::Nearest), (0.5, ResampleMode::Blend)] {
+        let camera = Camera { mode, ..camera(scale, (1.0, 0.0), (8.0 - 100.0 * scale, 6.0 - 50.0 * scale)) };
+        let shown = |piece| {
+            let step = ShowStep::Piece { screen: 0, camera, opacity: WHOLE, piece };
+            shown_through(&mut Shown::default(), &[&screen], &[step])
+        };
+        let (right, bottom) = (8 + (40.0 * scale) as u32, 6 + (30.0 * scale) as u32);
+        for (at, texel) in shown([100, 50, 400, 300]).chunks(4).enumerate() {
+            let (x, y) = (at as u32 % SCREEN.0, at as u32 / SCREEN.0);
+            // Its last pixel each way is the canvas's own edge's, as ever.
+            if (8..right - 1).contains(&x) && (6..bottom - 1).contains(&y) {
+                assert_eq!(texel, [0, 0, 0, 255], "({x}, {y}) at {scale}");
+            } else if x > right || y > bottom {
+                assert_eq!(texel, [0; 4], "({x}, {y}) at {scale}, past what is held");
+            }
+        }
+        assert!(shown([150, 50, 400, 300]).iter().all(|&byte| byte == 0), "none of it held, at {scale}");
+    }
+}
+
 // A world past the most texels a side the device holds is shown by the
 // walk itself, and no sheet is kept for it.
 #[test]
@@ -778,6 +871,9 @@ fn a_buffer_opened_after_one_closed_is_drawn_in_that_one_as_the_walk_shows_it() 
             .iter()
             .map(|step| match *step {
                 DrawStep::Sheet { sheet, camera, opacity, .. } => ShowStep::Screen { screen: sheet, camera, opacity },
+                DrawStep::Piece { sheet, camera, opacity, piece, .. } => {
+                    ShowStep::Piece { screen: sheet, camera, opacity, piece }
+                }
                 DrawStep::Quad { paint, outline } => ShowStep::Quad { paint, outline },
                 DrawStep::Within { outline } => ShowStep::Within { outline },
                 DrawStep::Open => ShowStep::Open,

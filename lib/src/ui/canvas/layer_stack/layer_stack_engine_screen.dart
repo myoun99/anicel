@@ -695,17 +695,20 @@ sealed class ScreenStackPart {
 
 /// [screen]'s frame through [viewport] — the camera a view's content
 /// stands under, as [EngineStackScreen.show] takes it —, landed as
-/// [landing] says, laid whole.
+/// [landing] says, laid whole — or its pixels [piece] alone, which the
+/// target shows and no more of it ([GpuShowScreen.piece]).
 final class StackedScreen extends ScreenStackPart {
   const StackedScreen(
     this.screen, {
     required this.viewport,
     required this.landing,
+    this.piece,
   });
 
   final EngineStackScreen screen;
   final CanvasViewport viewport;
   final PictureLanding landing;
+  final (int, int, int, int)? piece;
 }
 
 /// [screen]'s frame — a raster of [size] pixels
@@ -945,11 +948,17 @@ final class _Stacked {
   void lay(List<ScreenStackPart> parts) {
     for (final part in parts) {
       switch (part) {
-        case StackedScreen(:final screen, :final viewport, :final landing):
+        case StackedScreen(
+          :final screen,
+          :final viewport,
+          :final landing,
+          :final piece,
+        ):
           _scale ??= displayScaleOf(viewport.zoom, devicePixelRatio);
           _layScreen(
             screen,
             _throughOf(viewport, devicePixelRatio, landing, corner, size),
+            piece: piece,
           );
         case final StackedPrint print:
           _scale ??= displayScaleOf(
@@ -997,7 +1006,11 @@ final class _Stacked {
     }
   }
 
-  void _layScreen(EngineStackScreen screen, _Through through) {
+  void _layScreen(
+    EngineStackScreen screen,
+    _Through through, {
+    (int, int, int, int)? piece,
+  }) {
     final shown =
         screen._screen ??
         (throw StateError('a screen is shown before a frame is laid on it'));
@@ -1007,9 +1020,10 @@ final class _Stacked {
         shown,
         inverse: through.inverse,
         sampling: through.mode,
+        piece: piece,
       ),
     );
-    _shape.add(#screen);
+    _shape.add((#screen, piece));
   }
 
   /// The whole target, off its own corner: a floor of one colour is where

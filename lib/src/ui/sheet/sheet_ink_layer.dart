@@ -294,6 +294,7 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
             .inkViewport(widget.views.live)
             .translated(dx: -shows.left, dy: -shows.top),
         placement: window.celLaidBy,
+        piece: window.pixels,
         panel: (-shows.topLeft) & panel,
         paper: _mayBeSeenBeneath(window) ? _under : null,
       ),

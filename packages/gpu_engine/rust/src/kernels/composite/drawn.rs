@@ -45,6 +45,17 @@ pub(crate) enum DrawStep {
     /// —, on Blend's radius `floor` (its screens'), laid in normal at
     /// `opacity` (65535 whole).
     Sheet { sheet: usize, camera: Camera, floor: f64, opacity: u32 },
+    /// [`DrawStep::Sheet`], of the world's pixels `piece` alone — [left, top,
+    /// right, bottom) —, drawn where it lands and read past its edges as its
+    /// edge texels are.
+    ///
+    /// 🚨WHERE TWO PIECES MEET, EACH PIXEL SHOWS ONE OF THEM WHOLE (card
+    /// a-stroke-over-two-rows-of-a-sheet-shows-a-seam): each is shown on a
+    /// target of its own, no pixel of the page on two of them. Read as a
+    /// sheet's, nothing beyond its edge, a pixel there took that nothing into
+    /// its mean: ink that crossed from one cell to the next stood 43 to 226
+    /// of 255 along the edge, at 75% to 25%.
+    Piece { sheet: usize, camera: Camera, floor: f64, opacity: u32, piece: [i32; 4] },
     /// Opens a transparent buffer over the one on top.
     Open,
     /// Closes the buffer on top onto the one under it, in normal at
@@ -59,15 +70,18 @@ pub(crate) enum DrawStep {
 /// The words of a draw's own, past its step and outline (drawn.wgsl's
 /// `DRAW_OWN`): a sheet's map, tent radii and opacity, its world's size
 /// (`Sheet::world_word`) and where its map begins on it, and R1's map
-/// (`DRAW_MAP`); a closed buffer's opacity.
+/// (`DRAW_MAP`), and the piece of it drawn (`DRAW_PIECE`); a closed buffer's
+/// opacity.
 const OWN_MAP: usize = 12;
-const OWN_WORDS: usize = OWN_MAP + ResampleMap::WORDS;
+const OWN_PIECE: usize = OWN_MAP + ResampleMap::WORDS;
+const OWN_WORDS: usize = OWN_PIECE + 4;
 const RECORD_WORDS: usize = STEP_WORDS + OUTLINE_WORDS + OWN_WORDS;
 const RECORD_BYTES: u64 = RECORD_WORDS as u64 * 4;
 
 /// The draws of one target format: [clear, a sheet read each way there is
-/// ([`reading`]), quad, within, closed, a line over them all (line.rs)].
-type Pipelines = [wgpu::RenderPipeline; 8];
+/// ([`reading`]), quad, within, closed, a line over them all (line.rs), and
+/// a piece of a sheet by the texel a centre lands on and by a tent].
+type Pipelines = [wgpu::RenderPipeline; 10];
 const CLEAR: usize = 0;
 const NEAREST: usize = 1;
 const BETWEEN: usize = 2;
@@ -76,6 +90,8 @@ const QUAD: usize = 4;
 const WITHIN: usize = 5;
 const CLOSED: usize = 6;
 const LINE: usize = 7;
+const PIECE_NEAREST: usize = 8;
+const PIECE_TENT: usize = 9;
 
 /// Which draw reads a sheet through `camera` on the radius `floor`: the
 /// texel a centre lands on at 100% and over, R1's tent under it — at its
@@ -159,6 +175,8 @@ impl Drawn {
             (("cover", "drawn_within"), whole, times),
             (("cover", "drawn_closed"), whole, over),
             (("line_strip", "line_dashes"), strip, over),
+            (("cover", "drawn_piece_nearest"), whole, over),
+            (("cover", "drawn_piece_tent"), whole, over),
         ];
         let pipelines = draws
             .map(|(entries, topology, blend)| render_pipeline(engine, &SOURCES, entries, topology, format, blend));
@@ -283,11 +301,13 @@ impl Drawn {
                     Draw::Step(at, closed) => {
                         let kind = kind_of(&steps[at]);
                         let texture = match (&steps[at], closed) {
-                            (DrawStep::Sheet { sheet, .. }, _) => Some(sheets_read.get(*sheet)?),
+                            (DrawStep::Sheet { sheet, .. } | DrawStep::Piece { sheet, .. }, _) => {
+                                Some(sheets_read.get(*sheet)?)
+                            }
                             (_, Some(buffer)) => Some(&views[buffer]),
                             _ => None,
                         };
-                        let sampler = matches!(kind, BETWEEN | TENT).then_some(sampler);
+                        let sampler = matches!(kind, BETWEEN | TENT | PIECE_TENT).then_some(sampler);
                         (kind, Some(bound(engine, &pipelines[kind], &records, at, texture, sampler)))
                     }
                 };
@@ -417,6 +437,10 @@ fn segments(steps: &[DrawStep]) -> Option<Vec<Segment>> {
 fn kind_of(step: &DrawStep) -> usize {
     match step {
         DrawStep::Sheet { camera, floor, .. } => reading(*camera, *floor),
+        DrawStep::Piece { camera, floor, .. } => match reading(*camera, *floor) {
+            NEAREST => PIECE_NEAREST,
+            _ => PIECE_TENT,
+        },
         DrawStep::Quad { .. } => QUAD,
         DrawStep::Within { .. } => WITHIN,
         DrawStep::Close { .. } => CLOSED,
@@ -433,7 +457,12 @@ fn kind_of(step: &DrawStep) -> usize {
 /// under 100% most of a screen may be past its canvas.
 pub(super) fn shows_on(sheets: &[&Sheet], step: &DrawStep, rect: [u32; 4]) -> Option<[u32; 4]> {
     let lands = match *step {
-        DrawStep::Sheet { sheet, camera, floor, .. } => landing(sheets.get(sheet)?.world(), camera, floor),
+        DrawStep::Sheet { sheet, camera, floor, .. } => {
+            landing(sheets.get(sheet)?.world(), camera, radii(camera, floor))
+        }
+        // A pixel past where it lands, and no more: its edge texels are read
+        // as far as it is drawn.
+        DrawStep::Piece { camera, piece, .. } => landing(piece, camera, [0.0; 2]),
         DrawStep::Quad { outline, .. } => Some(outline.reach().map(f64::from)),
         DrawStep::Within { .. } | DrawStep::Close { .. } | DrawStep::Open => None,
     };
@@ -445,12 +474,12 @@ pub(super) fn shows_on(sheets: &[&Sheet], step: &DrawStep, rect: [u32; 4]) -> Op
 }
 
 /// The target's pixels, [left, top, right, bottom), that the canvas's
-/// `world` is read on through `camera` by a tent on the radius `floor`, a
-/// pixel past them all round; none where the camera lays it on a line.
-fn landing(world: [i32; 4], camera: Camera, floor: f64) -> Option<[f64; 4]> {
+/// `world` is read on through `camera` by a tent of the radii `across` and
+/// `down`, a pixel past them all round; none where the camera lays it on a
+/// line.
+fn landing(world: [i32; 4], camera: Camera, [across, down]: [f64; 2]) -> Option<[f64; 4]> {
     let [a, b, c, d, e, f] = camera.inverse;
     let whole = a * e - b * d;
-    let [across, down] = radii(camera, floor);
     let [left, top, right, bottom] = world.map(f64::from);
     let (sides, levels) = ([left - across - c, right + across - c], [top - down - f, bottom + down - f]);
     let corners = [(0, 0), (1, 0), (0, 1), (1, 1)]
@@ -538,7 +567,8 @@ fn records(
 /// sheet's map from the target's pixel to the canvas's, from the whole one
 /// the camera begins at on, its tent's radius along x, its opacity and its
 /// tent's radius along y, its world's size, which of its texels that one is,
-/// and R1's map to its texels where one is taken whole; a close's opacity.
+/// R1's map to its texels where one is taken whole, and a piece's texels; a
+/// close's opacity.
 fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> {
     let mut record = [0u32; RECORD_WORDS];
     let own = STEP_WORDS + OUTLINE_WORDS;
@@ -552,7 +582,8 @@ fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> 
             record[..STEP_WORDS].copy_from_slice(&quad_step(None, &outline, STEP_WORDS as u32));
             record[STEP_WORDS..own].copy_from_slice(&outline.words());
         }
-        DrawStep::Sheet { sheet, camera, floor, opacity: strength } => {
+        DrawStep::Sheet { sheet, camera, floor, opacity: strength }
+        | DrawStep::Piece { sheet, camera, floor, opacity: strength, .. } => {
             let Some(sheet) = sheets.get(sheet) else {
                 return fail(format!("a show draws sheet {sheet} of {}", sheets.len()));
             };
@@ -574,7 +605,18 @@ fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> 
                 let Some(r1) = ResampleMap::new(affine(map), 1.0, ResampleMode::Nearest, 1, 1) else {
                     return fail("the camera lands nothing on the sheet");
                 };
-                record[own + OWN_MAP..].copy_from_slice(&r1.words());
+                record[own + OWN_MAP..][..ResampleMap::WORDS].copy_from_slice(&r1.words());
+            }
+            if let DrawStep::Piece { piece, .. } = *step {
+                // In the sheet's texels, and on it. A piece that goes past its
+                // sheet — a cel's screen holds what of it the panel shows —
+                // ends at the sheet's ring, on which nothing is drawn.
+                let [_, _, right, bottom] = sheet.world();
+                for at in 0..4 {
+                    let corner = [left, top][at % 2];
+                    let within = piece[at].clamp(corner, [right, bottom][at % 2]);
+                    record[own + OWN_PIECE + at] = within.wrapping_sub(corner) as u32;
+                }
             }
         }
         DrawStep::Close { opacity: strength } => record[own + 7] = opacity(strength).to_bits(),
