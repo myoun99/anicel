@@ -66,7 +66,7 @@ void main() {
       'arm64-v8a': 'aarch64-linux-android',
       'x86_64': 'x86_64-linux-android',
     };
-    final listed = RegExp(r'"([^"]*-linux-android[^"]*)"')
+    final listed = RegExp('"([^"]*-linux-android[^"]*)"')
         .allMatches(read('packages/gpu_engine/rust/rust-toolchain.toml'))
         .map((target) => target.group(1));
     expect(listed, unorderedEquals(abis.map((abi) => engines[abi])));
