@@ -725,10 +725,10 @@ class _StoryboardRailRows {
         // this asks it once a seat, several times a build: 213ms of the
         // 2,475ms sixteen presses on the film's ruler took (S5 cut 352,
         // debug).
-        final folders = Map<Cut, LayerFolderIndex>.identity();
+        final places = Map<Cut, SectionPlaces>.identity();
         return List.unmodifiable([
           for (final seat in conteSeatsOf(track.cuts))
-            if (_conteSeatShown(track, seat, folders)) seat,
+            if (_conteSeatShown(track, seat, places)) seat,
         ]);
       });
   final Map<Track, List<int>> _seatsShown = Map.identity();
@@ -743,13 +743,12 @@ class _StoryboardRailRows {
   /// and no folder: the group's folders were no seats ([conteGroupOf],
   /// I-99).
   ///
-  /// [folders] holds each head cut's index for one pass over the seats.
+  /// [places] holds each head cut's for one pass over the seats.
   bool _conteSeatShown(
     Track track,
     int seat,
-    Map<Cut, LayerFolderIndex> folders,
+    Map<Cut, SectionPlaces> places,
   ) {
-
     final address = LayerRowAddress(trackConteRowId(track.id, seat: seat));
     final head = conteHeadAt(track.cuts, seat);
     if (head == null) {
@@ -764,8 +763,7 @@ class _StoryboardRailRows {
     final layers = head.cut.layers;
     return layerRowHiddenBy(
           head.row,
-          folders: folders[head.cut] ??= LayerFolderIndex(layers),
-
+          places: places[head.cut] ??= SectionPlaces(layers),
           hiddenSections: rail.hiddenSections,
           rowFilter: rail.rowFilter,
           attachFoldedRowIds: rail.attachFoldedRowIds,

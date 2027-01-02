@@ -32,9 +32,9 @@ import '../../timeline/layer_row_drag.dart'
         LayerRowSubject,
         TrackRowSubject;
 import '../../timeline/timeline_section_policy.dart'
-    show sectionedLayerOrder;
+    show SectionPlaces, sectionedLayerOrder;
 import '../../timeline/timeline_section_runs.dart'
-    show timelineSectionRunsOf;
+    show timelineSectionRunsBy;
 
 /// What a drag of effects carries: each row it takes some from, and which,
 /// in the order that row's chain holds them.
@@ -685,7 +685,8 @@ int _drawnInItsSection(
   int slot,
 ) {
   final home = displayLayers.indexWhere((layer) => layer.id == movingId);
-  for (final run in timelineSectionRunsOf(displayLayers, (row) => row.kind)) {
+  final standing = SectionPlaces(displayLayers);
+  for (final run in timelineSectionRunsBy(displayLayers, standing.sectionOf)) {
     final end = run.startRowIndex + run.rowCount;
     if (home >= run.startRowIndex && home < end) {
       return slot.clamp(run.startRowIndex, end);

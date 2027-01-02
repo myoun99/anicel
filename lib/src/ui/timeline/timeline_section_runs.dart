@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import '../../models/layer_kind.dart';
 import '../../models/timeline_row_address.dart';
 import 'lane_graph.dart' show laneGraphFoldedExtent, laneGraphMostExtent;
 import 'lane_graph_seats.dart' show timelineGraphBlocks;
@@ -50,22 +49,12 @@ class TimelineSectionRun {
 /// Groups [rows] into consecutive section runs (lane rows belong to their
 /// layer's section).
 List<TimelineSectionRun> timelineSectionRuns(List<TimelineDisplayRow> rows) =>
-    timelineSectionRunsOf(rows, (row) => row.layer.kind);
-
-/// Groups [rows] into consecutive runs of one section, each row's read off
-/// its kind ([kindOf]) — a display row's, or a layer's in the list a row
-/// drag seats among (F-423).
-List<TimelineSectionRun> timelineSectionRunsOf<T>(
-  List<T> rows,
-  LayerKind Function(T row) kindOf,
-) => timelineSectionRunsBy(
-  rows,
-  (row) => timelineSectionForLayerKind(kindOf(row)),
-);
+    timelineSectionRunsBy(rows, (row) => row.section);
 
 /// Groups [rows] into consecutive runs of one section, each row's its
-/// [sectionOf] — a rail whose rows stand in a section no kind of theirs
-/// says (the conte rail's empty S slots and its rooms, F-689).
+/// [sectionOf] — a layer's in the list a row drag seats among (F-423), and a
+/// rail's whose rows stand in a section no kind of theirs says (the conte
+/// rail's empty S slots and its rooms, F-689).
 List<TimelineSectionRun> timelineSectionRunsBy<T>(
   List<T> rows,
   TimelineSection Function(T row) sectionOf,

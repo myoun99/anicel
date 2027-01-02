@@ -503,7 +503,9 @@ class TimelineDisplayRow {
     required this.layerIndex,
     this.depth = 0,
     bool big = false,
+    TimelineSection? section,
   }) : _big = big,
+       _section = section,
        lane = null,
        graph = null,
        folded = false;
@@ -514,7 +516,9 @@ class TimelineDisplayRow {
     required this.layerIndex,
     this.graph,
     this.folded = false,
+    TimelineSection? section,
   }) : depth = 0,
+       _section = section,
        _big = false;
 
   /// The owning layer. A FOLDER row is just a layer row whose layer is a
@@ -528,6 +532,12 @@ class TimelineDisplayRow {
   final int layerIndex;
 
   final PropertyLaneRow? lane;
+
+  /// The section the row stands in ([SectionPlaces.sectionOf]) — its kind's
+  /// where it was built of no stack.
+  TimelineSection get section =>
+      _section ?? timelineSectionForLayerKind(layer.kind);
+  final TimelineSection? _section;
 
   /// The open HEADER GRAPH this lane is drawn in (I-89 ③), or null — a
   /// lane of a group whose graph is shut, every header, every layer row.
@@ -563,6 +573,7 @@ class TimelineDisplayRow {
     layerIndex: layerIndex,
     graph: seat,
     folded: folded,
+    section: _section,
   );
 
   // R10: a folder row carried its union runs and its members here, for a
@@ -1069,7 +1080,7 @@ enum LayerRowHiddenBy {
 /// [layer]'s row: null when it is on screen, otherwise the FIRST of the
 /// rail's reasons that hides it, asked in [LayerRowHiddenBy]'s order.
 ///
-/// [folders] indexes the MODEL stack. [attachFoldedRowIds] are the rows
+/// [places] are the MODEL stack's. [attachFoldedRowIds] are the rows
 /// their base's fold takes off the screen, each on a side the base folded
 /// (`RailView.attachFoldedRowIds`, I-175).
 ///
@@ -1081,14 +1092,16 @@ enum LayerRowHiddenBy {
 /// fold now — the standing law hands off to the fold's head, or opens it.
 LayerRowHiddenBy? layerRowHiddenBy(
   Layer layer, {
-  required LayerFolderIndex folders,
+  required SectionPlaces places,
   Set<TimelineSection> hiddenSections = const {},
   TimelineRowFilter rowFilter = TimelineRowFilter.none,
   Set<LayerId> attachFoldedRowIds = const {},
   LayerId? standingLayerId,
   bool Function(LayerId layerId)? fxEnabledOf,
 }) {
-  if (hiddenSections.contains(timelineSectionForLayerKind(layer.kind))) {
+  final folders = places.folders;
+  if (hiddenSections.isNotEmpty &&
+      hiddenSections.contains(places.sectionOf(layer))) {
     return LayerRowHiddenBy.section;
   }
   if (attachFoldedRowIds.contains(layer.id)) {
@@ -1159,6 +1172,7 @@ List<TimelineDisplayRow> buildTimelineDisplayRows({
   // every chrome rebuild.
   final modelStack = stack ?? layers;
   final folders = LayerFolderIndex(modelStack);
+  final places = SectionPlaces.over(folders);
   // Indexed once for the same reason the folder questions are (F-30 asks
   // an attach row for its BASE's folder, once per row).
   final layerById = {for (final layer in modelStack) layer.id: layer};
@@ -1167,7 +1181,7 @@ List<TimelineDisplayRow> buildTimelineDisplayRows({
     final attachBaseId = attachGroupBaseOf(layer, modelStack);
     if (layerRowHiddenBy(
           layer,
-          folders: folders,
+          places: places,
           hiddenSections: hiddenSections,
           rowFilter: rowFilter,
           attachFoldedRowIds: attachFoldedRowIds,
@@ -1177,10 +1191,12 @@ List<TimelineDisplayRow> buildTimelineDisplayRows({
         null) {
       continue;
     }
+    final section = places.sectionOf(layer);
     rows.add(
       TimelineDisplayRow.layer(
         layer,
         layerIndex: index,
+        section: section,
         // 🚨F-30 (유저 2026-08-24): 「폴더 안 어태치 레이어의 들여쓰기가
         // 어긋난다 — 아래쪽 어태치 레이어의 화살표·버튼 위치가 폴더 바깥
         // 레이어처럼 배치된다」.
@@ -1213,7 +1229,14 @@ List<TimelineDisplayRow> buildTimelineDisplayRows({
       continue;
     }
     for (final lane in lanesForLayer(layer)) {
-      rows.add(TimelineDisplayRow.lane(layer, lane, layerIndex: index));
+      rows.add(
+        TimelineDisplayRow.lane(
+          layer,
+          lane,
+          layerIndex: index,
+          section: section,
+        ),
+      );
     }
   }
   return List.unmodifiable(rows);

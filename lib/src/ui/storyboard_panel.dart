@@ -27,7 +27,7 @@ import '../models/layer.dart';
 import '../models/layer_blend_mode.dart';
 import '../models/layer_effect.dart' show EffectId;
 import '../models/layer_folder.dart'
-    show LayerFolderIndex, attachFolderLevelsAbove;
+    show attachFolderLevelsAbove;
 import '../models/layer_id.dart';
 import '../models/layer_mark.dart';
 import '../models/project.dart';
@@ -364,7 +364,11 @@ import 'timeline/timeline_playhead.dart' show timelinePlayheadColumn;
 import 'timeline/timeline_row_filter.dart';
 import 'timeline/timeline_scale.dart';
 import 'timeline/timeline_section_policy.dart'
-    show TimelineSection, timelineSectionForLayerKind, timelineSectionLabel;
+    show
+        SectionPlaces,
+        TimelineSection,
+        timelineSectionForLayerKind,
+        timelineSectionLabel;
 import 'timeline/timeline_se_row_visual.dart'
     show
         SePaperSpan,

@@ -32,7 +32,7 @@ import '../timeline/property_lane_model.dart'
     show LayerRowHiddenBy, layerRowHiddenBy;
 import '../timeline/timeline_current_row.dart' show currentRowIsInsideGroup;
 import '../timeline/timeline_section_policy.dart'
-    show timelineSectionForLayerKind;
+    show SectionPlaces, timelineSectionForLayerKind;
 import '../../services/commands/link_mirror.dart'
     show headMirrorTargets;
 import '../../services/commands/update_layer_attach_folds_command.dart';
@@ -1822,11 +1822,11 @@ class Standing {
       return;
     }
     final active = stack[activeIndex];
-    final folders = LayerFolderIndex(stack);
+    final places = SectionPlaces(stack);
     LayerRowHiddenBy? hiddenBy(Layer layer, {LayerId? spared}) =>
         layerRowHiddenBy(
           layer,
-          folders: folders,
+          places: places,
           hiddenSections: _railView.hiddenSections.value,
           rowFilter: _railView.rowFilter.value,
           attachFoldedRowIds: _railView.attachFoldedRowIds.value,
@@ -1914,7 +1914,7 @@ class Standing {
   /// the side of the attach group it rides unfolds ([_openFold]). One write
   /// each, only when shut.
   void _openViewAround(Layer layer, List<Layer> stack) {
-    final section = timelineSectionForLayerKind(layer.kind);
+    final section = SectionPlaces(stack).sectionOf(layer);
     final hidden = _railView.hiddenSections.value;
     if (hidden.contains(section)) {
       _railView.hiddenSections.value = {...hidden}..remove(section);

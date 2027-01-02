@@ -8,15 +8,19 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
+    show LayerRowSubject;
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/timeline_section_policy.dart';
 
 import '../flyout_test_helpers.dart';
 import 'timeline_cell_probe.dart';
 import '../../helpers/named_finders.dart';
+import '../../helpers/timeline_host.dart';
 
 Layer _layer(String id, LayerKind kind) {
   return Layer(
@@ -28,7 +32,15 @@ Layer _layer(String id, LayerKind kind) {
   );
 }
 
-Project _project() {
+Project _project() => _projectOf([
+  _layer('cel-a', LayerKind.animation),
+  _layer('se-1', LayerKind.se),
+  _layer('se-2', LayerKind.se),
+  _layer('cam-inst', LayerKind.instruction),
+  _layer('cam', LayerKind.camera),
+]);
+
+Project _projectOf(List<Layer> layers) {
   return Project(
     id: const ProjectId('vis-project'),
     name: 'Visibility Project',
@@ -43,13 +55,7 @@ Project _project() {
             name: 'Visibility Cut',
             duration: 12,
             canvasSize: const CanvasSize(width: 640, height: 360),
-            layers: [
-              _layer('cel-a', LayerKind.animation),
-              _layer('se-1', LayerKind.se),
-              _layer('se-2', LayerKind.se),
-              _layer('cam-inst', LayerKind.instruction),
-              _layer('cam', LayerKind.camera),
-            ],
+            layers: layers,
           ),
         ],
       ),
@@ -161,6 +167,117 @@ void main() {
     // the hidden set is orientation-free workspace state, so both surfaces
     // read one answer by construction — which is exactly what the first
     // half here proves.
+  });
+
+  // Let go on the direction row, or on one riding it, drawing rows ride it
+  // and stand among its section's rows: by their own kind, that section's
+  // bracket came out twice under one key (2027-01-02).
+  for (final (named, chosen, onto, rides) in [
+    ('a row', ['cel-a'], 'cam-inst', true),
+    ('a row', ['cel-a'], 'on-inst', true),
+    ('two rows apart', ['cel-a', 'cel-c'], 'on-inst', true),
+    // A base that carries riders rides none: it stays where it was.
+    ('an attach group whole', ['cel-b', 'on-b'], 'on-inst', false),
+    ('a group and a row', ['cel-b', 'on-b', 'cel-a'], 'on-inst', false),
+  ]) {
+    testWidgets('🎯$named let go on $onto: one bracket a section, and each '
+        'hides with the section it stands in', (tester) async {
+      final session = await pumpTimelineHost(
+        tester,
+        _projectOf([
+          _layer('cel-a', LayerKind.animation),
+          _layer('cel-b', LayerKind.animation),
+          _layer('on-b', LayerKind.animation).copyWith(
+            attachedToLayerId: const LayerId('cel-b'),
+          ),
+          _layer('cel-c', LayerKind.animation),
+          _layer('se-1', LayerKind.se),
+          _layer('cam-inst', LayerKind.instruction),
+          _layer('on-inst', LayerKind.animation).copyWith(
+            attachedToLayerId: const LayerId('cam-inst'),
+          ),
+          _layer('cam', LayerKind.camera),
+        ]),
+      );
+      session.standOnRow(LayerRowAddress(LayerId(chosen.first)));
+      session.rowSelection.value = [
+        for (final id in chosen) LayerRowAddress(LayerId(id)),
+      ];
+      final rows = session.layers;
+      session.layerRowDragVerbs
+        ..beginLayerRowDrag(LayerRowSubject(LayerId(chosen.first)))
+        ..updateLayerRowDropOnRow(
+          rows,
+          rows.indexWhere((row) => row.id == LayerId(onto)),
+          LayerId(onto),
+        )
+        ..endLayerRowDrag();
+      await tester.pumpAndSettle();
+      expect(
+        [
+          for (final layer in session.layers)
+            if (layer.attachedToLayerId == const LayerId('cam-inst'))
+              layer.id.value,
+        ],
+        unorderedEquals(['on-inst', if (rides) ...chosen]),
+        reason: '⛔premise: whether they ride it',
+      );
+
+      for (final section in TimelineSection.values) {
+        expect(
+          find.byKey(ValueKey<String>('section-bracket-${section.name}')),
+          findsOneWidget,
+          reason: section.name,
+        );
+      }
+      expect(tester.takeException(), isNull);
+
+      for (final (hidden, rider, other) in [
+        (TimelineSection.camera, findsNothing, findsOneWidget),
+        (TimelineSection.drawing, findsOneWidget, findsNothing),
+      ]) {
+        session.railView.hiddenSections.value = {hidden};
+        await tester.pumpAndSettle();
+        expect(_row('on-inst'), rider, reason: '${hidden.name} hidden');
+        for (final id in chosen) {
+          expect(
+            _row(id),
+            rides ? rider : other,
+            reason: '$id, ${hidden.name} hidden',
+          );
+        }
+      }
+    });
+  }
+
+  testWidgets('🎯gone back to, a row riding the direction row shows the '
+      'section that one is in', (tester) async {
+    final session = await pumpTimelineHost(
+      tester,
+      _projectOf([
+        _layer('cel-a', LayerKind.animation),
+        _layer('cam-inst', LayerKind.instruction),
+        _layer('cam', LayerKind.camera),
+      ]),
+    );
+    session.selectLayer(const LayerId('cel-a'));
+    final rows = session.layers;
+    session.layerRowDragVerbs
+      ..beginLayerRowDrag(const LayerRowSubject(LayerId('cel-a')))
+      ..updateLayerRowDropOnRow(
+        rows,
+        rows.indexWhere((row) => row.id == const LayerId('cam-inst')),
+        const LayerId('cam-inst'),
+      )
+      ..endLayerRowDrag();
+    await tester.pumpAndSettle();
+    session.railView.hiddenSections.value = {TimelineSection.camera};
+    await tester.pumpAndSettle();
+    session.selectLayer(const LayerId('cel-a'));
+    session.standing.keepStandingShown(reveal: true);
+    await tester.pumpAndSettle();
+    expect(session.railView.hiddenSections.value, isEmpty);
+    expect(_row('cel-a'), findsOneWidget);
   });
 
   testWidgets('the retired fold controls are gone', (tester) async {

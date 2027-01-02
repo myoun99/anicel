@@ -128,25 +128,40 @@ bool isInSectionOrder(List<Layer> layers) {
 /// outermost folder's and its attach base's ([sectionedLayerOrder] has
 /// why), or its own outside both.
 class SectionPlaces {
-  SectionPlaces(List<Layer> layers)
-    : _folders = LayerFolderIndex(layers),
-      _anyRides = layers.any((layer) => layer.attachedToLayerId != null);
+  SectionPlaces(List<Layer> layers) : this.over(LayerFolderIndex(layers));
 
-  final LayerFolderIndex _folders;
+  SectionPlaces.over(this.folders)
+    : _anyRides = folders.layers.any(
+        (layer) => layer.attachedToLayerId != null,
+      );
+
+  /// The stack the rows stand in, its folders indexed.
+  final LayerFolderIndex folders;
 
   /// Whether the stack has an attach row at all: with none, no row asks
   /// whose group it is in — every new [Cut] asks its whole stack.
   final bool _anyRides;
 
   /// Where [row], a row of the stack, stands.
-  int of(Layer row) {
+  int of(Layer row) => _placeOf(_standsAs(row));
+
+  /// The section [row] stands in: what its bracket is, and what hides with
+  /// it — never its own kind's ([timelineSectionForLayerKind]), which a row
+  /// riding another section's row, or in its folder, is not in.
+  ///
+  /// ↩️Each was asked of its kind (till 2027-01-02): a drawing row riding the
+  /// camera cut the camera's bracket in two, and hid with ACTION.
+  TimelineSection sectionOf(Layer row) =>
+      timelineSectionForLayerKind(_standsAs(row));
+
+  /// The kind of the row [row] stands by: its outermost folder's or its
+  /// attach base's, else its own.
+  LayerKind _standsAs(Layer row) {
     final outermost = _outermostOf(row.folderId) ?? row;
     final base = _anyRides ? _baseOf(outermost) : null;
-    return _placeOf(
-      base == null
-          ? outermost.kind
-          : (_outermostOf(base.folderId) ?? base).kind,
-    );
+    return base == null
+        ? outermost.kind
+        : (_outermostOf(base.folderId) ?? base).kind;
   }
 
   /// Where a row of [kind] not put down yet would stand in the folder
@@ -158,12 +173,12 @@ class SectionPlaces {
       };
 
   Layer? _outermostOf(LayerId? folderId) =>
-      _folders.ancestryOf(folderId).lastOrNull;
+      folders.ancestryOf(folderId).lastOrNull;
 
   /// The base whose attach group [row] is of, where it stands here.
   Layer? _baseOf(Layer row) {
-    final base = attachGroupBaseOf(row, _folders.layers, folders: _folders);
-    return base == null ? null : _folders.layers.byId(base);
+    final base = attachGroupBaseOf(row, folders.layers, folders: folders);
+    return base == null ? null : folders.layers.byId(base);
   }
 }
 

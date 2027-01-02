@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -87,6 +88,70 @@ void main() {
         timelineSectionRunExtent(runs[1], edges),
         metrics.layerRowHeight,
       );
+    });
+
+    // A drawing row riding the direction row or the camera, and a direction
+    // row in a drawing folder, stand among rows of another section
+    // (`SectionPlaces`). By its own kind each cut that section's bracket in
+    // two — two brackets of one key —, and hid without the rows it stands by.
+    group('a row is in the section it stands in, whatever its kind', () {
+      final stack = [
+        _layer('cel', LayerKind.animation),
+        _layer('told', LayerKind.instruction).copyWith(
+          folderId: const LayerId('folder'),
+        ),
+        _layer('folder', LayerKind.folder),
+        _layer('se', LayerKind.se),
+        _layer('under', LayerKind.instruction),
+        _layer('on-direction', LayerKind.animation).copyWith(
+          attachedToLayerId: const LayerId('under'),
+        ),
+        _layer('on-camera', LayerKind.animation).copyWith(
+          attachedToLayerId: const LayerId('cam'),
+          attachedPlacement: AttachedPlacement.below,
+        ),
+        _layer('cam', LayerKind.camera),
+      ];
+      List<TimelineDisplayRow> rows([
+        Set<TimelineSection> hidden = const {},
+      ]) => buildTimelineDisplayRows(
+        layers: stack.reversed.toList(),
+        stack: stack,
+        expandedLayerIds: {const LayerId('on-camera')},
+        lanesForLayer: (_) => const [
+          PropertyLaneRow(laneId: 'position', label: 'Position', keyMarks: {}),
+        ],
+        hiddenSections: hidden,
+      );
+
+      test('one run a section', () {
+        expect(
+          [
+            for (final run in timelineSectionRuns(rows()))
+              (run.section, run.rowCount),
+          ],
+          [
+            (TimelineSection.camera, 5),
+            (TimelineSection.se, 1),
+            (TimelineSection.drawing, 3),
+          ],
+        );
+      });
+
+      test('it hides and shows with it', () {
+        List<String> shown(TimelineSection hidden) => [
+          for (final row in rows({hidden}))
+            if (!row.isLane) row.layer.id.value,
+        ];
+        expect(shown(TimelineSection.camera), ['se', 'folder', 'told', 'cel']);
+        expect(shown(TimelineSection.drawing), [
+          'cam',
+          'on-camera',
+          'on-direction',
+          'under',
+          'se',
+        ]);
+      });
     });
   });
 }
