@@ -1797,7 +1797,7 @@ final _bodies = cloneBodies('lib');
 /// added — `_takeOffTheCel` of the canvas and of the pixel verbs: a cel is
 /// taken off for a copy in one place.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 164;
+  const ceiling = 163;
 
   test(
     'near-miss copies across bodies do not grow past their count',
