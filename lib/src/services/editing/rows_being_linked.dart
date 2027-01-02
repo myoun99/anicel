@@ -247,6 +247,31 @@ final class RowsBeingLinked {
     }
   }
 
+  /// Has each row riding one joined so far, that joined none itself, go by
+  /// the cels its base shows now ([mirrorsHungOn]): the origin has none for
+  /// it to join, and what is drawn on it is on those cels still.
+  void rehangTheRowsLeft() {
+    final joined = {
+      for (final (:row, origin: _) in _joined)
+        (cutId: row.cutId, layerId: row.layerId),
+    };
+    for (final cutId in {for (final row in joined) row.cutId}) {
+      final rows = of(cutId);
+      for (final (index, row) in rows.indexed) {
+        final place = (cutId: cutId, layerId: row.id);
+        if (!joined.contains(place)) {
+          rows[index] = row.copyWith(
+            baseFrameLinks: mirrorsHungOn(
+              row.baseFrameLinks,
+              origins: const {},
+              reaimed: _baseReaimed(place),
+            ),
+          );
+        }
+      }
+    }
+  }
+
   /// Sets each row joined as the origin it joined is ([rowSetAs]). What it is
   /// set to may NAME other rows ([Layer.rowsRead]), each named as the joined
   /// row's own cut has it by [linked]: the table with every link of the

@@ -6,6 +6,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart';
@@ -278,6 +279,92 @@ void main() {
     expect(redsOf(s, second).$2, 80);
     s.undo();
     expect(redsOf(s, second).$2, 100);
+  });
+
+  /// A cut of one drawn cel named 1, and its duplicate with a row on it the
+  /// first has not, drawn on — on the row of it [onRow] answers, where asked.
+  ({EditorSessionManager s, CutId first, CutId second}) ridingInTheCopy({
+    LayerId Function(EditorSessionManager s, LayerId copied)? onRow,
+  }) {
+    late LayerId row;
+    final s = sessionOf((s) => row = drawingRow(s, const [0]));
+    s
+      ..selectLayer(row)
+      ..selectFrameIndex(0)
+      ..frameVerbs.renameSelectedFrame('1');
+    final first = s.requireActiveCut.id;
+    final second = aloneFrom(s, first);
+    final copied = s.requireActiveCut.layers.firstWhere(
+      (row) => row.timeline.isNotEmpty,
+    );
+    paint(s, copied.id, copied.timeline[0]!.frameId!, 70);
+    mirrorsOn(s, onRow?.call(s, copied.id) ?? copied.id, 1);
+    paintTheRider(s, second, 90);
+    expect(redsOf(s, second), (70, 90), reason: '⛔전제');
+    return (s: s, first: first, second: second);
+  }
+
+  // ↩️The rows that join one of the origin's went with their cel, and a row
+  // the origin has none for did not: it rode cels its base showed no more,
+  // in the cut it was of and in the one that gained it (검증/서피스
+  // 2027-01-02, 1.0.1 too).
+  test('🎯a row on the cel that the origin has not: its drawing shows on the '
+      'origin\'s, in both', () async {
+    final (:s, :first, :second) = ridingInTheCopy();
+    final ofFirst = [
+      for (final row in cutOf(s, first).layers)
+        if (row.timeline[0]?.frameId case final cel?)
+          redOf(
+            s,
+            s.brushFrameKeyForCut(
+              cutOf(s, first),
+              row.id,
+              PictureId.first(cel),
+            ),
+          ),
+    ].single;
+    expect(ofFirst, isNot(70), reason: '⛔전제: another drawing');
+    expect(
+      await said(s, origin: first, into: second),
+      hasLength(1),
+      reason: 'the one under it alone is replaced',
+    );
+
+    link(s, origin: first, into: second);
+
+    expect(redsOf(s, second), (ofFirst, 90));
+    expect(redsOf(s, first), (ofFirst, 90));
+    s.undo();
+    expect(redsOf(s, second), (70, 90));
+    s.redo();
+    expect(redsOf(s, second), (ofFirst, 90));
+    expect(redsOf(s, first), (ofFirst, 90));
+  });
+
+  test('🎯…and on a linked copy of the row, in the cut it was pasted in', () {
+    final (:s, :first, :second) = ridingInTheCopy(
+      onRow: (s, row) {
+        s.rowSelectionVerbs.rowSelection.value = [LayerRowAddress(row)];
+        s.layerClipboard
+          ..copySelectedRows()
+          ..pasteRowsLinked();
+        return s.activeLayer!.id;
+      },
+    );
+    List<Layer> drawn(CutId id) => [
+      for (final row in cutOf(s, id).layers)
+        if (row.attachedToLayerId == null && row.frames.isNotEmpty) row,
+    ];
+    expect(drawn(first), hasLength(1), reason: '⛔전제');
+    expect(drawn(second), hasLength(2), reason: '⛔전제');
+
+    link(s, origin: first, into: second);
+
+    final (under, on) = redsOf(s, second);
+    expect(under, isNot(70), reason: 'the origin\'s');
+    expect(on, 90);
+    s.undo();
+    expect(redsOf(s, second), (70, 90));
   });
 
   // 원본 승리, and the window says so: ↩️the drawing was the origin's from

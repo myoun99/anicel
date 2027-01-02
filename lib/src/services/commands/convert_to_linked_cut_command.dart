@@ -138,6 +138,7 @@ class ConvertToLinkedCutCommand implements Command {
         }
       }
     }
+    rows.rehangTheRowsLeft();
     _unionOneSided(rows, plan);
     rows.setTheRowsAsTheOriginsAre();
 
