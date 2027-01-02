@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_layer_resolve.dart'
     show attachedRowAsShown;
+import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -173,9 +174,8 @@ void main() {
     expect(redsOf(s, target), reds);
   });
 
-  test('🎯two cuts that are one duplicated together: each shows the drawing '
-      'it showed', () {
-    final (:s, first: _, :second) = twoCuts();
+  /// The copies of every cut of [s], duplicated together.
+  List<CutId> allDuplicated(EditorSessionManager s) {
     final had = [for (final cut in cutsOf(s)) cut.id];
     s
       ..updateStoryboardCutSelectionByFrame(
@@ -184,13 +184,71 @@ void main() {
             cutsOf(s).fold(0, (at, cut) => at + cut.duration) - 1,
       )
       ..cutVerbs.duplicateActiveCut();
-
-    final made = [
+    return [
       for (final cut in cutsOf(s))
         if (!had.contains(cut.id)) cut.id,
     ];
+  }
+
+  test('🎯two cuts that are one duplicated together: each shows the drawing '
+      'it showed', () {
+    final (:s, first: _, :second) = twoCuts();
+
+    final made = allDuplicated(s);
+
     expect(made, hasLength(2), reason: '⛔전제');
     expect(redsOf(s, made.last), redsOf(s, second));
+  });
+
+  // ↩️What the cels of the base are was asked of a row linked with it — the
+  // one riding it, which asked it of its base again: the press ended in a
+  // stack overflow (2027-01-02).
+  test('🎯…with a row riding under one it is linked with: each shows what it '
+      'did', () {
+    late LayerId base;
+    final s = sessionOf((s) => base = drawingRow(s, const [0]));
+    final rider = linkedCopyOf(s, base);
+    // Dropped on a row under the base, it rides under it.
+    final [under] = mirrorsOn(s, base, 1, placement: AttachedPlacement.below);
+    final rows = s.layers;
+    s
+      ..layerRowDragVerbs.beginLayerRowDrag(LayerRowSubject(rider))
+      ..layerRowDragVerbs.updateLayerRowDropOnRow(
+        rows,
+        rows.indexWhere((row) => row.id == under),
+        under,
+      )
+      ..layerRowDragVerbs.endLayerRowDrag()
+      ..selectLayer(under)
+      ..layerVerbs.deleteActiveLayer();
+    final first = s.requireActiveCut;
+    final (there, riding) = pairOf(first);
+    expect((there.id, riding.id), (base, rider), reason: '⛔전제');
+    expect(
+      first.layers.indexOf(riding),
+      lessThan(first.layers.indexOf(there)),
+      reason: '⛔전제: under it',
+    );
+    Object bankOf(Layer row) => s.repository
+        .requireProject()
+        .linkRegistry
+        .bankOf(cutId: first.id, layerId: row.id);
+    expect(bankOf(riding), bankOf(there), reason: '⛔전제: one row');
+    s.cutVerbs.createLinkedCutFromActiveCut();
+    s
+      ..selectLayer(pairOf(s.requireActiveCut).$1.id)
+      ..selectFrameIndex(0)
+      ..createDrawingAtCurrentFrame();
+    final (cel, on) = celsOf(s.requireActiveCut);
+    paint(s, pairOf(s.requireActiveCut).$1.id, cel, 70);
+    paint(s, pairOf(s.requireActiveCut).$2.id, on, 90);
+    final reds = [for (final cut in cutsOf(s)) redsOf(s, cut.id)];
+    expect(reds, hasLength(2), reason: '⛔전제');
+    expect(reds.last, (70, 90), reason: '⛔전제');
+
+    final made = allDuplicated(s);
+
+    expect([for (final cut in made) redsOf(s, cut)], reds);
   });
 
   /// What the window says is replaced as [into] is made one with [origin].

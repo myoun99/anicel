@@ -326,10 +326,25 @@ class _CelsOfThePairs {
   ];
 
   /// How [target]'s cels come into [origin]'s bank ([resolveLayerMerge]).
-  LayerMergeResolution resolutionOf(Layer origin, Layer target) =>
-      _resolved[target.id] ??= _resolve(origin, target);
+  LayerMergeResolution resolutionOf(Layer origin, Layer target) {
+    if (_resolved[target.id] case final known?) {
+      return known;
+    }
+    // A row may ride one it is linked with, whose cels are its own: what is
+    // asked of it on the way is told as its own names and ids have it.
+    // ↩️It asked itself without end (2027-01-02).
+    final alone = _resolved[target.id] = _resolve(origin, target, const {});
+    final reaimed = _reaimedUnder(target);
+    return reaimed.isEmpty
+        ? alone
+        : _resolved[target.id] = _resolve(origin, target, reaimed);
+  }
 
-  LayerMergeResolution _resolve(Layer origin, Layer target) {
+  LayerMergeResolution _resolve(
+    Layer origin,
+    Layer target,
+    Map<FrameId, FrameId> reaimed,
+  ) {
     final origins = _familyOf(_originCut, origin);
     final targets = _familyOf(_targetCut, target);
     return resolveLayerMerge(
@@ -338,7 +353,7 @@ class _CelsOfThePairs {
       mirrors: mirrorsReplaced(
         mirrorsHeldBy(targets),
         origins: mirrorsHeldBy(origins),
-        reaimed: _reaimedUnder(target),
+        reaimed: reaimed,
       ),
     );
   }
