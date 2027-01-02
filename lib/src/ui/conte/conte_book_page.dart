@@ -34,7 +34,6 @@ import '../sheet_painting.dart'
         SheetPictureOverInk,
         SheetTextStyle,
         sheetLineTops,
-        sheetWordsBox,
         sheetWordsBox;
 import '../text/canvas_letter_faces.dart';
 import '../sliced_value_listenable_builder.dart'
