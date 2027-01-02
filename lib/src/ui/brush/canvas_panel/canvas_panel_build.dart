@@ -792,7 +792,7 @@ class _PanelBuild {
       hold: _state._viewportState._held,
       rotationEnabled: _state.widget.allowViewRotation,
       // I-88: the 「회전」 key turns about the middle the turn buttons use.
-      turnAnchor: () => _state._viewportState._viewportCenterAnchor,
+      turnAnchor: () => _state._viewVerbs._viewportCenterAnchor,
       oneFingerAction: _state.widget.oneFingerAction,
       primaryPressPans: !_state.widget.runsTheSelectedTool,
       flipHud: hud,

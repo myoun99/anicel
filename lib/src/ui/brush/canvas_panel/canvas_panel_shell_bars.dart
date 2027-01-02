@@ -271,21 +271,21 @@ class _CanvasPanelShellBars {
     onZoomSet: _setZoomFromLabel,
     onZoomIn: _zoomInFromBar,
     onZoomOut: _zoomOutFromBar,
-    onFit: _state._viewportState._fitToView,
-    onReset: _state._viewportState._resetView,
+    onFit: _state._viewVerbs._fitToView,
+    onReset: _state._viewVerbs._resetView,
     viewEnabled: _state.widget.hasContentToView,
     // The turns the keys press are these buttons (F-623 — `viewPresses`).
     onRotateCcw: _presses.rotateStep == null ? null : _rotateCcwFromBar,
     onRotateCw: _presses.rotateStep == null ? null : _rotateCwFromBar,
     onRotateReset: _presses.resetRotation,
     onRotateByDrag: _state.widget.allowViewRotation
-        ? _state._viewportState._rotateByDrag
+        ? _state._viewVerbs._rotateByDrag
         : null,
     onFlipHorizontal: _presses.flipHorizontal,
     onFlipVertical: _presses.flipVertical,
   );
 
-  CanvasViewPresses get _presses => _state._viewportState.viewPresses();
+  CanvasViewPresses get _presses => _state._viewVerbs.viewPresses();
 
   Widget memoizedRightStripBar() {
     _ensureShellBars();
@@ -309,9 +309,9 @@ class _CanvasPanelShellBars {
   }
 
   void _rotateCcwFromBar() =>
-      _state._viewportState._rotateStep(clockwise: false);
+      _state._viewVerbs._rotateStep(clockwise: false);
 
-  void _rotateCwFromBar() => _state._viewportState._rotateStep(clockwise: true);
+  void _rotateCwFromBar() => _state._viewVerbs._rotateStep(clockwise: true);
 
   /// The view as it is, asked as a bar's hand moves it — every bar's
   /// (`_CanvasViewportPanbar.live`, [_CanvasViewportBottomBar.live]): not a
@@ -322,15 +322,15 @@ class _CanvasPanelShellBars {
     _state._viewportState._viewport = viewport.clamped();
   }
 
-  void _zoomInFromBar() => _state._viewportState._zoomStep(zoomIn: true);
+  void _zoomInFromBar() => _state._viewVerbs._zoomStep(zoomIn: true);
 
-  void _zoomOutFromBar() => _state._viewportState._zoomStep(zoomIn: false);
+  void _zoomOutFromBar() => _state._viewVerbs._zoomStep(zoomIn: false);
 
-  /// Absolute-zoom twin of [_state._viewportState._zoomStep] — the readout's drag is
+  /// Absolute-zoom twin of [_state._viewVerbs._zoomStep] — the readout's drag is
   /// 1%/px and its double-tap types a percent, and both of those are
   /// absolute.
   void _setZoomFromLabel(double zoom) {
-    _state._viewportState._zoomToAroundCenter(zoom);
+    _state._viewVerbs._zoomToAroundCenter(zoom);
   }
 }
 

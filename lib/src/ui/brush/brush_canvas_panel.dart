@@ -223,6 +223,7 @@ part 'canvas_panel/canvas_panel_stage.dart';
 part 'canvas_panel/canvas_panel_line.dart';
 part 'canvas_panel/canvas_panel_book.dart';
 part 'canvas_panel/canvas_panel_viewport.dart';
+part 'canvas_panel/canvas_panel_view_verbs.dart';
 part 'canvas_panel/viewport_bottom_bar_build.dart';
 part 'canvas_panel/canvas_panel_build.dart';
 part 'canvas_panel/canvas_panel_control_holds.dart';
@@ -1399,6 +1400,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   // The viewport (Round 6): own, owner's, published, and the editor size.
   late final _CanvasPanelViewport _viewportState = _CanvasPanelViewport(this);
 
+  // What a hand presses on that view.
+  late final _CanvasPanelViewVerbs _viewVerbs = _CanvasPanelViewVerbs(this);
+
   /// The view the canvas's picture stands at — what is drawn over it is
   /// drawn through it ([PictureUpView]).
   final PictureUpView _pictureUp = PictureUpView();
@@ -2189,7 +2193,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       _viewCommands,
       _floor?.viewCommands,
       leaves: (commands) => commands.unbind(this),
-      joins: (commands) => commands.bind(this, _viewportState.viewPresses),
+      joins: (commands) => commands.bind(this, _viewVerbs.viewPresses),
     );
     _lane = _onFloor
         ? AppScrollbarLane.thick
