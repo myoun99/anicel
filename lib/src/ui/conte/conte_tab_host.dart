@@ -44,7 +44,7 @@ import '../sheet/sheet_photo_drop.dart';
 import '../sheet/unread_sheet_ink.dart';
 import '../sheet/sheet_playhead.dart' show SheetPlayheadFollow;
 import '../sheet/sheet_windows.dart'
-    show SheetPictureWindow, SheetWindow, sheetUnitsView;
+    show SheetInkWindow, SheetPictureWindow, SheetWindow, sheetUnitsView;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/temporary_tool.dart' show ToolHoldMemory;
@@ -72,6 +72,7 @@ import '../timesheet/cut_sheet_document.dart' show paperWords;
 import '../widgets/app_icon_button.dart';
 import '../widgets/cursor_notice.dart' show cursorNotices;
 import '../widgets/page_turn_bar.dart' show viewerPage;
+import '../widgets/paints_within.dart';
 import 'conte_book_page.dart';
 import 'conte_sheet_reads.dart';
 import 'conte_ink.dart';
@@ -1072,7 +1073,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
       children: [
         for (final (index, (:page, at: _)) in shown.indexed)
           _ofPage(
-            page,
+            placed[index],
+            views,
             'page',
             ConteBookPage(
               key: ValueKey<String>('conte-page-${page.pageIndex}'),
@@ -1090,10 +1092,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
               onWords: _writeWords,
               // Drawing while the pen's views are mounted, through windows.
               drawing: ink != null,
-              inkWindows: conteInkWindows(
-                (ink?.pages ?? shown)[index].page,
-                unwrittenInkIdOf: ink == null ? null : _unwrittenInkIdOf,
-              ),
+              inkWindows: _inkWindowsOn((ink?.pages ?? shown)[index], ink),
               inkStrokes: _inkStrokes,
               imageFor: widget.imageFor,
               imageRepaint: widget.imageRepaint,
@@ -1118,8 +1117,18 @@ class _ConteTabHostState extends State<ConteTabHost> {
     );
   }
 
-  /// [child], the [part] of [page], over the whole panel — a page's own by
-  /// its place in the book, so a page that stays on screen stays itself as
+  /// The windows [shown] shows its handwriting through — a block not yet
+  /// written on under the name it will write by ([_unwrittenInkIdOf]), while
+  /// the pen's views are mounted ([ink]).
+  List<SheetInkWindow> _inkWindowsOn(ConteShownPage shown, _InkMount? ink) =>
+      conteInkWindows(
+        shown.page,
+        unwrittenInkIdOf: ink == null ? null : _unwrittenInkIdOf,
+      );
+
+  /// [child], the [part] of the page [placed], over the whole panel and
+  /// painting its own paper alone ([PaintsWithin]) — a page's own by its
+  /// place in the book, so a page that stays on screen stays itself as
   /// others come and go.
   ///
   /// 🗣️ink-on-a-paper-is-never-gone-for-a-frame (유저 2026-12-30):
@@ -1127,11 +1136,29 @@ class _ConteTabHostState extends State<ConteTabHost> {
   /// inside this box and the box was not: the page above scrolled off, each
   /// box took the page of the next, and every page on screen was made anew —
   /// its ink on screens with no frame up yet, and the pen's layer with them.
-  static Positioned _ofPage(ContePageLayout page, String part, Widget child) =>
-      Positioned.fill(
-        key: ValueKey<String>('conte-$part-box-${page.pageIndex}'),
-        child: child,
-      );
+  static Positioned _ofPage(
+    ({ConteShownPage page, Offset standsAt}) placed,
+    PaperViews views,
+    String part,
+    Widget child,
+  ) => Positioned.fill(
+    key: ValueKey<String>('conte-$part-box-${placed.page.page.pageIndex}'),
+    child: PaintsWithin(box: _paperOf(placed, views), child: child),
+  );
+
+  /// The paper of a page [placed], on screen: where its pictures stand and
+  /// where the view has it by now, the one box round both ([PaperViews]).
+  static Rect _paperOf(
+    ({ConteShownPage page, Offset standsAt}) placed,
+    PaperViews views,
+  ) {
+    final (:live, :shown) = _pageViews(views, placed);
+    final metrics = placed.page.page.metrics;
+    final paper = Offset.zero & Size(metrics.pageWidth, metrics.pageHeight);
+    return rectOnScreen(live, paper).expandToInclude(
+      rectOnScreen(shown, paper),
+    );
+  }
 
   /// What the pages [shown] are drawn by: the pen's views, the prints they
   /// wait for, and the pictures either draws.
@@ -1205,7 +1232,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
       for (final at in placed)
         if (adds[at.page.page.pageIndex] case final its?)
           _ofPage(
-            at.page.page,
+            at,
+            views,
             'adds',
             ContePaperAdds(
               page: at.page.page,

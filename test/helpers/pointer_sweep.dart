@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:anicel/src/services/brush_preset_file_service.dart';
 import 'package:anicel/src/services/brush_tip_library_service.dart';
 import 'package:anicel/src/ui/brush/brush_stroke_preview.dart';
-import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
@@ -341,25 +340,48 @@ class PointerSweep {
         box.topLeft + Offset(box.width * x, box.height * y),
   ];
 
-  /// Where the pointer goes over [target] ([_spotsOf]), none where its middle
-  /// is under no pointer: behind another, or scrolled out.
+  bool _isReachedAt(RenderBox target, Offset place) =>
+      (Offset.zero & _size).contains(place) &&
+      tester
+          .hitTestOnBinding(place)
+          .path
+          .any(
+            (hit) =>
+                identical(hit.target, target) ||
+                target is RenderAppScrollbarThumb &&
+                    identical(hit.target, target.parent),
+          );
+
+  /// Where the pointer goes over [target], none where it comes to none of it
+  /// — behind another, or scrolled out: as [_spotsOf] has it, where its
+  /// middle is reached, and where it answers only where it paints — the
+  /// layer of the conte's handles, laid over the whole panel — the first
+  /// place that does. ↩️Its middle alone was asked, and the handles were
+  /// passed by (till 2027-01-02).
   List<Offset> _spotsOver(RenderBox target) {
     if (!target.attached || regionOf(target) == null) {
       return const [];
     }
     final box = placeOf(target);
-    final reached =
-        (Offset.zero & _size).contains(box.center) &&
-        tester
-            .hitTestOnBinding(box.center)
-            .path
-            .any(
-              (hit) =>
-                  identical(hit.target, target) ||
-                  target is RenderAppScrollbarThumb &&
-                      identical(hit.target, target.parent),
-            );
-    return reached ? _spotsOf(box) : const [];
+    if (_isReachedAt(target, box.center)) {
+      return _spotsOf(box);
+    }
+    bool answers(Offset place) => target.hitTest(
+      BoxHitTestResult(),
+      position: target.globalToLocal(place),
+    );
+    if (answers(box.center)) {
+      return const [];
+    }
+    for (var y = box.top + 4; y < box.bottom; y += 8) {
+      for (var x = box.left + 1; x < box.right; x += 2) {
+        final place = Offset(x, y);
+        if (answers(place) && _isReachedAt(target, place)) {
+          return [place];
+        }
+      }
+    }
+    return const [];
   }
 
   static Rect placeOf(RenderBox box) =>
@@ -494,15 +516,10 @@ class PointerSweep {
   /// the whole dock: only its piece over the strip stays above it, in a part
   /// of its own (`_Strata._lay`). ↩️Before 11-25 all of it did, a part the
   /// dock's size.
-  ///
-  /// ⚠️Not the dock the conte's paper stands in: each page it shows lays
-  /// layers as large as the view, and the image is a view more for each
-  /// (3.25 of them here — card a-docks-image-grows-with-every-conte-page-it-
-  /// shows).
   Set<String> _heldForNothing() {
     final held = <String>{};
     final ratio = tester.view.devicePixelRatio;
-    final most = find.byType(ConteTabHost).evaluate().isEmpty ? 1.5 : 4.0;
+    const most = 1.5;
     for (final region in stillRegions()) {
       final pixels = region.size * ratio;
       if (region.debugLabel.startsWith('dock:rail-') &&

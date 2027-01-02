@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/point_bounds.dart' show boxRound;
 import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/conte/conte_page_adds.dart';
@@ -17,6 +18,7 @@ import '../text/app_strings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_tooltip.dart';
 import '../widgets/hover_wash.dart' show HoverWash, Wash;
+import '../widgets/paints_within.dart';
 
 /// The ＋ of one page of the conte's paper: a cut's in the left margin, on
 /// the line between two cuts, and a panel's at the foot of the box its cut
@@ -128,20 +130,34 @@ class _ContePaperAddsState extends State<ContePaperAdds> {
   Widget build(BuildContext context) {
     final ink = AppColors.addGlyph(enabled: true);
     final circle = ContePaperAdds._circle * widget.view.zoom;
+    final standing = widget._standing();
     return Stack(
       children: [
-        for (final MapEntry(key: name, value: add)
-            in widget._standing().entries)
-          Positioned.fromRect(
-            key: ValueKey<String>(name),
-            rect: add.place,
-            child: SheetHoverSpot(
-              name: name,
-              hover: _hover,
-              cursor: AppCursors.press,
-              child: _Plus(add: add, circle: circle, ink: ink),
+        // On a layer as large as they stand over. ↩️In the picture of the
+        // panel's own, which a still region held whole for them, over the
+        // pages' live layers.
+        Positioned.fill(
+          child: PaintsWithin(
+            box: standing.values
+                .map((add) => add.place)
+                .fold(Rect.zero, boxRound),
+            child: Stack(
+              children: [
+                for (final MapEntry(key: name, value: add) in standing.entries)
+                  Positioned.fromRect(
+                    key: ValueKey<String>(name),
+                    rect: add.place,
+                    child: SheetHoverSpot(
+                      name: name,
+                      hover: _hover,
+                      cursor: AppCursors.press,
+                      child: _Plus(add: add, circle: circle, ink: ink),
+                    ),
+                  ),
+              ],
             ),
           ),
+        ),
         // The line from the circle on, and the circle's lift.
         _washed(
           (add) => switch (add.reach) {

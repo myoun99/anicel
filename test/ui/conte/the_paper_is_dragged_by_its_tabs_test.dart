@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/conte/conte_paper_tabs.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_cut_thumbnail_store.dart'
     show StoryboardThumbnails;
+import 'package:anicel/src/ui/widgets/hover_wash.dart' show HoverWash;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -445,17 +446,22 @@ void main() {
 
   // 🗣️유저 2026-12-29: 「호버하면 불투명하게. 이런거 층 제대로 나눠야
   // 가벼우니까」.
-  testWidgets('🎯the pointer over a handle paints the handles\' layer again '
-      'and never the paper', (tester) async {
+  testWidgets('🎯the pointer over a handle paints that handle alone, never the '
+      'rest of them nor the paper', (tester) async {
     await pumpContePaper(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: const Offset(890, 990));
     await tester.pump();
 
-    final handles = tester.renderObject(
+    final handles = find.descendant(
+      of: find.byType(ContePaperTabs),
+      matching: find.byType(CustomPaint),
+    );
+    final resting = tester.renderObject(handles.first);
+    final lit = tester.renderObject(
       find.descendant(
-        of: find.byType(ContePaperTabs),
+        of: find.byType(HoverWash<ConteTabOf>),
         matching: find.byType(CustomPaint),
       ),
     );
@@ -477,12 +483,15 @@ void main() {
           .first,
     );
     expect(paper, isNotEmpty);
-    expect(handles.debugNeedsPaint, isFalse);
+    expect(lit.debugNeedsPaint, isFalse);
 
     await mouse.moveTo(handle(tester, cel: 'A'));
 
-    expect(handles.debugNeedsPaint, isTrue);
-    expect([book, ...paper].any((it) => it.debugNeedsPaint), isFalse);
+    expect(lit.debugNeedsPaint, isTrue);
+    expect(
+      [resting, book, ...paper].any((it) => it.debugNeedsPaint),
+      isFalse,
+    );
     await tester.pump();
   });
 
