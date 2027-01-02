@@ -297,8 +297,8 @@ class ProjectFileDoor {
   /// the person says what becomes of their pictures.
   late final EmptiedRows emptiedRows = EmptiedRows(
     project: _project,
-    changes: _changes,
     store: () => _renderCaches.brushFrameStore,
+    told: () => _renderCaches.cacheInvalidationHub,
   );
 
   /// The cel stores an archive holds beside the drawings': every sheet's

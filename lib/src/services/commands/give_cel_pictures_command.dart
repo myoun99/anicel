@@ -1,6 +1,8 @@
+import '../../models/brush_frame_cache_invalidation.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../brush_frame_store.dart';
+import '../cache_invalidation_executor.dart';
 import '../command.dart';
 
 /// Pictures given to other cels, one to as many as ask for it ([given]): the
@@ -12,11 +14,19 @@ class GiveCelPicturesCommand implements Command {
     required this.store,
     required this.given,
     required this.paperOf,
+    required this.cacheInvalidationSink,
   });
 
   final BrushFrameStore store;
   final List<(BrushFrameKey from, BrushFrameKey to)> given;
   final CanvasSize? Function(BrushFrameKey cel) paperOf;
+
+  /// Told of every cel given a picture or relieved of one: the step leaves
+  /// the document as it was, and nothing else says what shows a cel to look
+  /// again. ↩️Nothing did, and the canvas and the small pictures stood as
+  /// they were after an undo till the playhead left the frame (검증/메인PC
+  /// 2027-01-02).
+  final CacheInvalidationSink cacheInvalidationSink;
 
   @override
   String get description => 'Give ${given.length} cel picture(s)';
@@ -33,12 +43,22 @@ class GiveCelPicturesCommand implements Command {
         for (final MapEntry(key: from, value: to) in takes.entries) (from, to),
       ], paperOf: paperOf),
     ];
+    _tell();
   }
 
   @override
   void undo() {
     for (final laid in _laid.reversed) {
       laid.takeBack();
+    }
+    _tell();
+  }
+
+  void _tell() {
+    for (final (_, to) in given) {
+      cacheInvalidationSink.invalidateBrushFrame(
+        BrushFrameCacheInvalidation.wholeFrame(to),
+      );
     }
   }
 }

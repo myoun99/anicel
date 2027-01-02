@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -15,6 +16,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/menu/project_open_door.dart';
 import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
+import 'package:anicel/src/ui/storyboard_cut_thumbnail_store.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
@@ -173,6 +175,42 @@ void main() {
       expect(again.projectDoor.emptiedRows.rows, isEmpty);
     });
   }
+
+  // ↩️The press told the session of itself, and the undo and the redo told
+  // nobody: the canvas and the small pictures kept what they showed till the
+  // playhead left the frame (검증/메인PC 2027-01-02).
+  test('🎯put back, taken back and put back again: the canvas and every small '
+      'picture hear of it each time', () async {
+    final s = await opened(copyOf('three-cuts-first-deleted'));
+    final pictures = StoryboardCutThumbnailStore(
+      render: (_, _, _, _) => throw UnimplementedError(),
+      originalSize: () => const Size(16, 9),
+      bankOf: s.renderCaches.pictureBankOf,
+      invalidationHub: s.renderCaches.cacheInvalidationHub,
+    );
+    addTearDown(pictures.dispose);
+    final heard = <CutId>{};
+    s.renderCaches.cacheInvalidationHub.addBrushFrameListener(
+      (told) => heard.add(told.frameKey.cutId),
+    );
+    List<Object> madeOf() => [
+      for (final cut in s.activeTrack.cuts) pictures.thumbnails.madeOf(cut),
+    ];
+
+    for (final (how, press) in [
+      ('put back', s.projectDoor.emptiedRows.putBack),
+      ('undone', s.undo),
+      ('redone', s.redo),
+    ]) {
+      heard.clear();
+      final before = madeOf();
+      press();
+      expect(heard, {for (final cut in s.activeTrack.cuts) cut.id}, reason: how);
+      for (final (at, now) in madeOf().indexed) {
+        expect(now, isNot(before[at]), reason: '$how: cut $at');
+      }
+    }
+  });
 
   test('🎯each row is asked of once, by the drawings it is given back', () async {
     Future<List<(String, int)>> asked(String name) async => [

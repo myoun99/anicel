@@ -1,4 +1,5 @@
 import '../../services/brush_frame_store.dart';
+import '../../services/cache_invalidation_executor.dart';
 import '../../services/commands/give_cel_pictures_command.dart';
 import '../../services/editing/links_without_cuts.dart' show CelRekey;
 import '../../services/editing/rows_emptied_by_a_delete.dart';
@@ -11,15 +12,17 @@ import 'session_roles.dart';
 class EmptiedRows {
   EmptiedRows({
     required ProjectAccess project,
-    required ChangeSink changes,
     required BrushFrameStore Function() store,
+    required CacheInvalidationSink Function() told,
   }) : _project = project,
-       _changes = changes,
-       _store = store;
+       _store = store,
+       _told = told;
 
   final ProjectAccess _project;
-  final ChangeSink _changes;
   final BrushFrameStore Function() _store;
+
+  /// Whom a picture given or taken back is told to.
+  final CacheInvalidationSink Function() _told;
 
   List<EmptiedRow> _rows = const [];
 
@@ -37,9 +40,9 @@ class EmptiedRows {
         store: _store(),
         given: _taken(),
         paperOf: (cel) => _project.cutById(cel.cutId)?.canvasSize,
+        cacheInvalidationSink: _told(),
       ),
     );
-    _changes.notifyChanged();
   }
 
   /// The pictures let go of, as an open lets go of any that no row owns:
