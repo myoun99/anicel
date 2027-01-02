@@ -289,6 +289,8 @@ if [ "$(basename "$1")" = affected_tests.dart ]; then
   # The near ones a land's gate would ask: LANE_TEST_NEAR of them.
   case " $* " in *" --list "*) for i in $(seq "${LANE_TEST_NEAR:-0}"); do echo "test/near${i}_test.dart"; done; exit 0 ;; esac
   [ "${LANE_TEST_AFFECTED:-ok}" = red ] && exit 1
+  # It measures for five minutes where what goes next is measured.
+  case "${LANE_TEST_AFFECTED:-ok}:$PWD" in slow:*next-in-line) exec sleep 300 ;; esac
   exit 0
 fi
 # The machine's line runs what it is given (`firm`'s analysis).
@@ -503,7 +505,7 @@ mkdir -p "$E/home/tool"; cp "$SCRIPT" "$E/home/tool/lane.sh"; echo one > "$E/hom
 cp "$(dirname "${BASH_SOURCE[0]}")/run.sh" "$(dirname "${BASH_SOURCE[0]}")/exe_stamp.sh" \
   "$(dirname "${BASH_SOURCE[0]}")/machine_folder.sh" "$(dirname "${BASH_SOURCE[0]}")/measure_window.sh" \
   "$(dirname "${BASH_SOURCE[0]}")/nap.sh" \
-  "$(dirname "${BASH_SOURCE[0]}")/at_idle.sh" "$(dirname "${BASH_SOURCE[0]}")/cargo_turn.sh" "$(dirname "${BASH_SOURCE[0]}")/build_floor.sh" \
+  "$(dirname "${BASH_SOURCE[0]}")/at_idle.sh" "$(dirname "${BASH_SOURCE[0]}")/end_tree.sh" "$(dirname "${BASH_SOURCE[0]}")/cargo_turn.sh" "$(dirname "${BASH_SOURCE[0]}")/build_floor.sh" \
   "$(dirname "${BASH_SOURCE[0]}")/crate_greens.sh" "$(dirname "${BASH_SOURCE[0]}")/whole_run.sh" \
   "$(dirname "${BASH_SOURCE[0]}")/landing_steps.tsv" \
   "$(dirname "${BASH_SOURCE[0]}")/crates_for_host.dart" \
@@ -529,7 +531,7 @@ touch "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/aarch64-linux-an
   "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/llvm-ar"
 export ANDROID_HOME="$E/sdk"; unset ANDROID_SDK_ROOT
 printf '.claude/\nbuild/\n.dart_tool/\n' > "$E/home/.gitignore"
-git -C "$E/home" add -f tool/lane.sh tool/run.sh tool/exe_stamp.sh tool/machine_folder.sh tool/measure_window.sh tool/nap.sh tool/at_idle.sh tool/cargo_turn.sh tool/build_floor.sh \
+git -C "$E/home" add -f tool/lane.sh tool/run.sh tool/exe_stamp.sh tool/machine_folder.sh tool/measure_window.sh tool/nap.sh tool/at_idle.sh tool/end_tree.sh tool/cargo_turn.sh tool/build_floor.sh \
   tool/crate_greens.sh tool/whole_run.sh tool/landing_steps.tsv tool/crates_for_host.dart tool/source_brackets.dart tool/resolve_packages.sh tool/pub_moved.sh \
   packages/gpu_engine/pubspec.yaml packages/gpu_engine/rust/Cargo.toml android/app/build.gradle.kts a.txt .gitignore 2>/dev/null
 git -C "$E/home" commit -q -m first
@@ -1094,6 +1096,23 @@ quiet "$E/home" open done1; commit "$HW/lane-done1" d1.txt 1
 O=$(out "$E/home" firm done1 "its own tests, and the two that name it")
 has "said to be firm where nobody lands, it lands" "$O" "merged work/done1"
 has "and what landed is run wide by itself" "$O" "what landed is run wide by itself"
+has "its log says after whose landing, and how to end it" "$(cat "$E/cache/anicel/wide_check.log")" "bash tool/lane.sh wide stop"
+# One that runs is ended by its name, and a stranger given its number is not.
+mkdir -p "$E/cache/anicel"
+bash -c 'sleep 300; : master_check' & W1=$!
+echo "$W1" > "$E/cache/anicel/wide_check.pid"
+quiet "$E/home" wide stop; sleep 1
+check "wide stop ends the one that runs" "$(kill -0 "$W1" 2>/dev/null && echo runs || echo gone)" gone
+bash -c 'sleep 300; : a stranger' & W2=$!
+echo "$W2" > "$E/cache/anicel/wide_check.pid"
+quiet "$E/home" wide stop; sleep 1
+check "⛔and nobody who was given its number since" "$(kill -0 "$W2" 2>/dev/null && echo runs || echo gone)" runs
+kill "$W2" 2>/dev/null; rm -f "$E/cache/anicel/wide_check.pid"
+quiet "$E/home" wide hold "tomorrow, by three machines"
+has "held, landings begin none, and why is said" "$(out "$E/home" wide)" "begin none — "
+O=$(bash -c 'cd "$1" && . <(sed -n "/^check_what_landed() {/,/^}/p" tool/lane.sh) && MACHINE_FOLDER="$2" check_what_landed a-lane' _ "$E/home" "$E/cache/anicel")
+has "nor does the next" "$O" "is not run wide"
+quiet "$E/home" wide free
 check "its worktree went, and it is out of the line" "$(went done1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "gone 0"
 quiet "$E/home" open held1; commit "$HW/lane-held1" h1.txt 1
 quiet "$E/home" open held2; commit "$HW/lane-held2" h2.txt 2
@@ -1197,6 +1216,24 @@ rm -rf "$E/home/.git/lane-firm.turn" "$E/home/.git/lane-land.turn"
 O=$(out "$E/home" firm next1)
 has "its own land finds the same tree" "$O" "analyze was clean on this very tree — not run again"
 check "analyzes nothing, and lands it" "$(grep -c 'flutter analyze' "$LANE_TEST_LOG") $(went next1)" "0 gone"
+# Who lands the line stands in the land's line first: what goes next is
+# measured beside, and no longer than the land before it lasts.
+quiet "$E/home" open next3; commit "$HW/lane-next3" n3.txt 1
+T="$E/home/.git/lane-land.turn"; mkdir -p "$T"; echo "$$" > "$T/pid"
+printf '%s\n' "$(git -C "$E/home" rev-parse master)" on-its-way > "$T/tip"
+: > "$LANE_TEST_LOG.affected"
+(cd "$E/home" && LANE_TEST_AFFECTED=slow bash tool/lane.sh firm next3 >"$E/next3.out" 2>&1) & NEXT3=$!
+for _ in $(seq 300); do
+  grep -q '^next-in-line .*--files-from' "$LANE_TEST_LOG.affected" && grep -qs next3 "$T.line"/* && break
+  sleep 0.2
+done
+check "🚨one firm stands in the land's line while what goes next is measured" \
+  "$(grep -qs next3 "$T.line"/* && echo stands) $(grep -c '^next-in-line .*--files-from' "$LANE_TEST_LOG.affected")" "stands 1"
+rm -rf "$T"
+wait "$NEXT3"
+check "and lands as that land is over" "$(went next3)" gone
+for _ in $(seq 100); do grep -q "measured no further" "$E/next3.out" && break; sleep 0.2; done
+has "whose measuring ends with it" "$(cat "$E/next3.out")" "measured no further — the land before it is over"
 O=$(LANE_TEST_FLUTTER=red_arch out "$E/home" firm bad1)
 has "🚨a lane that went red leaves the line, and is named" "$O" "work/bad1 went down"
 check "its worktree stands, and the line is empty" "$(went bad1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "stands 0"

@@ -55,10 +55,10 @@ LANE="$TMP/lane"
 LOG="$TMP/calls"
 mkdir -p "$STAGE/tool" "$TMP/bin"
 cp "$HERE/cargo_turn.sh" "$HERE/build_floor.sh" "$HERE/machine_folder.sh" "$HERE/measure_window.sh" "$HERE/nap.sh" \
-  "$HERE/at_idle.sh" "$HERE/whole_run.sh" "$STAGE/tool/"
+  "$HERE/at_idle.sh" "$HERE/end_tree.sh" "$HERE/whole_run.sh" "$STAGE/tool/"
 git -C "$STAGE" init -q
 git -C "$STAGE" -c user.name=t -c user.email=t@t add tool/cargo_turn.sh tool/build_floor.sh \
-  tool/machine_folder.sh tool/measure_window.sh tool/nap.sh tool/at_idle.sh tool/whole_run.sh
+  tool/machine_folder.sh tool/measure_window.sh tool/nap.sh tool/at_idle.sh tool/end_tree.sh tool/whole_run.sh
 unset LANE_LAND_TURN GITHUB_ACTIONS ANICEL_WHOLE
 # The machine's folder, the run's own: a measurement window open on this
 # machine is not this run's to wait for.

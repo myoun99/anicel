@@ -203,21 +203,22 @@ void main() {
     });
 
     test('🆕a land\'s gate holds all but four of the machine\'s, as its memory '
-        'has room, and never fewer than it did', () async {
+        'has room', () async {
       // 유저 2027-01-02: 「병목안생기게 가장 빠르게 착지하는걸 최우선으로」.
       final line = Directory.systemTemp.createTempSync('queue_gate');
       addTearDown(() => deleteAfterSessionEnds(line));
       final named = File('${line.path}/$kSuitesFile')..writeAsStringSync('18');
-      int of(int suites) => kLeftOfMemory + suites * kMemoryOfASuite;
+      int of(int suites) => kLeastOfMemory + memoryOfARun(suites);
       Future<(int, int)> takes(int? freeMb) => outsideTheLine(
         'gates',
         beside: line,
         free: () => freeMb,
+        waits: Duration.zero,
         (turn) async => (await turn.take(files: 325), machineSuitesOf(line)),
       );
       expect(await takes(of(30)), (14, 4));
       expect(await takes(of(12)), (12, 6));
-      expect(await takes(of(2)), (10, 8), reason: 'as it held till then');
+      expect(await takes(of(2)), (4, 14), reason: 'no fewer than it leaves');
       expect(await takes(null), (10, 8), reason: 'no memory to read');
       named.writeAsStringSync('8');
       expect(await takes(of(30)), (5, 3));
@@ -226,6 +227,65 @@ void main() {
         kMachineSuites,
         reason: 'no line on its machine',
       );
+    });
+
+    test('🚨what runs in the line already is counted in it: a gate lays its '
+        'claim, waits for the line\'s to end, and begins with what is free',
+        () async {
+      // 관제 2027-01-02: ten began beside sixteen, and the memory was gone.
+      final line = Directory.systemTemp.createTempSync('queue_within');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      File('${line.path}/$kSuitesFile').writeAsStringSync('18');
+      final runs = [
+        Ticket.take(line, 'one')..running(10, 50),
+        Ticket.take(line, 'another')..running(6, 50),
+      ];
+      var looks = 0;
+      final claimed = <int>[];
+      Future<int> begins({Duration waits = const Duration(minutes: 1)}) =>
+          outsideTheLine(
+            'gates',
+            beside: line,
+            waits: waits,
+            lookAgain: Duration.zero,
+            say: (_) {},
+            free: () {
+              claimed.add(machineSuitesOf(line));
+              if (++looks == 3) runs.first.giveBack();
+              return 60000;
+            },
+            (turn) => turn.take(files: 325),
+          );
+      expect(await begins(waits: Duration.zero), 4, reason: 'it waited enough');
+      expect(await begins(), 12, reason: 'eighteen, but the six that run');
+      expect(looks, 3);
+      expect(claimed, everyElement(4), reason: 'nothing begins meanwhile');
+      runs.last.giveBack();
+      expect(await begins(), 14);
+    });
+
+    test('🆕a gate keeps what it holds from one batch to the next', () async {
+      final line = Directory.systemTemp.createTempSync('queue_batches');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      File('${line.path}/$kSuitesFile').writeAsStringSync('18');
+      await outsideTheLine('gates', beside: line, free: () => 60000, (
+        turn,
+      ) async {
+        expect(await turn.take(files: 325), 14);
+        turn
+          ..moreToCome = true
+          ..keep(2);
+        expect(machineSuitesOf(line), 4, reason: 'the next batch wants them');
+        turn.putDown();
+        expect(machineSuitesOf(line), 4);
+        expect(await turn.take(files: 20), 14);
+        turn
+          ..moreToCome = false
+          ..keep(2);
+        expect(machineSuitesOf(line), 16, reason: 'its last is thinning out');
+        turn.putDown();
+        expect(machineSuitesOf(line), 18);
+      });
     });
 
     test('🆕nor does a gate begin a batch on a drive that is full', () async {
@@ -1958,9 +2018,46 @@ void main() {
 
     test('the memory left is real, and the suites are what it holds', () {
       expect(suitesInMemory(4800), 0);
-      expect(suitesInMemory(kLeftOfMemory + 3 * kMemoryOfASuite), 3);
+      expect(suitesInMemory(kLeftOfMemory + memoryOfARun(3)), 3);
       expect(suitesInMemory(null), kMachineSuites, reason: 'off Windows');
       expect(freeMemoryMb(), Platform.isWindows ? greaterThan(0) : isNull);
+    });
+
+    test('🚨a run begins where the real memory holds its compiler too — and '
+        'what was begun a moment ago has not taken its own yet', () async {
+      // 관제 2027-01-02 15:2x: twelve compilers held more than the testers.
+      final line = Directory.systemTemp.createTempSync('queue_memory');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      File('${line.path}/$kSuitesFile').writeAsStringSync('18');
+      final enough = kLeastOfMemory + memoryOfARun(1);
+      var freeMb = enough - 1;
+      var looks = 0;
+      Future<int> begins({int files = 1, int? moreAt}) => standInLine(
+        'a run',
+        (turn) => turn.take(files: files),
+        line: line,
+        room: () async => true,
+        free: () {
+          if (++looks == moreAt) freeMb = 60000;
+          return freeMb;
+        },
+        say: (_) {},
+        lookAgain: Duration.zero,
+        askAgain: Duration.zero,
+      );
+      expect(await begins(), 1, reason: 'alone it waits for nothing');
+      final other = Ticket.take(line, 'another')..running(2, 40);
+      addTearDown(other.giveBack);
+      expect(memoryPromised(line), memoryOfARun(2));
+      expect(
+        memoryPromised(line, now: DateTime.now().add(kTakesItsMemory)),
+        0,
+        reason: 'it holds it by then, and what is free says so',
+      );
+      looks = 0;
+      freeMb = enough + memoryOfARun(2) - 1;
+      expect(await begins(moreAt: 4), isPositive);
+      expect(looks, greaterThanOrEqualTo(4), reason: 'it waited for it');
     });
 
     test('🚨a run that stands first reads ITSELF at the head: it takes what '

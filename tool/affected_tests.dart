@@ -1299,9 +1299,9 @@ const kBatchWall = 300;
 /// alive」, green in its own batch). Since 유저 10-20 Q6 a whole suite names
 /// its files ([_wholeSuite]), and ⛔no batch is ever empty.
 ///
-/// ⚙️OUTSIDE THE LINE ([inTheLine] false) a batch is all of [left] that
-/// fits: the wall is how long the line goes without deciding again, and
-/// there no line decides. A CI shard of five hundred untimed files cut to
+/// ⚙️WHERE THE MACHINE HAS NO LINE ([inTheLine] false) a batch is all of
+/// [left] that fits: the wall is how long a line goes without deciding again,
+/// and there none decides. A CI shard of five hundred untimed files cut to
 /// it at one suite would pay a `flutter test` start every thirty files.
 List<String> nextBatch(
   List<String> left,
@@ -1756,26 +1756,35 @@ Future<int> _runTests(
         return false;
       }
 
-      RunSide side(Turn turn, String? checkout, RunBatch run) => (
-        run: run,
-        take: (left, {required half, required wanted}) {
-          askedAt[checkout] = DateTime.now();
-          return turn.take(
-            files: filesNamed(left)?.length,
-            work: workOf(left, known),
-            longest: longestOf(left, known),
-            half: half,
-            wanted: wanted,
-          );
-        },
-        putDown: turn.putDown,
-        stepOut: turn.stepOut,
-      );
+      RunSide side(Turn turn, String? checkout, RunBatch run) {
+        var stillToRun = 0;
+        return (
+          run: (batch, suites, {required kind}) {
+            turn.moreToCome = stillToRun > batch.length;
+            return run(batch, suites, kind: kind);
+          },
+          take: (left, {required half, required wanted}) {
+            askedAt[checkout] = DateTime.now();
+            stillToRun = left.length;
+            return turn.take(
+              files: filesNamed(left)?.length,
+              work: workOf(left, known),
+              longest: longestOf(left, known),
+              half: half,
+              wanted: wanted,
+            );
+          },
+          putDown: turn.putDown,
+          stepOut: turn.stepOut,
+        );
+      }
 
       nowhere.addAll(await runInBatches(
         files,
         known: known,
-        inTheLine: inTheLine,
+        // A gate's batches are as short as the line's: it takes more suites
+        // as what ran in the line before it ends ([suitesFreeOf]).
+        inTheLine: inTheLine || queueFolder(Platform.environment) != null,
         read: (path) => File(path).readAsStringSync(),
         here: side(
           turn,

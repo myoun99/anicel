@@ -156,14 +156,64 @@ int machineSuitesOf(Directory line) {
 /// third, six, till then. The machine's number is as it was.
 int suitesLeftToTheLine(int named) => math.min(4, (named + 2) ~/ 3);
 
-/// The suites a run outside [line] holds at once: all but what it leaves the
-/// line, as many of them past [kMachineSuites] as [freeMb] of real memory
-/// holds.
-int suitesOutsideOf(Directory line, {required int? freeMb}) {
+/// The most suites a run outside [line] holds at once: all but what it leaves
+/// the line.
+int suitesOutsideOf(Directory line) {
   final named = suitesNamed(line);
-  final most = named - suitesLeftToTheLine(named);
-  return math.min(most, math.max(kMachineSuites, suitesInMemory(freeMb)));
+  return named - suitesLeftToTheLine(named);
 }
+
+/// The suites a run outside [line] may begin with now: what the machine holds
+/// beside the runs that stand in the line already, as [freeMb] of real memory
+/// has room for.
+///
+/// 🚨WHAT RUNS IS COUNTED, NOT WHAT THE LINE MAY STILL GIVE (관제 2027-01-02
+/// 15:0x): a gate began ten beside sixteen that were running — the line gives
+/// no more while it stands there, and takes none back — and with twenty-five
+/// testers half a gigabyte of memory was left: the gate ended 224 files in
+/// five minutes, where it ends two thousand.
+int suitesFreeOf(Directory line, {required int? freeMb}) {
+  final running = heldTickets(line, mine: '', ended: runHasEnded).fold<int>(
+    0,
+    (held, name) => held + (standingOf(line, name).suites ?? 0),
+  );
+  return math.max(
+    0,
+    math.min(
+      suitesNamed(line) - running,
+      suitesBegunIn(freeMb, promisedMb: memoryPromised(line)),
+    ),
+  );
+}
+
+/// The real memory, in MB, that the runs of [line] begun within
+/// [kTakesItsMemory] have still to take, as far as it is known: what is free
+/// is not yet less for them, and five begun at one look each saw it whole.
+int memoryPromised(Directory line, {DateTime? now}) {
+  var promised = 0;
+  final at = now ?? DateTime.now();
+  for (final name in heldTickets(line, mine: '', ended: runHasEnded)) {
+    try {
+      final about = jsonDecode(File('${line.path}/$name.json').readAsStringSync());
+      if (about is! Map || about['state'] != 'running') continue;
+      final began = DateTime.tryParse('${about['began'] ?? ''}');
+      if (began == null || at.difference(began) >= kTakesItsMemory) continue;
+      promised += memoryOfARun(about['suites'] as int? ?? 1);
+    } on Object {
+      // Written this moment, or gone.
+    }
+  }
+  return promised;
+}
+
+/// How long a run takes to hold the memory it will: its compiler's first
+/// program stands by then.
+const kTakesItsMemory = Duration(seconds: 90);
+
+/// How long a run outside the line waits for what runs there to end before it
+/// begins with fewer than half of what it asks. It has laid its claim by
+/// then, so the line begins nothing more in the meantime.
+const kWaitsForTheLine = Duration(minutes: 3);
 
 /// The suites the machine of [line] holds: what its [kSuitesFile] says, or
 /// [kMachineSuites] when it says no whole number above zero.
@@ -1537,6 +1587,7 @@ class Ticket {
 
   void running(int suites, int? files, {int? work, int? longest}) => _tell({
     'state': 'running',
+    'began': DateTime.now().toIso8601String(),
     'suites': suites,
     'files': files,
     'work': work,
@@ -1609,6 +1660,7 @@ class Turn {
     this.spare = spareSuites,
     this.free = freeMemoryMb,
     this.analyses = analysesNow,
+    this.waits = kWaitsForTheLine,
     Directory? beside,
     bool stands = true,
   }) : _first = first,
@@ -1669,7 +1721,15 @@ class Turn {
   /// Whether a lane waits for this run to land ([Standing.lands]).
   final bool lands;
 
-  /// The machine's free real memory in MB, for a run outside the line.
+  /// Whether another batch follows the one that runs: a run outside the line
+  /// keeps what it holds till then, or the line's would take it in between
+  /// and every lane wait for them.
+  bool moreToCome = false;
+
+  /// How long a run outside the line waits for the line's ([kWaitsForTheLine]).
+  final Duration waits;
+
+  /// The machine's free real memory in MB.
   final int? Function() free;
 
   /// The suites the machine has to spare for a run that stands last.
@@ -1713,25 +1773,31 @@ class Turn {
         if (!said) say('test_queue: ⚠️${driveTooFull() ?? '자리가 없습니다'}');
         await Future<void>.delayed(askAgain);
       }
-      final machine = switch (_outsideOf) {
-        final line? => suitesOutsideOf(line, freeMb: free()),
-        null => kMachineSuites,
-      };
-      final suites = [
+      final line = _outsideOf;
+      final machine = line == null ? kMachineSuites : suitesOutsideOf(line);
+      final claim = [
         machine,
         ?mostAsked(machine),
         ?files,
       ].reduce(math.min);
-      if (_outsideOf case final line?) {
-        (_note ??= Ticket.take(line, _what, beside: true)).running(
-          suites,
-          files,
-          work: work,
-          longest: longest,
-        );
-        _noteUsage();
+      if (line == null) return claim;
+      final note = _note ??= Ticket.take(line, _what, beside: true);
+      note.running(claim, files, work: work, longest: longest);
+      final least = math.min(claim, suitesLeftToTheLine(suitesNamed(line)));
+      var begins = math.min(claim, suitesFreeOf(line, freeMb: free()));
+      if (begins * 2 < claim) {
+        say('test_queue: $begins of $claim suites stand free beside what the '
+            'line runs — waiting for more, ${waits.inSeconds} s at the most');
       }
-      return suites;
+      for (final since = Stopwatch()..start();
+          begins * 2 < claim && since.elapsed < waits;) {
+        await Future<void>.delayed(lookAgain);
+        begins = math.min(claim, suitesFreeOf(line, freeMb: free()));
+      }
+      begins = math.max(least, begins);
+      note.running(begins, files, work: work, longest: longest);
+      _noteUsage();
+      return begins;
     }
     (_ticket ??= _newTicket(folder))
       ..stands(first: first, last: last)
@@ -1807,7 +1873,16 @@ class Turn {
             analyses: most,
           ) !=
           null) {
-        final spared = last ? await spare() : null;
+        final freeMb = last ? null : free();
+        final spared = last
+            ? await spare()
+            : freeMb == null
+            ? null
+            : math.max(
+                suitesBegunIn(freeMb, promisedMb: memoryPromised(folder)),
+                // With nobody at work no memory comes free by waiting.
+                _nobodyRuns(folder) ? 1 : 0,
+              );
         final wide = [?mostAsked(machine), ?spared].fold<int?>(
           null,
           (a, b) => a == null ? b : math.min(a, b),
@@ -1865,7 +1940,7 @@ class Turn {
   /// suites until it takes them again.
   void putDown() {
     _ticket?.waiting(null);
-    _note?.waiting(null);
+    if (!moreToCome) _note?.waiting(null);
     _noteUsage();
   }
 
@@ -1873,7 +1948,7 @@ class Turn {
   /// files left than that ([FilesOver]).
   void keep(int suites) {
     _ticket?.holds(suites);
-    _note?.holds(suites);
+    if (!moreToCome) _note?.holds(suites);
     _noteUsage();
   }
 
@@ -1912,6 +1987,7 @@ Future<T> standInLine<T>(
   Future<bool> Function()? room,
   Future<int> Function() spare = spareSuites,
   int Function() analyses = analysesNow,
+  int? Function()? free,
   bool Function(File ticket) ended = runHasEnded,
   void Function(String) say = print,
   Duration lookAgain = kLookAgain,
@@ -1931,6 +2007,8 @@ Future<T> standInLine<T>(
     lands: lands,
     spare: spare,
     analyses: analyses,
+    // Who says what room there is says it whole.
+    free: free ?? (room == null ? freeMemoryMb : () => null),
   );
   try {
     return await run(turn);
@@ -1959,7 +2037,9 @@ Future<T> outsideTheLine<T>(
   int? Function() free = freeMemoryMb,
   Future<bool> Function()? room,
   void Function(String) say = print,
+  Duration lookAgain = kLookAgain,
   Duration askAgain = kAskAgain,
+  Duration waits = kWaitsForTheLine,
 }) async {
   final turn = Turn._(
     null,
@@ -1969,10 +2049,11 @@ Future<T> outsideTheLine<T>(
     room: room ?? () async => beside == null || driveTooFull() == null,
     ended: runHasEnded,
     say: say,
-    lookAgain: kLookAgain,
+    lookAgain: lookAgain,
     askAgain: askAgain,
     beside: beside,
     free: free,
+    waits: waits,
   );
   try {
     return await run(turn);
@@ -2075,10 +2156,42 @@ Future<bool> machineHasRoom({
 /// What a run that stands last leaves of the machine's real memory, in MB.
 const kLeftOfMemory = 6500;
 
-/// What one suite of it is taken to hold, in MB. 📏Main PC 2027-01-02 05:05,
-/// twenty testers at work: 19.5 GB between them (8.3 the evening before), and
-/// a compiler 1 to 2 GB each run.
-const kMemoryOfASuite = 1000;
+/// What a run that somebody waits for leaves of it, in MB.
+const kLeastOfMemory = 3000;
+
+/// What a run is taken to hold whatever its suites, in MB: its compiler and
+/// the tool that drives it. 📏Main PC 2027-01-02 15:2x, sixteen runs at work,
+/// each tree whole: one suite 1.0 to 1.9 GB, two or three 2.1 to 2.3, a
+/// gate's ten 5.8 — twelve compilers held 13.7 GB between them and
+/// twenty-three testers 10.4, with 1.6 GB left.
+/// ↩️A suite was taken to hold 1 GB and its run nothing, so ten runs of a
+/// file each counted as one run of ten.
+const kMemoryOfARun = 1500;
+
+/// What each of its suites holds beside that, in MB.
+const kMemoryOfASuite = 500;
+
+/// What a run of [suites] is taken to hold, in MB.
+int memoryOfARun(int suites) => kMemoryOfARun + suites * kMemoryOfASuite;
+
+/// The suites a run may begin with where [freeMb] of real memory stands free
+/// and [promisedMb] of it is another's — as many as the line gives where it
+/// cannot be measured.
+int suitesBegunIn(
+  int? freeMb, {
+  int promisedMb = 0,
+  int leaves = kLeastOfMemory,
+}) => freeMb == null
+    ? kMachineSuites
+    : math.max(
+        0,
+        (freeMb - promisedMb - leaves - kMemoryOfARun) ~/ kMemoryOfASuite,
+      );
+
+bool _nobodyRuns(Directory line) =>
+    suitesBeside(line) == 0 &&
+    heldTickets(line, mine: '', ended: runHasEnded)
+        .every((name) => standingOf(line, name).suites == null);
 
 /// What an analysis of the tree holds at its most, in MB. 📏Main PC
 /// 2027-01-02, four of them: 1.5 to 1.9 GB.
@@ -2094,11 +2207,10 @@ int analysesInMemory(int? freeMb) =>
 /// runs beside the line.
 int analysesNow() => aLaneLands() ? 1 : analysesInMemory(freeMemoryMb());
 
-/// The suites [freeMb] of real memory holds beside what is left of it — as
-/// many as the line gives where it cannot be measured.
-int suitesInMemory(int? freeMb) => freeMb == null
-    ? kMachineSuites
-    : math.max(0, (freeMb - kLeftOfMemory) ~/ kMemoryOfASuite);
+/// The suites [freeMb] of real memory holds beside what a run that stands
+/// last leaves of it.
+int suitesInMemory(int? freeMb) =>
+    suitesBegunIn(freeMb, leaves: kLeftOfMemory);
 
 /// The suites a run that stands last may begin now ([Standing.last]): none
 /// while a lane lands — every session waits for it — and no more than the

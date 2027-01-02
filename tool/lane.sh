@@ -10,6 +10,7 @@
 #   bash tool/lane.sh gate  <name>     run the land's gates on a lane as it stands, and stamp it
 #   bash tool/lane.sh hold "<why>" [<name>…]   nothing lands but the lanes named, till `unhold`; alone, what stands
 #   bash tool/lane.sh unhold           lands go on
+#   bash tool/lane.sh wide [stop|hold "<why>"|free]   the wide check landings begin by themselves: who began it — end it, begin none, begin them again
 #   bash tool/lane.sh crate <name>     run the GPU engine crate's tests in the lane
 #   bash tool/lane.sh engine <release|android> [<commit>]   the engine, asked of a commit after it landed, in the landing's own place
 #   bash tool/lane.sh furnish <dir>    a worktree that is not a lane, made ready to run as `open` makes one
@@ -259,6 +260,7 @@ TRUNK=master
 . "$ROOT/tool/measure_window.sh"
 # …AND AT IDLE: the gates lower this shell (`at_idle`, tool/at_idle.sh).
 . "$ROOT/tool/at_idle.sh"
+. "$ROOT/tool/end_tree.sh"
 # …AND THE TRUNK RESOLVED ONLY WHERE A PUBSPEC MOVED (`pub_moved`,
 # tool/pub_moved.sh — trunk_resolved).
 . "$ROOT/tool/pub_moved.sh"
@@ -2280,6 +2282,12 @@ only_one() {
 # for it. Green, the land after finds the same tree and runs none of it
 # again. ↩️That evening a bundle waited an hour for the one before it, and
 # then went red at its own structure tests, eighteen minutes into the turn.
+# 🚨IT HOLDS NOBODY'S PLACE: who lands the line stands in the land's own line
+# first, and this runs beside, by a process of its own — cut as soon as the
+# trunk's end it was laid on is no longer the one under way (`on_its_ground`).
+# ↩️2027-01-02: the one who lands the line measured first and stood in line
+# after, and measured again for each land that had come meanwhile; what was
+# firm at 13:18 was passed by three bundles somebody called by name.
 # ⚠️A red is said, not judged: no lane leaves the line for it, and the land
 # asks again. The engine's tests are asked apart ([run_the_engine_ahead]).
 where_the_land_stands() { echo "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-land.turn/tip"; }
@@ -2318,21 +2326,39 @@ measure_the_next() {
   )
 }
 
+# Runs $2… while the land under way still stands on $1, and ends it where it
+# does not: that land is over, or measures another end.
+on_its_ground() {
+  local ground="$1" run now; shift
+  "$@" & run=$!
+  while kill -0 "$run" 2>/dev/null; do
+    now=; { read -r now <"$(where_the_land_stands)"; } 2>/dev/null
+    [ "$now" = "$ground" ] || { end_tree "$run"; wait "$run" 2>/dev/null; return 3; }
+    nap 5
+  done
+  wait "$run"
+}
+
 measure_ahead() {
-  local p="$1" tree red=
+  local p="$1" tree red= rc
   mkdir -p "$p/build"
   tree="$(analyze_key "$p")"
   if ! analyze_was_clean "$tree"; then
-    if (cd "$p" && flutter analyze --no-pub) >"$p/build/lane-analyze.log" 2>&1; then
+    (cd "$p" && on_its_ground "$TRUNK" flutter analyze --no-pub) >"$p/build/lane-analyze.log" 2>&1
+    rc=$?
+    [ "$rc" -ne 3 ] || { echo "lane: what goes next is measured no further — the land before it is over"; return 0; }
+    if [ "$rc" -eq 0 ]; then
       analyze_is_clean "$p" "$tree"
     else
       red=1; tail -20 "$p/build/lane-analyze.log"
     fi
   fi
   tests_of_the_land "$p" >"$p/build/tests-of-the-land"
-  (cd "$p" && ANICEL_WHOLE="다음 착지를 미리 잰다" bash "$ROOT/tool/run.sh" affected_tests \
-    --first-in-line --files-from "$p/build/tests-of-the-land") >"$p/build/lane-architecture.log" 2>&1 \
-    || { red=1; grep -a '\[E\]' "$p/build/lane-architecture.log" | sort -u | head -20; }
+  (cd "$p" && export ANICEL_WHOLE="다음 착지를 미리 잰다" && on_its_ground "$TRUNK" bash "$ROOT/tool/run.sh" affected_tests \
+    --first-in-line --files-from "$p/build/tests-of-the-land") >"$p/build/lane-architecture.log" 2>&1
+  rc=$?
+  [ "$rc" -ne 3 ] || { echo "lane: what goes next is measured no further — the land before it is over"; return 0; }
+  [ "$rc" -eq 0 ] || { red=1; grep -a '\[E\]' "$p/build/lane-architecture.log" | sort -u | head -20; }
   if [ -n "$red" ]; then echo "lane: ⚠️what goes next is red as it would land — its logs: $p/build"
   else echo "lane: what goes next is green as it would land"; fi
 }
@@ -2342,11 +2368,45 @@ measure_ahead() {
 # on what nobody else uses (master_check --when-free). One that runs already
 # goes on to what landed since, so each land may ask.
 # ↩️Somebody asked for it by hand, and an alarm said when nobody had.
+# 🆕WHOSE IT IS STANDS IN ITS LOG, WITH HOW TO END IT (관제 2027-01-02): that
+# afternoon two of them held three gigabytes as the memory ran out, and who
+# had begun them was asked around the sessions.
 check_what_landed() {
-  local log="$MACHINE_FOLDER/wide_check.log"
-  nohup bash "$ROOT/tool/run.sh" master_check --when-free >>"$log" 2>&1 </dev/null &
-  disown 2>/dev/null
+  local log="$MACHINE_FOLDER/wide_check.log" waits="$MACHINE_FOLDER/wide_check_waits"
+  [ ! -f "$waits" ] || { echo "lane: what landed is not run wide — $(head -n 1 "$waits")"; return; }
+  # One that runs goes on to what landed since, and stays its own.
+  if [ -z "$(wide_check_runs)" ]; then
+    printf '== %s · after %s · by %s · to end it: bash tool/lane.sh wide stop\n' "$(date '+%Y-%m-%d %H:%M')" \
+      "$*" "${CLAUDE_CODE_SESSION_ID:-a terminal}" | tee "$MACHINE_FOLDER/wide_check.by" >>"$log"
+    nohup bash "$ROOT/tool/run.sh" master_check --when-free >>"$log" 2>&1 </dev/null &
+    echo "$!" >"$MACHINE_FOLDER/wide_check.pid"
+    disown 2>/dev/null
+  fi
   echo "lane: what landed is run wide by itself, on what nobody uses — $log"
+}
+
+# The number of the wide check a landing began, while it runs. ⚠️A number is
+# given again once its process is gone: it is the check's only where the
+# check's name stands beside it.
+wide_check_runs() {
+  local pid=; { read -r pid <"$MACHINE_FOLDER/wide_check.pid"; } 2>/dev/null
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null \
+    && tr '\0' ' ' 2>/dev/null <"/proc/$pid/cmdline" | grep -q master_check && echo "$pid"
+}
+
+cmd_wide() {
+  local pid waits="$MACHINE_FOLDER/wide_check_waits"; pid="$(wide_check_runs)"
+  case "${1:-}" in
+    '') ;;
+    stop) [ -z "$pid" ] || { end_tree "$pid"; echo "lane: the wide check is ended"; pid=; } ;;
+    hold)
+      case "${2:-}" in ''|*$'\n'*) die "wide hold needs why, in one line" ;; esac
+      echo "$(date '+%Y-%m-%d %H:%M') $2" >"$waits" ;;
+    free) rm -f "$waits" ;;
+    *) die "wide [stop|hold \"<why>\"|free]" ;;
+  esac
+  if [ -n "$pid" ]; then cat "$MACHINE_FOLDER/wide_check.by"; else echo "lane: no wide check that a landing began runs"; fi
+  [ ! -f "$waits" ] || echo "lane: landings begin none — $(head -n 1 "$waits")"
 }
 
 # Lands the line till it is empty, one run on this machine at a time.
@@ -2369,7 +2429,7 @@ the_line_is_answered() {
 
 land_the_firm() {
   local one; one="$(firm_folder).turn"
-  local name rc log batch was; was="$(git -C "$ROOT" rev-parse "$TRUNK")"
+  local name rc log batch was landed=(); was="$(git -C "$ROOT" rev-parse "$TRUNK")"
   mkdir -p "$MACHINE_FOLDER"
   log="$MACHINE_FOLDER/land_firm.log"
   run_the_engine_ahead
@@ -2381,14 +2441,16 @@ land_the_firm() {
     fi
     # shellcheck disable=SC2064
     trap "rm -rf '$one'" EXIT
-    # A land somebody called by itself goes before this one.
-    measure_the_next
+    # A land somebody called by itself may stand before this one: what goes
+    # next is measured beside, and this one stands in line at once.
+    bash "$0" measure-next &
     while mapfile -t batch < <(firm_batch) && [ "${#batch[@]}" -gt 0 ]; do
       echo "lane: firm — ${batch[*]}"
       : >"$log"
       bash "$0" land "${batch[@]}" 2>&1 | tee "$log"
       rc="${PIPESTATUS[0]}"
       for name in "${batch[@]}"; do firm_no_more "$name" "$log"; done
+      landed+=("${batch[@]}")
       # The land could not be asked at all (no room, no turn, a download):
       # what it was given stays firm, and a person is told.
       if [ "$rc" -ne 0 ] && [ "$(firm_batch | tr '\n' ' ')" = "${batch[*]} " ]; then
@@ -2401,7 +2463,8 @@ land_the_firm() {
     # Firm in the moment between the last look and the turn's end.
     [ -z "$(firm_batch)" ] || continue
     if [ "$(git -C "$ROOT" rev-parse "$TRUNK")" != "$was" ]; then
-      check_what_landed
+      check_what_landed "${landed[@]}"
+      landed=()
       was="$(git -C "$ROOT" rev-parse "$TRUNK")"
     fi
     the_line_is_answered || return 0
@@ -3247,12 +3310,14 @@ carry_wide() {
   land) shift; cmd_land "$@" ;;
   hold) shift; cmd_hold "$@" ;;
   unhold) shift; cmd_unhold "$@" ;;
+  wide) shift; cmd_wide "$@" ;;
   analyze) shift; cmd_analyze "$@" ;;
   firm) shift; cmd_firm "$@" ;;
   unfirm) shift; cmd_unfirm "$@" ;;
   crate) shift; cmd_crate "$@" ;;
   engine) shift; cmd_engine "$@" ;;
   engine-ahead) cmd_engine_ahead ;;
+  measure-next) measure_the_next ;;
   furnish) shift; cmd_furnish "$@" ;;
   backup) shift; cmd_backup "$@" ;;
   list) shift; cmd_list "$@" ;;

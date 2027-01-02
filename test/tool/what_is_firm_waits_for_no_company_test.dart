@@ -30,7 +30,7 @@ void main() {
   }
 
   test('🚨a firm lane is passed by for these reasons, and no other', () {
-    final body = bodyOf('firm_of');
+    final body = bodyOf('firm_together');
     final reasons = [
       for (final (i, line) in body.indexed)
         if (line.contains('continue'))
@@ -87,7 +87,7 @@ void main() {
     );
     for (final name in [
       'firm_lanes',
-      'firm_of',
+      'firm_together',
       'firm_batch',
       'engine_may_go',
       'land_the_firm',
@@ -103,6 +103,36 @@ void main() {
               use[0],
       ],
       [r'-gt "$LUMP_OVER"', r'-le "$LUMP_OVER"'],
+    );
+  });
+
+  test('🆕the small go before the large — and where any is firm, some go', () {
+    // 관제 2027-01-02: 「작은 레인을 먼저」. A size and an age are asked which
+    // of them goes first, never whether one goes.
+    final body = bodyOf('firm_of');
+    expect(
+      [
+        for (final line in body)
+          if (line.contains('printf') || line.contains('return')) line,
+      ],
+      [
+        r'if [ "${#small[@]}" -gt 0 ] && [ -z "$waited" ]; '
+            r'''then printf '%s\n' "${small[@]}"''',
+        r'elif [ "${#large[@]}" -gt 0 ]; '
+            r'''then printf '%s\n' "${large[@]}"; fi''',
+      ],
+    );
+    expect(
+      [
+        for (final line in body)
+          if (line.contains('waited')) line,
+      ],
+      [
+        'local name small=() large=() waited=',
+        // Only a large lane firm for an hour says it, and then it goes.
+        r'[ "$(firm_for "$name")" -lt "$FIRM_LARGE_WAITS" ] || waited=1',
+        contains(r'[ -z "$waited" ]'),
+      ],
     );
   });
 
