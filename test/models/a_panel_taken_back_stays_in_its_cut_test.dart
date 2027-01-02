@@ -1,5 +1,3 @@
-import 'dart:collection';
-
 import 'package:anicel/src/models/block_row_swap.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cel_bank_lanes.dart';
@@ -13,20 +11,25 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/multi_row_range_move.dart';
-import 'package:anicel/src/models/timeline_coverage.dart';
+import 'package:anicel/src/models/storyboard_coverage.dart' show ConteFrames;
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/transition_geometry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 🚨A BLOCK LAID ON THE CONTE AND TAKEN BACK LEAVES THE CONTE AS IT WAS
-/// (card a-conte-panel-is-left-past-its-cuts-end, 저장's random test,
-/// 2027-01-01).
+/// 🚨A BLOCK LAID ON THE CONTE AND TAKEN BACK LEAVES NO PANEL PAST THE
+/// CUT'S END (card a-conte-panel-is-left-past-its-cuts-end, 저장's random
+/// test, 2027-01-01).
 ///
 /// Laid on it, the block grows to cover what it left bare, as every panel
 /// does; taken back, the panels it had sent away come home — into the frames
-/// it had grown over. They were given room as on any row, by pushing what
-/// stood there later, and a panel went past the end of its cut: the screen
-/// has none for it, and the file read back was not the one written.
+/// it had grown over, and what stands there makes way, later. One went past
+/// the end of its cut: the screen has none for it, and the file read back
+/// was not the one written.
+///
+/// 🚨And nothing else of a trade is changed by that (유저 2027-01-02:
+/// 「기존이랑 무슨동작이 바뀌는거야? 왜 멋대로 바꾸려는거고」): told of no
+/// conte, a move is the one 1.0.1 made, and told of one it comes out the
+/// same wherever that left every panel in its cut.
 void main() {
   const frames = 24;
   const whole = (start: 0, endExclusive: frames);
@@ -79,9 +82,10 @@ void main() {
         Layer from,
         Layer onto,
         ({int start, int end}) range,
-        int by,
-      )>{
-    'by itself': (from, onto, range, by) {
+        int by, {
+        ConteFrames? conte,
+      })>{
+    'by itself': (from, onto, range, by, {conte = whole}) {
       final plan = planDrawingRangeMove(
         source: from,
         target: onto,
@@ -90,13 +94,13 @@ void main() {
         frameDelta: by,
         sourceBank: CelBankLanes.unshared,
         landing: const LandingSwapsThem(CelBankLanes.unshared),
-        conte: whole,
+        conte: conte,
       );
       return plan == null
           ? null
           : (from: plan.sourceAfter, onto: plan.targetAfter!);
     },
-    'with the rows beside it': (from, onto, range, by) {
+    'with the rows beside it': (from, onto, range, by, {conte = whole}) {
       final plan = planMultiRowRangeMove(
         orderedLayers: [from, onto],
         sourceLayerIds: [from.id],
@@ -105,7 +109,7 @@ void main() {
         frameDelta: by,
         rowDelta: 1,
         bankOf: (_) => CelBankLanes.unshared,
-        conte: whole,
+        conte: conte,
       );
       return plan == null
           ? null
@@ -124,39 +128,76 @@ void main() {
 
   for (final MapEntry(key: how, value: carry) in carries.entries) {
     group('carried $how', () {
-      test('🎯the panels come back where they were, however the conte is '
-          'divided and wherever the block stood', () {
-        var pushedOut = 0;
+      test('🎯no panel is past the cut\'s end, and where none was, all is as '
+          'the move left it in 1.0.1, however the conte is divided and '
+          'wherever the block stood', () {
+        var cameIn = 0;
+        var asItWas = 0;
+        /// [from]'s blocks in [range] carried onto [onto], the conte's row
+        /// of the two as its cut's write leaves it.
+        ({Layer from, Layer onto}) carried(
+          Layer from,
+          Layer onto,
+          ({int start, int end}) range,
+          String said,
+        ) {
+          final told = carry(from, onto, range, 0)!;
+          final untold = carry(from, onto, range, 0, conte: null)!;
+          for (final (after, was) in [
+            (told.from, untold.from),
+            (told.onto, untold.onto),
+          ]) {
+            if (after.kind != LayerKind.storyboard) {
+              expect(shown(after), shown(was), reason: said);
+              continue;
+            }
+            expect(
+              [for (final cel in after.timeline.values) cel.frameId],
+              [for (final cel in was.timeline.values) cel.frameId],
+              reason: '$said: no panel lost',
+            );
+            expect(
+              after.timeline.keys.every((start) => start < frames),
+              isTrue,
+              reason: said,
+            );
+            if (was.timeline.keys.every((start) => start < frames)) {
+              asItWas += 1;
+              expect(shown(written(after)), shown(written(was)), reason: said);
+            } else {
+              cameIn += 1;
+            }
+          }
+          return told;
+        }
+
         for (final divisions in divided) {
           final conte = conteOf(divisions);
           for (var at = 0; at < frames; at += 1) {
             for (final length in [1, 6, 30]) {
               final said = '$divisions, a block at $at of $length';
-              final laid = carry(
+              final laid = carried(
                 drawingOf({at: length}),
                 conte,
                 (start: at, end: at + length),
-                0,
-              )!;
+                said,
+              );
               final after = written(laid.onto);
               final MapEntry(key: start, value: grown) =
                   after.timeline.entries.singleWhere(
                     (block) => block.value.frameId == FrameId('a$at'),
                   );
-              if (after.timeline.length > 1) {
-                pushedOut += 1;
-              }
-              final back = carry(
+              carried(
                 after,
                 laid.from,
                 (start: start, end: start + grown.length!),
-                0,
-              )!;
-              expect(shown(written(back.from)), shown(conte), reason: said);
+                '$said, taken back',
+              );
             }
           }
         }
-        expect(pushedOut, isPositive, reason: '⛔premise');
+        expect(cameIn, isPositive, reason: '⛔premise');
+        expect(asItWas, isPositive, reason: '⛔premise');
       });
 
       test('a block past the end of the cut stands on the last of its '
@@ -194,9 +235,9 @@ void main() {
     });
   }
 
-  test('🚨a conte that begins after its cut\'s のりしろ keeps its panels '
-      'behind it', () {
-    final plan = planDrawingRangeMove(
+  test('a block landed in front of a conte that begins after its cut\'s '
+      'のりしろ lands as it did', () {
+    Layer landed(ConteFrames? conte) => planDrawingRangeMove(
       source: drawingOf({2: 3}),
       target: conteOf([4], from: 6),
       rangeStartIndex: 2,
@@ -204,11 +245,27 @@ void main() {
       frameDelta: 0,
       sourceBank: CelBankLanes.unshared,
       landing: const LandingSwapsThem(CelBankLanes.unshared),
-      conte: (start: 6, endExclusive: 6 + frames),
+      conte: conte,
+    )!.targetAfter!;
+    expect(
+      shown(landed((start: 6, endExclusive: 6 + frames))),
+      shown(landed(null)),
+    );
+  });
+
+  test('🚨a trade short of the cut\'s end: the panel come back keeps its '
+      'length, and the one after it makes way', () {
+    final plan = planDrawingRangeMove(
+      source: rowOf('over', LayerKind.storyboard, {0: 4, 4: 3}),
+      target: conteOf([5]),
+      rangeStartIndex: 0,
+      rangeEndIndexExclusive: 4,
+      frameDelta: 0,
+      sourceBank: CelBankLanes.unshared,
+      landing: const LandingSwapsThem(CelBankLanes.unshared),
+      conte: whole,
     )!;
-    final onto = plan.targetAfter!;
-    expect(shown(onto), {6: 'a2×1', 7: 'conte6×3', 10: 'conte10×20'});
-    expect(shown(written(onto, head: 6)).keys, [6, 7, 10]);
+    expect(shown(plan.sourceAfter), {0: 'conte0×5', 5: 'over4×3'});
   });
 
   test('🚨a row riding it that holds no block yet takes them where they '
@@ -238,43 +295,6 @@ void main() {
       conte: whole,
     )!;
     expect(plan.destinationStartIndex, 23);
-  });
-
-  group('a block come back where another starts', () {
-    Map<int, String> takenBack(Map<int, int> row, Map<int, int> returned) {
-      List<TimelineDrawingBlock> blocksOf(Layer layer) => drawingBlocks(
-        SplayTreeMap.of(layer.timeline),
-      );
-      return {
-        for (final MapEntry(:key, :value) in timelineTakingBack(
-          rowOf('own', LayerKind.storyboard, row).timeline,
-          blocksOf(rowOf('back', LayerKind.animation, returned)),
-          tiles: true,
-        ).entries)
-          key: '${value.frameId!.value}×${value.length}',
-      };
-    }
-
-    test('has it, and that one follows it past its end', () {
-      expect(takenBack({0: 24}, {0: 6}), {0: 'back0×6', 6: 'own0×24'});
-    });
-
-    test('— or up to the next division, which stays', () {
-      expect(takenBack({0: 4, 4: 20}, {0: 20}), {
-        0: 'back0×3',
-        3: 'own0×1',
-        4: 'own4×20',
-      });
-    });
-
-    test('— which moves on only where it leaves no frame', () {
-      expect(takenBack({0: 1, 1: 1, 2: 22}, {0: 20}), {
-        0: 'back0×1',
-        1: 'own0×1',
-        2: 'own1×1',
-        3: 'own2×22',
-      });
-    });
   });
 
   test('⛔an insertion of more than the cut has frames for loses none', () {

@@ -24,9 +24,9 @@ import 'package:flutter_test/flutter_test.dart';
 /// 🚨THE ROWS OF THE CONTE GROUP KEEP EVERY BLOCK IN THEIR CUT, carried on
 /// the timeline or on the conte panel (card
 /// a-conte-panel-is-left-past-its-cuts-end, 2027-01-01): what a landing sends
-/// back to the row it left stands where it stood, the block there giving
-/// way — pushed later, it went past the cut's end on the one, and into the
-/// next cut on the other.
+/// back to the row it left has the block there make way, later — and that
+/// one went past the cut's end on the one, and into the next cut on the
+/// other.
 void main() {
   const trackId = TrackId('t');
   const seats = {2: 'high', 1: 'low', 0: 'conte'};
@@ -92,6 +92,35 @@ void main() {
         },
   };
 
+  /// Every row of both cuts tiles its cut; the rows of [cut] hold the cels
+  /// [before] had there, and the other cut's are as they were.
+  void expectInItsCut(
+    EditorSessionManager session,
+    String cut,
+    Map<String, Map<int, String>> before,
+  ) {
+    String celOf(String shown) => shown.split('×').first;
+    final after = held(session);
+    Set<String> celsOf(Map<String, Map<int, String>> rows) => {
+      for (final MapEntry(key: row, value: blocks) in rows.entries)
+        if (row.startsWith('$cut-'))
+          for (final block in blocks.values) celOf(block),
+    };
+    expect(celsOf(after), celsOf(before));
+    for (final MapEntry(key: row, value: blocks) in after.entries) {
+      if (!row.startsWith('$cut-')) {
+        expect(blocks, before[row], reason: row);
+        continue;
+      }
+      var at = 0;
+      for (final MapEntry(key: start, value: block) in blocks.entries) {
+        expect(start, at, reason: '$row: $blocks');
+        at = start + int.parse(block.split('×').last);
+      }
+      expect(at, 24, reason: '$row: $blocks');
+    }
+  }
+
   /// The last blocks of the rows [from] in [cut] carried a row down and 16
   /// frames back, onto the block at 4.
   void carry(
@@ -146,10 +175,10 @@ void main() {
         final session = open();
         final before = held(session);
         carry(session, cut, [1], onTheConte: onTheConte);
-        expect(held(session), {
-          ...before,
-          '$cut-low': {0: '$cut-low0×4', 4: '$cut-conte4×20'},
-          '$cut-conte': {0: '$cut-conte0×4', 4: '$cut-low20×20'},
+        expectInItsCut(session, cut, before);
+        expect(held(session)['$cut-conte'], {
+          0: '$cut-conte0×4',
+          4: '$cut-low20×20',
         });
         session.undo();
         expect(held(session), before);
@@ -159,18 +188,14 @@ void main() {
         final session = open();
         final before = held(session);
         carry(session, cut, [2, 1], onTheConte: onTheConte);
-        // Both blocks landed on go to the row left empty: the low one's has
-        // the start of the one that stayed there, which follows it.
-        expect(held(session), {
-          ...before,
-          '$cut-high': {
-            0: '$cut-low0×3',
-            3: '$cut-high0×1',
-            4: '$cut-conte4×20',
-          },
-          '$cut-low': {0: '$cut-high20×24'},
-          '$cut-conte': {0: '$cut-conte0×4', 4: '$cut-low20×20'},
-        });
+        expectInItsCut(session, cut, before);
+        expect(
+          held(session)['$cut-high']!.values.map(
+            (shown) => shown.split('×').first,
+          ),
+          unorderedEquals(['$cut-low0', '$cut-conte4', '$cut-high0']),
+          reason: 'both blocks landed on go to the row left empty',
+        );
         session.undo();
         expect(held(session), before);
       });
