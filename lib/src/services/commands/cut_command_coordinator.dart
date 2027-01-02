@@ -1650,11 +1650,10 @@ class CutCommandCoordinator {
   ) {
     final agreed =
         uses.isNotEmpty &&
-        uses.every(
-          (use) =>
-              attachedLinksForMount(row: use.standalone, base: use.base) !=
-              null,
-        );
+        rideSyncedTogether([
+          for (final use in uses)
+            attachedLinksForMount(row: use.standalone, base: use.base),
+        ]);
     return agreed ? AttachedMode.synced : AttachedMode.free;
   }
 

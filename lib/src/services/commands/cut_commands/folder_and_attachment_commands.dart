@@ -220,33 +220,22 @@ class _FolderAndAttachmentCommands {
       return false;
     }
     const description = 'Change attach type';
-    final commands = <Command>[];
-    for (final use in mountUses(
-      project,
-      cutId: cutId,
-      rowId: layerId,
-      baseId: baseId,
-    )) {
-      final turned = attachmentTurned(
-        mode,
-        standaloneRow: use.standalone,
-        base: use.base,
-      );
-      if (turned == null) {
-        return false;
-      }
-      commands.add(
-        SetLayerAttachmentCommand(
-          repository: _coordinator.repository,
-          layerId: use.rowId,
-          attachment: turned,
-          description: description,
-        ),
-      );
-    }
-    if (commands.isEmpty) {
+    final turned = _usesTurned(
+      mode,
+      mountUses(project, cutId: cutId, rowId: layerId, baseId: baseId),
+    );
+    if (turned == null) {
       return false;
     }
+    final commands = [
+      for (final MapEntry(key: rowId, value: attachment) in turned.entries)
+        SetLayerAttachmentCommand(
+          repository: _coordinator.repository,
+          layerId: rowId,
+          attachment: attachment,
+          description: description,
+        ),
+    ];
     final baseKind = requireLayer(
       project,
       cutId: cutId,
@@ -269,6 +258,30 @@ class _FolderAndAttachmentCommands {
       }
     });
     return true;
+  }
+
+  /// The rows of [uses] as they ride turned to [mode] — null where there are
+  /// none, or one of them cannot turn, or they cannot together
+  /// ([rideSyncedTogether]).
+  static Map<LayerId, LayerAttachment>? _usesTurned(
+    AttachedMode mode,
+    List<({LayerId rowId, Layer standalone, Layer base})> uses,
+  ) {
+    final turned = {
+      for (final use in uses)
+        use.rowId: ?attachmentTurned(
+          mode,
+          standaloneRow: use.standalone,
+          base: use.base,
+        ),
+    };
+    return uses.isNotEmpty &&
+            turned.length == uses.length &&
+            rideSyncedTogether([
+              for (final ride in turned.values) ride.baseFrameLinks,
+            ])
+        ? turned
+        : null;
   }
 
   /// Every use of the relation being made: the cut asked plus each 겸용

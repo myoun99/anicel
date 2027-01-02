@@ -274,6 +274,42 @@ void main() {
       expect(apart.layer(_cut1, 'row').attachedMode, AttachedMode.free);
     });
 
+    test('⛔free → synced is refused where a linked cut\'s row has another '
+        'picture on the same cel of the base, in both', () {
+      final f = _fixture(
+        cut1: [
+          _row('base', blocks: [(0, 4, 'b')]),
+          _row(
+            'fx',
+            blocks: [(0, 4, 'one')],
+            attachedTo: 'base',
+            mode: AttachedMode.free,
+          ),
+        ],
+        cut2: [
+          _row('base-2', blocks: [(0, 8, 'b')]),
+          _row(
+            'fx-2',
+            blocks: [(0, 8, 'other')],
+            attachedTo: 'base-2',
+            mode: AttachedMode.free,
+          ),
+        ],
+        registry: _registry([('g1', 'base', 'base-2'), ('g2', 'fx', 'fx-2')]),
+      );
+
+      expect(
+        f.coordinator.turnAttachment(
+          cutId: _cut1,
+          layerId: const LayerId('fx'),
+          mode: AttachedMode.synced,
+        ),
+        isFalse,
+      );
+      expect(f.blocks(_cut1, 'fx'), [(0, 4, 'one')]);
+      expect(f.blocks(_cut2, 'fx-2'), [(0, 8, 'other')]);
+    });
+
     test('a row that rides no base does not turn, nor one already so', () {
       final fixture = _fixture(
         cut1: [
@@ -378,6 +414,61 @@ void main() {
       expect(fixture.layer(_cut1, 'row').attachedMode, AttachedMode.free);
       expect(fixture.layer(_cut2, 'row2').attachedMode, AttachedMode.free);
       expect(fixture.blocks(_cut2, 'row2'), [(3, 1, 'r1')]);
+    });
+
+    // ↩️Each was synced with the cel it had there: one cel of the base had
+    // two on one row, and a copy of the two cuts showed the one's in both
+    // (2027-01-02).
+    test('🎯the two cuts show another picture each over one cel of the base: '
+        'FREE, each with its own', () {
+      final f = _fixture(
+        cut1: [
+          _row('base', blocks: [(0, 4, 'b')]),
+          _row('fx', blocks: [(0, 4, 'one')]),
+        ],
+        cut2: [
+          _row('base-2', blocks: [(0, 8, 'b')]),
+          _row('fx-2', blocks: [(0, 8, 'other')]),
+        ],
+        registry: _registry([('g1', 'base', 'base-2'), ('g2', 'fx', 'fx-2')]),
+      );
+
+      f.coordinator.setLayerAttachment(
+        cutId: _cut1,
+        attach: _mount('fx', 'base'),
+      );
+
+      expect(f.layer(_cut1, 'fx').attachedToLayerId, const LayerId('base'));
+      expect(f.layer(_cut2, 'fx-2').attachedToLayerId, const LayerId('base-2'));
+      expect(f.layer(_cut1, 'fx').attachedMode, AttachedMode.free);
+      expect(f.layer(_cut2, 'fx-2').attachedMode, AttachedMode.free);
+      expect(f.blocks(_cut1, 'fx'), [(0, 4, 'one')]);
+      expect(f.blocks(_cut2, 'fx-2'), [(0, 8, 'other')]);
+    });
+
+    test('…and the same one, or none on the same: SYNCED', () {
+      for (final (base, cel) in [('b', 'one'), ('b2', 'other')]) {
+        final f = _fixture(
+          cut1: [
+            _row('base', blocks: [(0, 4, 'b')]),
+            _row('fx', blocks: [(0, 4, 'one')]),
+          ],
+          cut2: [
+            _row('base-2', blocks: [(0, 8, base)]),
+            _row('fx-2', blocks: [(0, 8, cel)]),
+          ],
+          registry: _registry([('g1', 'base', 'base-2'), ('g2', 'fx', 'fx-2')]),
+        );
+
+        f.coordinator.setLayerAttachment(
+          cutId: _cut1,
+          attach: _mount('fx', 'base'),
+        );
+
+        expect(f.layer(_cut1, 'fx').attachedMode, AttachedMode.synced);
+        expect(f.layer(_cut2, 'fx-2').attachedMode, AttachedMode.synced);
+        expect(f.layer(_cut2, 'fx-2').baseFrameLinks[FrameId(base)]?.spelling, cel);
+      }
     });
 
     test('the relation MIRRORS onto the sibling — pointing at the sibling\'s '

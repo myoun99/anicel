@@ -108,6 +108,25 @@ Map<FrameId, FrameId>? attachedLinksForSync({
     ? const {}
     : attachedLinksForMount(row: row, base: base);
 
+/// Whether rows linked with one another ride synced, each by its own of
+/// [links] ([attachedLinksForMount]) — null for one that cannot.
+///
+/// A synced row's cel is the picture ON a cel of its base (F-278), and the
+/// rows of one link are one there: where two show another each over one cel
+/// of the base, none is synced, as where a row shows two over it itself
+/// ([attachExposureShape]). ↩️Both rode with the one they had, and a copy of
+/// their cuts showed the one's in both (2027-01-02).
+bool rideSyncedTogether(Iterable<Map<FrameId, FrameId>?> links) {
+  final on = <FrameId, FrameId>{};
+  return links.every(
+    (each) =>
+        each != null &&
+        each.entries.every(
+          (link) => (on[link.key] ??= link.value) == link.value,
+        ),
+  );
+}
+
 /// The cel each authored block of [layer] exposes, in frame order (parallel
 /// to [attachExposureShape]).
 List<FrameId> _blockCelIds(Layer layer) {
