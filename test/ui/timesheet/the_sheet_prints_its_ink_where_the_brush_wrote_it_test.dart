@@ -76,7 +76,13 @@ void main() {
         face: const TextStyle(),
         layers: const {SheetPaintLayer.ink},
         ink: [for (final window in windows) window.mark],
-        inkImageFor: (key) => key == first ? ink : null,
+        inkLaid: (
+          picture: ink,
+          onPaper: windows
+              .firstWhere((window) => window.key == first)
+              .placement
+              .rasterRect(ink.width, ink.height),
+        ),
       ).paint(ui.Canvas(recorder), size);
       final drawn = recorder.endRecording();
       final pixels = (await tester.runAsync(() async {

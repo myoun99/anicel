@@ -164,19 +164,19 @@ typedef ContePdfFace = ({ByteData regular, ByteData bold, bool whole});
 /// pre-rendered cell composites and [images] a media asset path (the logo)
 /// to its pixels;
 /// absent entries print the page without them, like the panel does while
-/// a render is pending. [inkPictures] maps a sheet-ink window's
-/// [BrushFrameKey] to its composed raster (R5), drawn over the finished
-/// page exactly like the panel (pen over paper), and [inkPhotos] to the
-/// photos laid under it (I-97) — each drawn from its file in [images],
-/// whole, so the page looked at closer shows the photo as far as its own
-/// pixels go.
+/// a render is pending. [inkPictures] maps where a page stands in [pages] to
+/// its ink (R5) and where that lies on its paper, drawn over the finished
+/// page exactly like the panel (pen over paper), and [inkPhotos] a sheet-ink
+/// window's [BrushFrameKey] to the photos laid under it (I-97) — each drawn
+/// from its file in [images], whole, so the page looked at closer shows the
+/// photo as far as its own pixels go.
 Future<Uint8List> writeContePdf({
   required ConteSheetSource source,
   required List<ContePageLayout> pages,
   required ContePdfFonts fonts,
   Map<SheetPictureKey, PdfPicture> pictures = const {},
   Map<String, PdfPicture> images = const {},
-  Map<BrushFrameKey, PdfPicture> inkPictures = const {},
+  Map<int, ({PdfPicture picture, ui.Rect onPaper})> inkPictures = const {},
   Map<BrushFrameKey, List<CelPhoto>> inkPhotos = const {},
   List<SheetPictureOverInk> Function(ContePageLayout page)? picturesOverInkOf,
   required ConteWords words,
@@ -206,17 +206,14 @@ Future<Uint8List> writeContePdf({
       for (final entry in images.entries)
         entry.key: entry.value.into(document),
     },
-    inkPictures: {
-      for (final entry in inkPictures.entries)
-        entry.key: entry.value.into(document),
-    },
     inkPhotos: inkPhotos,
   );
-  for (final page in pages) {
+  for (final (index, page) in pages.indexed) {
     writer.writePage(
       contePageMarks(page, source, words: words),
       ui.Size(page.metrics.pageWidth, page.metrics.pageHeight),
       picturesOverInk: picturesOverInkOf?.call(page) ?? const [],
+      ink: inkPictures[index],
     );
   }
   return document.save();
@@ -229,7 +226,6 @@ class _ContePdfPageWriter {
     required this.style,
     required this.pictures,
     required this.images,
-    required this.inkPictures,
     required this.inkPhotos,
   });
 
@@ -242,7 +238,6 @@ class _ContePdfPageWriter {
   final SheetTextStyle style;
   final Map<SheetPictureKey, PdfImage> pictures;
   final Map<String, PdfImage> images;
-  final Map<BrushFrameKey, PdfImage> inkPictures;
   final Map<BrushFrameKey, List<CelPhoto>> inkPhotos;
 
   late PdfGraphics _g;
@@ -258,6 +253,7 @@ class _ContePdfPageWriter {
     List<SheetMark> marks,
     ui.Size paper, {
     List<SheetPictureOverInk> picturesOverInk = const [],
+    ({PdfPicture picture, ui.Rect onPaper})? ink,
   }) {
     _pageHeight = paper.height;
     _overInk = picturesOverInk;
@@ -268,6 +264,9 @@ class _ContePdfPageWriter {
     _g = pdfPage.getGraphics();
     for (final mark in marks) {
       _print(mark);
+    }
+    if (ink case (:final picture, :final onPaper)) {
+      _clippedTo(onPaper, () => _drawnIn(picture.into(document), onPaper));
     }
   }
 
@@ -294,10 +293,15 @@ class _ContePdfPageWriter {
           _contained(image, slot);
         }
       case SheetInk(:final key, :final placement):
-        final image = inkPictures[key];
         final photos = inkPhotos[key] ?? const [];
-        if (image != null || photos.isNotEmpty) {
-          _clippedTo(image, photos, placement);
+        if (photos.isNotEmpty) {
+          _clippedTo(placement.window, () {
+            for (final photo in photos) {
+              if (images[photo.reference.assetPath] case final file?) {
+                _photo(file, photo, placement);
+              }
+            }
+          });
         }
     }
   }
@@ -352,18 +356,12 @@ class _ContePdfPageWriter {
   void _drawnIn(PdfImage image, ui.Rect rect) =>
       _g.drawImage(image, rect.left, _y(rect.bottom), rect.width, rect.height);
 
-  /// An ink raster where its [placement] lays it, over the [photos] laid on
-  /// its surface (I-97), clipped to its window — the screen's
-  /// `paintSheetInkWindow`, in PDF — and out of every picture over it where
-  /// that shows its cut's canvas, exactly ([pictureOutline]): the ink's
-  /// ring past that edge (`sheetInkApron`) never lies over the picture.
-  /// Each picture cuts one more clip, and clips intersect.
-  void _clippedTo(
-    PdfImage? image,
-    List<CelPhoto> photos,
-    SheetInkPlacement placement,
-  ) {
-    final window = placement.window;
+  /// [draw] clipped to [window] — the page's ink, or the photos laid on one
+  /// window's surface (I-97) — and out of every picture over it where that
+  /// shows its cut's canvas, exactly ([pictureOutline]): the ink's ring past
+  /// that edge (`sheetInkApron`) never lies over the picture. Each picture
+  /// cuts one more clip, and clips intersect.
+  void _clippedTo(ui.Rect window, void Function() draw) {
     _g.saveContext();
     _g.drawRect(window.left, _y(window.bottom), window.width, window.height);
     _g.clipPath();
@@ -380,14 +378,7 @@ class _ContePdfPageWriter {
       _g.closePath();
       _g.clipPath(evenOdd: true);
     }
-    for (final photo in photos) {
-      if (images[photo.reference.assetPath] case final file?) {
-        _photo(file, photo, placement);
-      }
-    }
-    if (image != null) {
-      _drawnIn(image, placement.rasterRect(image.width, image.height));
-    }
+    draw();
     _g.restoreContext();
   }
 

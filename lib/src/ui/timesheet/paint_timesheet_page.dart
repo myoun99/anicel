@@ -11,6 +11,7 @@ import '../../models/timesheet_document.dart';
 import '../../models/timesheet_words.dart';
 import '../../services/dialogue_reader.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
+import '../sheet_painting.dart' show SheetInkLaid;
 import 'timesheet_document_painter.dart';
 
 /// Paints page [pageIndex] of [document] onto [canvas] over [width] by
@@ -30,7 +31,7 @@ void paintTimesheetPage(
   required double height,
   ({
     List<SheetInk> windows,
-    ui.Image? Function(BrushFrameKey key) rasterFor,
+    SheetInkLaid? laid,
     List<CelPhoto> Function(BrushFrameKey key) photosFor,
   })?
   ink,
@@ -48,7 +49,7 @@ void paintTimesheetPage(
         contentParts: contentParts,
         words: words,
         ink: ink?.windows ?? const [],
-        inkImageFor: ink?.rasterFor,
+        inkLaid: ink?.laid,
         inkPhotosFor: ink?.photosFor,
         imageFor: imageFor,
         // The image's pixels to a unit of the sheet, as it lays the page

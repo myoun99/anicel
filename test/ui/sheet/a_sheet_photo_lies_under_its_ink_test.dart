@@ -21,7 +21,7 @@ import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart';
 import 'package:anicel/src/ui/sheet/sheet_photos.dart';
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
-import 'package:anicel/src/ui/sheet_painting.dart' show paintSheetInkWindow;
+import 'package:anicel/src/ui/sheet_painting.dart' show paintSheetInkLaid, paintSheetWindowPhotos;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -144,8 +144,8 @@ void main() {
   }
 
   /// [photos] and the [raster] over them as an export draws the window
-  /// [shown] shows (`paintSheetInkWindow`): in the paper's own space, a
-  /// unit of it [zoom] pixels.
+  /// [shown] shows (`paintSheetWindowPhotos`, `paintSheetInkLaid`): in the
+  /// paper's own space, a unit of it [zoom] pixels.
   Future<Uint8List> exported(
     WidgetTester tester,
     List<CelPhoto> photos,
@@ -155,14 +155,17 @@ void main() {
     Rect window = const Rect.fromLTWH(0, 0, 16, 16),
   }) {
     final recorder = ui.PictureRecorder();
-    paintSheetInkWindow(
-      Canvas(recorder)..scale(zoom),
-      raster,
+    final canvas = Canvas(recorder)..scale(zoom);
+    paintSheetWindowPhotos(
+      canvas,
       SheetInkPlacement(window: window, scale: 1),
       photos: photos,
       photoFiles: imageFor,
       displayScale: zoom,
     );
+    if (raster != null) {
+      paintSheetInkLaid(canvas, (picture: raster, onPaper: window));
+    }
     return bytesOf(tester, recorder);
   }
 
@@ -344,7 +347,7 @@ void main() {
   });
 
   // An export has no view to draw a window through: it lays the photos in
-  // the paper's own space (`paintSheetInkWindow`) — and draws what the
+  // the paper's own space (`paintSheetWindowPhotos`) — and draws what the
   // screen shows at the same scale (유저 2026-09-17: 「보이는 중이랑
   // 결과랑 절대로 다르면 안 되」).
   group('an export draws a window\'s photos as the screen shows them', () {

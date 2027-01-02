@@ -33,6 +33,7 @@ import '../../models/xdts_sheet_form.dart';
 import '../../models/xdts_sheet_half.dart';
 import '../../models/xdts_viewer_sheet.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageRun, readSheetImage;
+import '../sheet_painting.dart' show SheetInkLaid;
 import '../../services/persistence/app_export_settings.dart';
 import '../../services/persistence/app_export_settings_store.dart';
 import '../../services/persistence/folder_grant.dart' show FolderGrant;
@@ -51,7 +52,6 @@ import '../../models/layer_id.dart';
 import '../../models/project.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import '../../models/app_language.dart';
-import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_photo.dart';
 import '../../models/conte/conte_ink_windows.dart';
@@ -59,7 +59,7 @@ import '../../models/conte/conte_words.dart';
 import '../../models/conte/conte_page_marks.dart'
     show contePictureOf, contePictureRenderWidth;
 import '../../models/conte/conte_sheet_layout.dart';
-import '../../models/sheet_marks.dart' show SheetPictureKey;
+import '../../models/sheet_marks.dart' show SheetInk, SheetPictureKey;
 import '../../models/sheet_paint_layer.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../envelope/cut_envelope_ink.dart';
@@ -1517,11 +1517,11 @@ class ExportDialogState extends State<ExportDialog> {
     );
   }
 
-  /// Every sheet's saved ink for [keys], each read from the session store
-  /// its namespace names ([RenderCaches.sheetInkStoreFor]): its picture
-  /// ([sheetInkPictureOf]), and the photos laid on it (I-97) — whose files
-  /// a render asks for as it paints them ([_sheetImageRun]). Caller
-  /// disposes it ([_disposeSheetInk]).
+  /// A sheet's saved ink through [windows], each read from the session store
+  /// its namespace names ([RenderCaches.sheetInkStoreFor]): what they show of
+  /// it, one picture ([SheetInkPaper]), and the photos laid on it (I-97) —
+  /// whose files a render asks for as it paints them ([_sheetImageRun]).
+  /// Caller disposes the picture.
   ///
   /// ⛔ONE for the three sheets: the conte and the envelope each composed
   /// their own, and the timesheet's would have been the third.
@@ -1540,54 +1540,32 @@ class ExportDialogState extends State<ExportDialog> {
   /// before it is let go of. ↩️Read as none till 2026-12-17: the sheet went
   /// out without its handwriting, telling no one.
   Future<_SheetInkRun> _renderSheetInk(
-    Iterable<BrushFrameKey> keys, {
+    Iterable<SheetInk> windows, {
+    Offset corner = Offset.zero,
     Set<SheetPaintLayer>? layers,
   }) async {
-    final ink = (
-      rasters: <BrushFrameKey, ui.Image>{},
-      photos: <BrushFrameKey, List<CelPhoto>>{},
+    final paper = SheetInkPaper(
+      drawsSheetLayer(layers, SheetPaintLayer.ink) ? windows : const [],
+      corner: corner,
     );
-    if (!drawsSheetLayer(layers, SheetPaintLayer.ink)) {
-      return ink;
-    }
-    try {
-      await _forEachSheetInk(
-        keys,
-        take: (key, surface) async {
-          ink.rasters[key] = await sheetInkPictureOf(surface);
-          if (surface.photos.isNotEmpty) {
-            ink.photos[key] = surface.photos;
-          }
-        },
-      );
-    } on Object {
-      _disposeSheetInk(ink);
-      rethrow;
-    }
-    return ink;
+    _laySheetInk(paper);
+    return (laid: await paper.picture(), photos: paper.photos);
   }
 
-  /// Hands [take] the ink of each of [keys] that has some, once, but for
-  /// what the run goes without ([_goingWithout]) and what the caller already
-  /// holds ([have]).
-  Future<void> _forEachSheetInk(
-    Iterable<BrushFrameKey> keys, {
-    required Future<void> Function(BrushFrameKey key, BitmapSurface surface)
-    take,
-    bool Function(BrushFrameKey key)? have,
-  }) async {
+  /// Lays on [paper] the ink its windows show and it does not hold yet, but
+  /// for what the run goes without ([_goingWithout]).
+  void _laySheetInk(SheetInkPaper paper) {
     final caches = _session.renderCaches;
-    final read = <BrushFrameKey>{..._goingWithout};
-    for (final key in keys) {
-      if (!read.add(key) || (have?.call(key) ?? false)) {
-        continue;
-      }
-      final surface = caches
-          .sheetInkStoreFor(key)
-          ?.bakedSurfaceOrNone(key, read: CelRead.look);
+    for (final window in [...paper.bare]) {
+      final key = window.key;
+      final surface = _goingWithout.contains(key)
+          ? null
+          : caches
+                .sheetInkStoreFor(key)
+                ?.bakedSurfaceOrNone(key, read: CelRead.look);
       if (surface != null) {
         _sheetPartsMade += 1;
-        await take(key, surface);
+        paper.lay(window, surface);
       }
     }
   }
@@ -1615,7 +1593,7 @@ class ExportDialogState extends State<ExportDialog> {
   }) async {
     final ink = await _renderSheetInk([
       for (final window in envelopeInkWindows(task.layout, task.inkOwner))
-        window.key,
+        window.mark,
     ], layers: layers);
     final images = _sheetImageRun();
     try {
@@ -1625,14 +1603,14 @@ class ExportDialogState extends State<ExportDialog> {
         face: face,
         images: images,
         inkOwner: task.inkOwner,
-        inkImageFor: (key) => ink.rasters[key],
+        inkLaid: ink.laid,
         inkPhotosFor: (key) => ink.photos[key] ?? const [],
         outputSize: outputSize,
         layers: layers,
       );
     } finally {
       images.dispose();
-      _disposeSheetInk(ink);
+      ink.laid?.picture.dispose();
     }
   }
 
@@ -1662,9 +1640,11 @@ class ExportDialogState extends State<ExportDialog> {
       ))
         if (window.documentRect.overlaps(page)) window.mark,
     ];
-    final ink = await _renderSheetInk([
-      for (final w in windows) w.key,
-    ], layers: layers);
+    final ink = await _renderSheetInk(
+      windows,
+      corner: page.topLeft,
+      layers: layers,
+    );
     final images = _sheetImageRun();
     try {
       return await renderTimesheetPageImage(
@@ -1676,7 +1656,7 @@ class ExportDialogState extends State<ExportDialog> {
         outputSize: outputSize,
         ink: (
           windows: windows,
-          rasterFor: (key) => ink.rasters[key],
+          laid: ink.laid,
           photosFor: (key) => ink.photos[key] ?? const [],
         ),
         images: images,
@@ -1685,22 +1665,9 @@ class ExportDialogState extends State<ExportDialog> {
       );
     } finally {
       images.dispose();
-      _disposeSheetInk(ink);
+      ink.laid?.picture.dispose();
     }
   }
-
-  /// The conte ink for [pages] (R5): the page plane plus each cell's row
-  /// band — the windows the page prints them through ([conteInkMarks]),
-  /// which this used to walk once more for itself. Caller disposes it.
-  Future<_SheetInkRun> _renderConteInk(
-    List<ContePageLayout> pages, {
-    Set<SheetPaintLayer>? layers,
-  }) => _renderSheetInk(_conteInkKeys(pages), layers: layers);
-
-  static List<BrushFrameKey> _conteInkKeys(List<ContePageLayout> pages) => [
-    for (final page in pages)
-      for (final ink in conteInkMarks(page, page.metrics)) ink.key,
-  ];
 
   Cut? _conteCutById(String cutId) =>
       cutPositionOnCurrentTimeline(_project, CutId(cutId))?.cut;
@@ -1799,7 +1766,12 @@ class ExportDialogState extends State<ExportDialog> {
         : <SheetPictureKey, ui.Image>{};
     final _SheetInkRun ink;
     try {
-      ink = await _renderConteInk([page], layers: layers);
+      // Each cell's row band (R5) — the windows the page prints them through,
+      // which this used to walk once more for itself.
+      ink = await _renderSheetInk(
+        conteInkMarks(page, page.metrics),
+        layers: layers,
+      );
     } on Object {
       for (final image in pictures.values) {
         image.dispose();
@@ -1813,7 +1785,7 @@ class ExportDialogState extends State<ExportDialog> {
         source: source,
         pictureFor: (picture, _) => pictures[picture.key],
         images: images,
-        inkImageFor: (key) => ink.rasters[key],
+        inkLaid: ink.laid,
         inkPhotosFor: (key) => ink.photos[key] ?? const [],
         picturesOverInk: contePicturesOverInkIn(_session, page),
         outputSize: outputSize,
@@ -1825,7 +1797,7 @@ class ExportDialogState extends State<ExportDialog> {
         image.dispose();
       }
       images.dispose();
-      _disposeSheetInk(ink);
+      ink.laid?.picture.dispose();
     }
   }
 
@@ -3453,14 +3425,21 @@ class ExportDialogState extends State<ExportDialog> {
         },
       ),
     );
-    // The sheet ink (R5), a window at a time.
-    await _pastUnread(
-      () => _forEachSheetInk(
-        _conteInkKeys(pages),
-        have: made,
-        take: pictures.takeInk,
-      ),
-    );
+    // The sheet ink (R5), a page at a time — the one a window of did not
+    // read kept as far as it was laid.
+    SheetInkPaper? laying;
+    await _pastUnread(() async {
+      for (final (index, page) in pages.indexed) {
+        if (!made(index)) {
+          final paper = laying ??= SheetInkPaper(
+            conteInkMarks(page, page.metrics),
+          );
+          _laySheetInk(paper);
+          laying = null;
+          await pictures.takeInk(index, paper);
+        }
+      }
+    });
     if (_cancelRequested) {
       return AppText.strings.exCancelled;
     }
@@ -3486,7 +3465,10 @@ class ExportDialogState extends State<ExportDialog> {
       fonts: fonts,
       pictures: pictures.cells,
       images: pictures.images,
-      inkPictures: pictures.ink,
+      inkPictures: {
+        for (final MapEntry(key: page, value: picture) in pictures.ink.entries)
+          page: (picture: picture, onPaper: pictures.inkOnPaper[page]!),
+      },
       inkPhotos: pictures.inkPhotos,
       picturesOverInkOf: (page) => contePicturesOverInkIn(_session, page),
       words: words,
@@ -6644,19 +6626,12 @@ typedef _PictureFile = ({
 });
 
 /// A render's sheet ink, alive for that render and freed after it
-/// ([_disposeSheetInk]): each window's raster, and the photos laid on it
-/// (I-97).
+/// (`SheetInkPaper.picture`): what its windows show, and the photos laid on
+/// each (I-97).
 typedef _SheetInkRun = ({
-  Map<BrushFrameKey, ui.Image> rasters,
+  SheetInkLaid? laid,
   Map<BrushFrameKey, List<CelPhoto>> photos,
 });
-
-/// Frees the images [ink] holds.
-void _disposeSheetInk(_SheetInkRun ink) {
-  for (final image in ink.rasters.values) {
-    image.dispose();
-  }
-}
 
 /// What tells the conte page at [index] from the book's others: its file's
 /// suffix where each page is a file, its folder where they are one

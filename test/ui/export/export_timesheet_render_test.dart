@@ -159,7 +159,7 @@ void main() {
           ),
           ink: (
             windows: [window.mark],
-            rasterFor: (asked) => null,
+            laid: null,
             photosFor: (asked) => [if (asked == key) photo],
           ),
           images: images,

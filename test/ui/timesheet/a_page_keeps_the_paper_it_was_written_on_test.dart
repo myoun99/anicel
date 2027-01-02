@@ -32,6 +32,8 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/ui/export/sheet_ink_picture.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart'
+    show timesheetInkWindows;
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 
@@ -141,7 +143,14 @@ void main() {
       await tester.runAsync(() async {
         final store = shownTheNarrowCut();
         final surface = store.bakedSurfaceOrNull(page, read: CelRead.look)!;
-        final picture = await sheetInkPictureOf(surface);
+        final paper = SheetInkPaper([
+          timesheetInkWindows(
+            layout: _layout(_wideCut, _wideKind),
+            cutId: _wideCut,
+          ).first.mark,
+        ]);
+        paper.lay(paper.windows.single, surface);
+        final picture = (await paper.picture())!.picture;
         try {
           expect((picture.width, picture.height), (wide.width, wide.height));
           final data = await picture.toByteData(

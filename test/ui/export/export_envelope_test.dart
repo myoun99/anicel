@@ -550,7 +550,7 @@ void main() {
       final awaited = countAwaitedUploads();
       await tester.runAsync(state.export);
       await tester.pump();
-      // The box's ink goes up whole, once (`sheetInkPictureOf`). ↩️None
+      // The sheet's ink goes up whole, once (`SheetInkPaper`). ↩️None
       // until 2026-11-12: the tiles' compose pictured its tile through the
       // door at once rather than after a decode round of its own (F-289),
       // until it left the app (export-on-engine ⑶-2b).

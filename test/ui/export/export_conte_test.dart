@@ -52,6 +52,7 @@ import 'package:anicel/src/ui/frame_shots.dart' show frameOfPicture;
 import 'package:anicel/src/ui/sheet_painting.dart' show pictureOutline;
 import 'package:anicel/src/ui/text/app_strings.dart';
 import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_sheets_ink.dart';
 import '../../helpers/cel_photo_fixture.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/checker_sampling.dart';
@@ -233,16 +234,24 @@ void main() {
         CutId(cell.cutId),
         cell.source.inkId!,
       );
-      final ink = await solidInk(
-        (band.width * 4).ceil(),
-        (band.height * 4).ceil(),
+      // The body's size of it: its band shows the top.
+      final written = inkedSurface(
+        CanvasSize(
+          width: (metrics.bodyWidth * metrics.paperScale).ceil(),
+          height: (metrics.bodyHeight * metrics.paperScale).ceil(),
+        ),
+        const [255, 0, 0, 255],
       );
+      final ink = (await inkPaperOf(
+        conteInkMarks(page, metrics),
+        (window) => window.key == rowKey ? written : null,
+      ).picture())!;
       try {
         final rendered = await renderContePageImage(
           page: page,
           source: source,
           words: conteWordsIn(AppLanguage.ja),
-          inkImageFor: (key) => key == rowKey ? ink : null,
+          inkLaid: ink,
         );
         try {
           // At 1x the page is its paper's pixels (F-294): a point of the
@@ -264,13 +273,23 @@ void main() {
           expect(
             above,
             (255, 255, 255),
-            reason: 'the header stays paper — the band clips its ink',
+            reason: 'the header stays paper',
+          );
+          final under = await pixelAt(
+            rendered,
+            (band.center.dx * scale).round(),
+            ((metrics.rowTop(1) + metrics.rowHeight / 2) * scale).round(),
+          );
+          expect(
+            under,
+            (255, 255, 255),
+            reason: 'the row under it stays paper — the band clips its ink',
           );
         } finally {
           rendered.dispose();
         }
       } finally {
-        ink.dispose();
+        ink.picture.dispose();
       }
     });
   });
@@ -408,9 +427,7 @@ void main() {
         source,
         metrics: const ConteSheetMetrics(cameraAspect: 16 / 9),
       );
-      final cell = pages.first.cells.first;
-      final band = cell.rowBandRect(pages.first.metrics);
-      final rowKey = conteInkRowKey(CutId(cell.cutId), cell.source.inkId!);
+      final band = pages.first.cells.first.rowBandRect(pages.first.metrics);
       final ink = await solidInk(
         (band.width * 4).ceil(),
         (band.height * 4).ceil(),
@@ -429,12 +446,15 @@ void main() {
           pages: pages,
           fonts: fonts,
           inkPictures: {
-            rowKey: PressedPicture.ofStraight(
-              (await ink.toByteData(
-                format: ui.ImageByteFormat.rawStraightRgba,
-              ))!.buffer.asUint8List(),
-              ink.width,
-              ink.height,
+            0: (
+              picture: PressedPicture.ofStraight(
+                (await ink.toByteData(
+                  format: ui.ImageByteFormat.rawStraightRgba,
+                ))!.buffer.asUint8List(),
+                ink.width,
+                ink.height,
+              ),
+              onPaper: band,
             ),
           },
         );

@@ -6,7 +6,6 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuExport, GpuShown;
 
 import '../../core/landing_line.dart';
 import '../../core/on_a_worker.dart';
-import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_photo.dart';
 import '../../models/sheet_marks.dart' show SheetPictureKey;
@@ -39,8 +38,10 @@ class ContePdfPictures {
   /// The cells' composites, by each picture's key ([SheetPicture.key]).
   final Map<SheetPictureKey, PressedPicture> cells = {};
 
-  /// Each window of ink's raster, and the photos laid on its surface (I-97).
-  final Map<BrushFrameKey, PressedPicture> ink = {};
+  /// Each page's ink, by where the page stands in the document, and where on
+  /// its paper that lies; and the photos laid on a window's surface (I-97).
+  final Map<int, PressedPicture> ink = {};
+  final Map<int, ui.Rect> inkOnPaper = {};
   final Map<BrushFrameKey, List<CelPhoto>> inkPhotos = {};
 
   /// The media images the pages print, by asset path.
@@ -67,19 +68,25 @@ class ContePdfPictures {
     await _put(cells, key, width * height * 4, press());
   }
 
-  /// [surface]'s ink over its canvas ([sheetInkPixelsOf]), and its photos.
+  /// The ink of the page that stands at [page] of the document, as its
+  /// windows show it ([SheetInkPaper]), and its photos.
   ///
-  /// ↩️Its pixels were premultiplied, uploaded and read back straight.
-  Future<void> takeInk(BrushFrameKey key, BitmapSurface surface) {
-    final (width, height) = (
-      surface.canvasSize.width,
-      surface.canvasSize.height,
-    );
-    if (surface.photos.isNotEmpty) {
-      inkPhotos[key] = surface.photos;
+  /// ↩️Each window's surface went in by itself, the whole body's size of it
+  /// for the band a row shows, and the paper showed between two rows.
+  /// ↩️↩️Its pixels were premultiplied, uploaded and read back straight.
+  Future<void> takeInk(int page, SheetInkPaper paper) async {
+    inkPhotos.addAll(paper.photos);
+    _taken.add(page);
+    if (paper.hasInk) {
+      inkOnPaper[page] = paper.onPaper;
+      final rgba = paper.pixels;
+      await _put(
+        ink,
+        page,
+        rgba.length,
+        pressed(rgba, paper.width, paper.height),
+      );
     }
-    final rgba = sheetInkPixelsOf(surface);
-    return _put(ink, key, rgba.length, pressed(rgba, width, height));
   }
 
   /// The picture of the file at [path], as [hold] answers for it: as the file

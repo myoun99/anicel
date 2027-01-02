@@ -9,6 +9,7 @@ import '../../models/cut_id.dart';
 import '../../models/envelope/cut_envelope_layout.dart';
 import '../../models/envelope/cut_envelope_source.dart';
 import '../envelope/cut_envelope_painter.dart';
+import '../sheet_painting.dart' show SheetInkLaid;
 import '../sheet/sheet_image_cache.dart'
     show SheetImageRun, paintWithSheetImages;
 import 'offscreen_raster.dart';
@@ -55,7 +56,7 @@ Future<ui.Image> renderCutEnvelopeImage({
   required TextStyle face,
   SheetImageRun? images,
   CutId? inkOwner,
-  ui.Image? Function(BrushFrameKey key)? inkImageFor,
+  SheetInkLaid? inkLaid,
   List<CelPhoto> Function(BrushFrameKey key)? inkPhotosFor,
   ({int width, int height})? outputSize,
   Set<SheetPaintLayer>? layers,
@@ -74,7 +75,7 @@ Future<ui.Image> renderCutEnvelopeImage({
     face: face,
     imageFor: images?.imageFor,
     inkOwner: inkOwner,
-    inkImageFor: inkImageFor,
+    inkLaid: inkLaid,
     inkPhotosFor: inkPhotosFor,
     layers: layers,
   ).paint(canvas, ui.Size(width.toDouble(), height.toDouble()));

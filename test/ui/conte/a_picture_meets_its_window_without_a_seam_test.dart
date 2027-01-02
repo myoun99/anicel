@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/conte/conte_ink_windows.dart';
 import 'package:anicel/src/models/conte/conte_page_marks.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
@@ -17,6 +18,7 @@ import 'package:anicel/src/ui/conte/conte_page_painter.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/export/export_conte_render.dart';
 import 'package:anicel/src/ui/sheet_painting.dart';
+import '../../helpers/a_sheets_ink.dart';
 
 /// 🚨A PICTURE MEETS ITS WINDOW'S EDGE AT EVERY ZOOM (F-197).
 ///
@@ -235,7 +237,7 @@ Future<List<String>> _inkedColumnMisses(
   ConteSheetForm form,
   int width,
   ui.Image picture,
-  ui.Image ink,
+  SheetInkLaid ink,
 ) async {
   final (laid, rows) = _picturedRows(form, inked: true);
   final m = laid.metrics;
@@ -255,7 +257,7 @@ Future<List<String>> _inkedColumnMisses(
     page: laid,
     source: rows,
     pictureFor: (_, _) => picture,
-    inkImageFor: (_) => ink,
+    inkLaid: ink,
     picturesOverInk: [
       for (final cell in laid.cells) overInk(contePictureOf(cell, m)),
     ],
@@ -281,11 +283,11 @@ Future<List<String>> _inkedColumnMisses(
   for (var y = top; y < foot - 1; y += 1) {
     final at = (y * width + column) * 4;
     // The picture's black and the ink's red have no green; the rule's grey
-    // has 0x40 and the paper's white all. Where two rows' ink meet on a
-    // rule, their edges leave it half showing (measured: 0x20 to 0x22); a
-    // rule the ink yielded to shows more.
+    // has 0x40 and the paper's white all. ↩️Where two rows' ink met on a
+    // rule, their edges left it half showing (0x20 to 0x22) and were let be,
+    // till the page's ink was one picture (`SheetInkPaper`).
     final (red, green) = (bytes[at], bytes[at + 1]);
-    if (green > _inkEdgeOverRule) {
+    if (green > 0) {
       misses.add('${form.name} $width wide, pixel $y: red $red green $green');
     }
   }
@@ -304,19 +306,24 @@ void _inkYieldsWhereThePictureShows() {
       final black = await _solid(640, 360, const Color(0xFF000000));
       final misses = <String>[];
       for (final form in ConteSheetForm.values) {
-        final (laid, _) = _picturedRows(form);
+        final (laid, _) = _picturedRows(form, inked: true);
         final m = laid.metrics;
-        final band = laid.cells.first.rowBandRect(m);
-        final ink = await _solid(
-          (band.width * m.paperScale).ceil(),
-          (band.height * m.paperScale).ceil(),
-          const Color(0xFFFF0000),
+        final written = inkedSurface(
+          CanvasSize(
+            width: (m.bodyWidth * m.paperScale).ceil(),
+            height: (m.bodyHeight * m.paperScale).ceil(),
+          ),
+          const [255, 0, 0, 255],
         );
+        final ink = (await inkPaperOf(
+          conteInkMarks(laid, m),
+          (_) => written,
+        ).picture())!;
         // From a rule of four tenths of a pixel to one of a pixel and more.
         for (var width = 300; width <= 900; width += 6) {
           misses.addAll(await _inkedColumnMisses(form, width, black, ink));
         }
-        ink.dispose();
+        ink.picture.dispose();
       }
       black.dispose();
       expect(misses, isEmpty);
@@ -339,10 +346,6 @@ final _zooms = [
 /// which paper is lighter than.
 const _darkest = 0x20;
 const _ruleGrey = 0x60;
-
-/// The most green a rule shows under the edges of the ink either side of
-/// it ([_inkedColumnMisses]).
-const _inkEdgeOverRule = 0x28;
 
 /// A page of [form] with no black, a picture in every row — one cut, or
 /// with [cutPerRow] a cut a row, so a cut ends under each — each row

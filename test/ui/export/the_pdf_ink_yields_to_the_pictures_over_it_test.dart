@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart' show Matrix4;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
-import 'package:anicel/src/models/conte/conte_ink_keys.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -81,7 +80,9 @@ void main() {
         pages: [page],
         fonts: await ContePdfFonts.load(),
         words: conteWordsIn(AppLanguage.ja),
-        inkPictures: {conteInkRowKey(const CutId('a'), 'i'): ink},
+        inkPictures: {
+          0: (picture: ink, onPaper: page.cells.single.rowBandRect(m)),
+        },
         picturesOverInkOf: picture ? (_) => [over] : null,
       ),
     );

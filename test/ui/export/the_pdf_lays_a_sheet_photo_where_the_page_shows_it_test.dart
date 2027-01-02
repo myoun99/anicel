@@ -84,7 +84,9 @@ void main() {
       fonts: await ContePdfFonts.load(),
       words: conteWordsIn(AppLanguage.ja),
       images: {path: blank(40, 20)},
-      inkPictures: {key: ?raster},
+      inkPictures: {
+        if (raster != null) 0: (picture: raster, onPaper: band),
+      },
       inkPhotos: {key: photos},
     ),
   );

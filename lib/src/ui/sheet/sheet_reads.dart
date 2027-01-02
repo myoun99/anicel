@@ -11,7 +11,7 @@ import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection_region.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../../services/layer_pose_matrix.dart' show placementMatrix;
-import '../sheet_painting.dart' show paintSheetInkWindow;
+import '../sheet_painting.dart' show paintSheetWindowPhotos;
 import 'sheet_image_cache.dart' show SheetImageLookup;
 import 'sheet_windows.dart';
 
@@ -119,9 +119,8 @@ Future<void> paintSheetUnderItsInk(
     ..restore()
     ..transform(placementMatrix(onto).storage);
   for (final MapEntry(key: window, value: its) in photos.of.entries) {
-    paintSheetInkWindow(
+    paintSheetWindowPhotos(
       canvas,
-      null,
       window.placement,
       photos: its,
       photoFiles: photos.files,

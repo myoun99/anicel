@@ -63,10 +63,12 @@ import '../sheet/sheet_playhead.dart' show SheetPlayheadPainter;
 import '../sheet/sheet_line.dart';
 import '../sheet_painting.dart'
     show
+        SheetInkLaid,
         paintSheetImageContained,
         paintSheetImageIn,
-        paintSheetInkWindow,
+        paintSheetInkLaid,
         paintSheetPaper,
+        paintSheetWindowPhotos,
         sheetRunOnLines,
         sheetWordsSize;
 import '../timeline/memo_token.dart';
@@ -788,7 +790,7 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     this.cutId,
     this.effectiveRatio = 1.0,
     this.ink = const [],
-    this.inkImageFor,
+    this.inkLaid,
     this.inkPhotosFor,
     this.imageFor,
     Listenable? inkRepaint,
@@ -802,12 +804,12 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
   /// through too (`timesheetInkWindows`), handed in by whoever built it.
   final List<SheetInk> ink;
 
-  /// A window's baked ink raster, or null to print none there — for an
-  /// EXPORT, which has no view to draw it through.
-  final ui.Image? Function(BrushFrameKey key)? inkImageFor;
+  /// The sheet's ink, or null to print none — for an EXPORT, which has no
+  /// view to draw it through.
+  final SheetInkLaid? inkLaid;
 
-  /// The photos laid on a window's ink (I-97), for an export, beside its
-  /// raster — each drawn from its file by [imageFor].
+  /// The photos laid on a window's ink (I-97), for an export, under
+  /// [inkLaid] — each drawn from its file by [imageFor].
   final List<CelPhoto> Function(BrushFrameKey key)? inkPhotosFor;
 
   /// The pool files the ink's photos are drawn from (I-97); a landed decode
@@ -1077,9 +1079,8 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     canvas.restore();
   }
 
-  /// The handwriting, pen over paper, for an export: each window's raster
-  /// where its placement lays it. The panel shows its ink on the engine
-  /// (`TimesheetInkScreens`).
+  /// The handwriting, pen over paper, for an export. The panel shows its ink
+  /// on the engine (`TimesheetInkScreens`).
   ///
   /// ⛔The sheet printed no ink of its own: the writing showed only through
   /// the brush's windows, which mount with the brush switch on — so with
@@ -1090,20 +1091,19 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
   /// A window's photos (I-97) lie under its handwriting, sampled for the
   /// device pixels a unit of the sheet is ([effectiveRatio]).
   void _paintInk(Canvas canvas) {
-    final rasterFor = inkImageFor;
-    final photosFor = inkPhotosFor;
-    if (rasterFor == null && photosFor == null) {
-      return;
+    if (inkPhotosFor case final photosFor?) {
+      for (final window in ink) {
+        paintSheetWindowPhotos(
+          canvas,
+          window.placement,
+          photos: photosFor(window.key),
+          photoFiles: imageFor,
+          displayScale: displayScaleOf(viewport?.zoom ?? 1, effectiveRatio),
+        );
+      }
     }
-    for (final window in ink) {
-      paintSheetInkWindow(
-        canvas,
-        rasterFor?.call(window.key),
-        window.placement,
-        photos: photosFor?.call(window.key) ?? const [],
-        photoFiles: imageFor,
-        displayScale: displayScaleOf(viewport?.zoom ?? 1, effectiveRatio),
-      );
+    if (inkLaid case final ink?) {
+      paintSheetInkLaid(canvas, ink);
     }
   }
 

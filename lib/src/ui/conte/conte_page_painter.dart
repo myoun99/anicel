@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
@@ -65,7 +63,7 @@ class ContePagePainter extends CustomPainter with RepaintOnProps {
     this.viewport,
     this.effectiveRatio = 1.0,
     this.layers,
-    this.inkImageFor,
+    this.inkLaid,
     this.inkPhotosFor,
     this.picturesOverInk = const [],
     this.dragPreview,
@@ -121,14 +119,12 @@ class ContePagePainter extends CustomPainter with RepaintOnProps {
   /// three sheets' shared vocabulary.
   final Set<SheetPaintLayer>? layers;
 
-  /// The sheet ink's raster for one window key (R5) — each cell's row-band
-  /// surface, at [ConteSheetMetrics.paperScale] over document points — for
-  /// an EXPORT, which has no view to draw it through. Null (the resolver or
-  /// the image) draws no ink.
-  final ui.Image? Function(BrushFrameKey key)? inkImageFor;
+  /// The page's ink (R5) — what each cell's row band shows of its surface —
+  /// for an EXPORT, which has no view to draw it through. Null draws none.
+  final SheetInkLaid? inkLaid;
 
-  /// The photos laid on one window's ink (I-97), for an export, beside its
-  /// raster — each drawn from its file by [imageFor].
+  /// The photos laid on one window's ink (I-97), for an export, under
+  /// [inkLaid] — each drawn from its file by [imageFor].
   final List<CelPhoto> Function(BrushFrameKey key)? inkPhotosFor;
 
   /// on the paper shows there (F-216). Empty yields to none.
@@ -154,7 +150,7 @@ class ContePagePainter extends CustomPainter with RepaintOnProps {
       images: SheetMarkImages(
         pictureFor: pictureFor,
         imageFor: imageFor,
-        inkImageFor: inkImageFor,
+        inkLaid: inkLaid,
         inkPhotosFor: inkPhotosFor,
       ),
       picturesOverInk: picturesOverInk,
@@ -180,7 +176,7 @@ class ContePagePainter extends CustomPainter with RepaintOnProps {
   }
 
   @override
-  // pictureFor/imageFor/inkImageFor/inkPhotosFor are deliberately absent:
+  // pictureFor/imageFor/inkPhotosFor are deliberately absent:
   // fresh closures every build, and comparing them made every rebuild a
   // full-page repaint. What they answer arrives through `repaint` — a
   // landed thumbnail or logo, a stroke or its undo.

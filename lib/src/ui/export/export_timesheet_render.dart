@@ -9,6 +9,7 @@ import '../../models/cut.dart';
 import '../../models/sheet_marks.dart';
 import '../../models/timesheet_document.dart';
 import '../../models/timesheet_words.dart';
+import '../sheet_painting.dart' show SheetInkLaid;
 import '../sheet/sheet_image_cache.dart'
     show SheetImageRun, paintWithSheetImages;
 import '../timesheet/paint_timesheet_page.dart';
@@ -49,8 +50,8 @@ class ExportTimesheetPageTask {
 /// preview. The painter's strata are exactly what the panel shows — the
 /// export IS the panel's picture, no second sheet layout to disagree with
 /// it — the saved [ink] included: the windows it shows through (the
-/// panel's own walk), each window's baked raster and the photos laid under
-/// it (I-97), whose files are the ones it asks [images] for. [layers]
+/// panel's own walk), what they show laid on one raster and the photos
+/// under it (I-97), whose files are the ones it asks [images] for. [layers]
 /// draws those strata alone — a Photoshop document's rows (I-117); null
 /// draws the page whole. [contentParts] draws those of the values alone —
 /// an XDTS viewer's ink page, which carries what the viewer does not print
@@ -71,7 +72,7 @@ Future<ui.Image> renderTimesheetPageImage({
   CanvasSize? outputSize,
   ({
     List<SheetInk> windows,
-    ui.Image? Function(BrushFrameKey key) rasterFor,
+    SheetInkLaid? laid,
     List<CelPhoto> Function(BrushFrameKey key) photosFor,
   })?
   ink,

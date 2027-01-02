@@ -1,19 +1,23 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:anicel/src/core/on_a_worker.dart' show debugWorkersRunHere;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
-import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/conte/conte_ink_keys.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/sheet_marks.dart';
+import 'package:anicel/src/models/sheet_paint_layer.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/pdf/pdf_pressed_image.dart';
 import 'package:anicel/src/ui/export/conte_pdf_pictures.dart';
 import 'package:anicel/src/ui/export/png_sequence_export_service.dart';
+import 'package:anicel/src/ui/export/sheet_ink_picture.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_sheets_ink.dart';
 import '../../helpers/pdf_content.dart';
 import '../../helpers/poll_until.dart';
 
@@ -26,7 +30,7 @@ void main() {
   const side = 16;
   const size = CanvasSize(width: side, height: side);
 
-  /// Window [n]'s ink: whole, one see-through colour of its own.
+  /// Page [n]'s ink: whole, one see-through colour of its own.
   BitmapSurface inkOf(int n) => BitmapSurface(
     canvasSize: size,
     tileSize: side,
@@ -44,7 +48,16 @@ void main() {
       ),
     },
   );
-  BrushFrameKey key(int n) => conteInkRowKey(const CutId('cut'), 'ink-$n');
+  SheetInkPaper paperOf(int n) => inkPaperOf([
+    SheetInk(
+      SheetPaintLayer.ink,
+      key: conteInkRowKey(const CutId('cut'), 'ink-$n'),
+      placement: SheetInkPlacement(
+        window: Rect.fromLTWH(0, 0, side.toDouble(), side.toDouble()),
+        scale: 1,
+      ),
+    ),
+  ], (_) => inkOf(n));
 
   late Map<int, Completer<void>> held;
   late List<int> pressing;
@@ -74,7 +87,7 @@ void main() {
 
   Future<void> takeAll(ContePdfPictures into) async {
     for (var n = 0; n < 6; n += 1) {
-      await into.takeInk(key(n), inkOf(n));
+      await into.takeInk(n, paperOf(n));
     }
   }
 
@@ -90,7 +103,7 @@ void main() {
     await pollUntil(() => pressing.length == 4);
     await pumpEventQueue();
     expect(pressing, [0, 1, 2, 3], reason: 'one is in, and one more read');
-    expect(into.ink.keys, [key(0)]);
+    expect(into.ink.keys, [0]);
   });
 
   test('and no more of them than a run may hold the bytes of', () async {
@@ -111,9 +124,9 @@ void main() {
       await pumpEventQueue();
     }
     await into.allIn();
-    expect(into.ink.keys, [for (var n = 0; n < 6; n += 1) key(n)]);
+    expect(into.ink.keys, [for (var n = 0; n < 6; n += 1) n]);
     for (var n = 0; n < 6; n += 1) {
-      final read = pressedPixels(into.ink[key(n)]!);
+      final read = pressedPixels(into.ink[n]!);
       expect(read.colour.take(3), [20 * n + 10, 200 - 20 * n, 90]);
       expect(read.alpha!.toSet(), {128});
     }
@@ -121,8 +134,8 @@ void main() {
 
   test('one that would not press is the document\'s failure', () async {
     final into = pictures();
-    await into.takeInk(key(0), inkOf(0));
-    await into.takeInk(key(1), inkOf(1));
+    await into.takeInk(0, paperOf(0));
+    await into.takeInk(1, paperOf(1));
     held[1]!.complete();
     held[0]!.completeError(StateError('not pressed'));
     await expectLater(into.allIn(), throwsStateError);
@@ -131,10 +144,10 @@ void main() {
   test('one taken is known as taken before it is pressed, and one not taken '
       'is not', () async {
     final into = pictures();
-    await into.takeInk(key(0), inkOf(0));
-    expect(into.has(key(0)), isTrue);
+    await into.takeInk(0, paperOf(0));
+    expect(into.has(0), isTrue);
     expect(into.ink, isEmpty);
-    expect(into.has(key(1)), isFalse);
+    expect(into.has(1), isFalse);
   });
 
   // What crosses to a worker carries the scope it was made in: a run's line
@@ -151,8 +164,8 @@ void main() {
         side,
         side,
       );
-      expect(into.ink[key(n)]!.colour, here.colour);
-      expect(into.ink[key(n)]!.alpha, here.alpha);
+      expect(into.ink[n]!.colour, here.colour);
+      expect(into.ink[n]!.alpha, here.alpha);
     }
   });
 }

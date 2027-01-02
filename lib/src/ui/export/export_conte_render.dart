@@ -11,7 +11,8 @@ import '../../models/sheet_marks.dart';
 import '../conte/conte_page_painter.dart';
 import '../sheet/sheet_image_cache.dart'
     show SheetImageRun, paintWithSheetImages;
-import '../sheet_painting.dart' show SheetPictureLookup, SheetPictureOverInk;
+import '../sheet_painting.dart'
+    show SheetInkLaid, SheetPictureLookup, SheetPictureOverInk;
 import 'offscreen_raster.dart';
 
 /// The asset path of every media image [pages] print — the company logo,
@@ -34,7 +35,7 @@ Set<String> contePageImagePaths(
 /// Renders one conte page offscreen with the panel's own renderer
 /// ([ContePagePainter], fit-to-size path) — what the Conte tab shows is
 /// what exports, the timesheet render's rule. Sheet ink (R5) rides
-/// [inkImageFor] into the same painter — the photos on it [inkPhotosFor]
+/// [inkLaid] into the same painter — the photos on it [inkPhotosFor]
 /// (I-97) — so the PNG carries it for free; the media images it prints, the
 /// photos' files among them, are the ones it asks [images] for.
 ///
@@ -48,7 +49,7 @@ Future<ui.Image> renderContePageImage({
   required ConteSheetSource source,
   SheetPictureLookup? pictureFor,
   SheetImageRun? images,
-  ui.Image? Function(BrushFrameKey key)? inkImageFor,
+  SheetInkLaid? inkLaid,
   List<CelPhoto> Function(BrushFrameKey key)? inkPhotosFor,
   List<SheetPictureOverInk> picturesOverInk = const [],
   CanvasSize? outputSize,
@@ -67,7 +68,7 @@ Future<ui.Image> renderContePageImage({
     source: source,
     pictureFor: pictureFor,
     imageFor: images?.imageFor,
-    inkImageFor: inkImageFor,
+    inkLaid: inkLaid,
     inkPhotosFor: inkPhotosFor,
     picturesOverInk: picturesOverInk,
     words: words,

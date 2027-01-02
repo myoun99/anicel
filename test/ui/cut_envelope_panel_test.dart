@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -26,6 +27,7 @@ import 'package:anicel/src/ui/envelope/cut_envelope_painter.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_tab_host.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+import '../helpers/a_sheets_ink.dart';
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/envelope_format.dart';
 import '../helpers/frame_census.dart';
@@ -65,25 +67,16 @@ void main() {
     paperHeight: paper,
   );
 
-  Future<ui.Image> solidInk(int width, int height) async {
-    final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawRect(
-      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
-      Paint()..color = const Color(0xFFFF0000),
-    );
-    final picture = recorder.endRecording();
-    try {
-      return await picture.toImage(width, height);
-    } finally {
-      picture.dispose();
-    }
-  }
-
   /// The top-left quarter of the left box's slice of the form's surface
   /// ([envelopeInkSurfaceWidth] across the form), inked solid.
-  Future<ui.Image> leftQuarter() {
-    final surface = envelopeInkSurfaceWidth(testForm.aspectRatio);
-    return solidInk((surface / 4).round(), (surface / 2).round());
+  BitmapSurface leftQuarter() {
+    final across = envelopeInkSurfaceWidth(testForm.aspectRatio).round();
+    return inkedSurface(
+      CanvasSize(width: across, height: across),
+      const [255, 0, 0, 255],
+      width: across ~/ 4,
+      height: across ~/ 2,
+    );
   }
 
   Future<(int, int, int)> pixelAt(ui.Image image, int x, int y) async {
@@ -115,8 +108,14 @@ void main() {
       final leftKey = envelopeInkBoxKey(owner, 'left');
       // A quarter of the left box's surface slice, inked solid: it lands
       // on the box's top-left quarter and nowhere else.
-      final ink = await leftQuarter();
-      addTearDown(ink.dispose);
+      final written = leftQuarter();
+      final ink = (await inkPaperOf(
+        [
+          for (final window in envelopeInkWindows(layout, owner)) window.mark,
+        ],
+        (window) => window.key == leftKey ? written : null,
+      ).picture())!;
+      addTearDown(ink.picture.dispose);
 
       final rendered = await paintSheet(
         CutEnvelopePainter(
@@ -124,7 +123,7 @@ void main() {
           layout: layout,
           source: const CutEnvelopeSource(),
           inkOwner: owner,
-          inkImageFor: (key) => key == leftKey ? ink : null,
+          inkLaid: ink,
         ),
         200,
       );

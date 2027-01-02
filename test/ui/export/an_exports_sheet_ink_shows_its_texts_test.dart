@@ -2,7 +2,11 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:anicel/src/core/rgba_premultiply.dart';
+import 'package:anicel/src/models/conte/conte_ink_keys.dart';
+import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/models/sheet_marks.dart';
+import 'package:anicel/src/models/sheet_paint_layer.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/brush_stroke_blend.dart'
     show bitmapSurfaceRegionPixels;
@@ -14,7 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/cel_text_fixture.dart';
 
 /// An export's sheet ink is its surface as a sheet shows it: the drawing
-/// with the texts laid over it, premultiplied once (`sheetInkPictureOf`),
+/// with the texts laid over it, premultiplied once (`SheetInkPaper`),
 /// carrying the chain a picture drawn reduced samples.
 ///
 /// 🚨★★★R9-rest (유저 2026-10-06: 「셀의 그림이랑 정확히 동일」): the tiles'
@@ -46,7 +50,23 @@ void main() {
       expect(laid, isNot(same(surface)), reason: '⛔fixture: it has a text');
       final canvas = surface.canvasSize;
 
-      final picture = await sheetInkPictureOf(surface);
+      final paper = SheetInkPaper([
+        SheetInk(
+          SheetPaintLayer.ink,
+          key: conteInkRowKey(const CutId('cut'), 'ink'),
+          placement: SheetInkPlacement(
+            window: ui.Rect.fromLTWH(
+              0,
+              0,
+              canvas.width.toDouble(),
+              canvas.height.toDouble(),
+            ),
+            scale: 1,
+          ),
+        ),
+      ]);
+      paper.lay(paper.windows.single, surface);
+      final picture = (await paper.picture())!.picture;
       try {
         expect((picture.width, picture.height), (canvas.width, canvas.height));
         expect(carriesChain(picture), isTrue, reason: 'a sheet lays it small');

@@ -20,60 +20,59 @@ import 'sheet/sheet_image_cache.dart' show SheetImageLookup;
 import 'sheet/sheet_photos.dart' show paintSheetPhotos;
 import 'text/laid_out_glyph.dart' show laidOutGlyph, laidOutWords;
 
-/// Draws one baked ink window, for an export, which has no view to draw it
-/// through: the [photos] laid on its surface (I-97), each from its file
-/// ([photoFiles]), and the raster over them, where its [placement] lays
-/// them — clipped to the window so a stroke that ran past the box does not
-/// bleed into its neighbour. A window with neither draws nothing.
+/// What a sheet's windows show of their ink, laid side by side on one
+/// raster (`SheetInkPaper`), and where on the paper that raster lies — for
+/// an export, which has no view to draw the ink through.
+typedef SheetInkLaid = ({ui.Image picture, Rect onPaper});
+
+/// Draws a sheet's [ink] in the paper's own space.
 ///
-/// ⛔EVERY SHEET DRAWS INK THIS WAY. The conte page and the cut envelope
-/// each wrote out the save / clip / drawImageRect / restore with the same
-/// medium filter, and the PDF laid its own; where the raster lands is the
-/// part that has to agree with whatever rendered the ink, so two copies of
-/// it is two chances to scale a sheet's ink differently from the sheet it
-/// was drawn on.
+/// ⛔EVERY SHEET DRAWS INK THIS WAY, and in one draw: two windows drawn
+/// each by itself let the paper through where they meet (`SheetInkPaper`
+/// has why).
+void paintSheetInkLaid(Canvas canvas, SheetInkLaid ink) {
+  final (:picture, :onPaper) = ink;
+  canvas.drawImageRect(
+    picture,
+    Rect.fromLTWH(0, 0, picture.width.toDouble(), picture.height.toDouble()),
+    onPaper,
+    Paint()..filterQuality = FilterQuality.medium,
+  );
+}
+
+/// Draws the [photos] laid on one ink window's surface (I-97), each from
+/// its file ([photoFiles]), where its [placement] lays them — clipped to
+/// the window, so one that reaches past the box does not lie on its
+/// neighbour. Under all the sheet's ink ([paintSheetInkLaid]).
 ///
-/// The photos are drawn by the screen's own painter ([paintSheetPhotos]),
-/// sampled by the display's law: [displayScale] is how many target pixels
-/// one unit of the paper is (`displayScaleOf`).
-void paintSheetInkWindow(
+/// They are drawn by the screen's own painter ([paintSheetPhotos]), sampled
+/// by the display's law: [displayScale] is how many target pixels one unit
+/// of the paper is (`displayScaleOf`).
+void paintSheetWindowPhotos(
   Canvas canvas,
-  ui.Image? image,
   SheetInkPlacement placement, {
   required List<CelPhoto> photos,
   required SheetImageLookup? photoFiles,
   required double displayScale,
 }) {
   final files = photoFiles;
-  final drawsPhotos = photos.isNotEmpty && files != null;
-  if (image == null && !drawsPhotos) {
+  if (photos.isEmpty || files == null) {
     return;
   }
-  canvas.save();
-  canvas.clipRect(placement.window);
-  if (drawsPhotos) {
-    final paperFromSurface = sheetInkPaperFromSurface(placement);
-    canvas.save();
-    canvas.transform(paperFromSurface.storage);
-    paintSheetPhotos(
-      canvas,
-      photos,
-      imageFor: files,
-      // Target pixels per pixel of the surface, on its narrower axis.
-      displayScale:
-          displayScale *
-          math.min(paperFromSurface.entry(0, 0), paperFromSurface.entry(1, 1)),
-    );
-    canvas.restore();
-  }
-  if (image != null) {
-    canvas.drawImageRect(
-      image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      placement.rasterRect(image.width, image.height),
-      Paint()..filterQuality = FilterQuality.medium,
-    );
-  }
+  final paperFromSurface = sheetInkPaperFromSurface(placement);
+  canvas
+    ..save()
+    ..clipRect(placement.window)
+    ..transform(paperFromSurface.storage);
+  paintSheetPhotos(
+    canvas,
+    photos,
+    imageFor: files,
+    // Target pixels per pixel of the surface, on its narrower axis.
+    displayScale:
+        displayScale *
+        math.min(paperFromSurface.entry(0, 0), paperFromSurface.entry(1, 1)),
+  );
   canvas.restore();
 }
 
@@ -536,7 +535,7 @@ class SheetMarkImages {
   const SheetMarkImages({
     this.pictureFor,
     this.imageFor,
-    this.inkImageFor,
+    this.inkLaid,
     this.inkPhotosFor,
   });
 
@@ -545,10 +544,13 @@ class SheetMarkImages {
   /// A media image by its asset path — the logo, and the files the ink's
   /// photos are drawn from (I-97).
   final SheetImageLookup? imageFor;
-  final ui.Image? Function(BrushFrameKey key)? inkImageFor;
 
-  /// The photos laid on a window's ink (I-97), for an export — beside its
-  /// raster ([inkImageFor]), from the same surface.
+  /// The sheet's ink, for an export — drawn over every mark, as the pen
+  /// writes over the finished paper.
+  final SheetInkLaid? inkLaid;
+
+  /// The photos laid on a window's ink (I-97), for an export, from the
+  /// surface its piece of [inkLaid] is of.
   final List<CelPhoto> Function(BrushFrameKey key)? inkPhotosFor;
 }
 
@@ -704,6 +706,10 @@ class SheetCanvasPrinter {
         page.printMark(mark);
       }
     }
+    if (images.inkLaid case final ink?
+        when drawsSheetLayer(layers, SheetPaintLayer.ink)) {
+      page.printInk(ink);
+    }
     canvas.restore();
   }
 }
@@ -747,34 +753,34 @@ class _SheetCanvas {
             ),
           );
         }
-      case SheetInk():
-        _ink(mark);
+      case SheetInk(:final key, :final placement):
+        final photos = images.inkPhotosFor?.call(key) ?? const <CelPhoto>[];
+        if (photos.isNotEmpty) {
+          _outOfPictures(
+            placement.window,
+            () => paintSheetWindowPhotos(
+              canvas,
+              placement,
+              photos: photos,
+              photoFiles: images.imageFor,
+              displayScale: displayScaleOf(grid.scale, grid.devicePixelRatio),
+            ),
+          );
+        }
     }
   }
 
-  /// A window's ink, for an export: its photos and its raster, out of the
-  /// pictures over it. The screen hands neither: the engine shows its ink
-  /// (`SheetInkScreens`).
-  void _ink(SheetInk ink) {
-    final images = printer.images;
-    final key = ink.key;
-    final raster = images.inkImageFor?.call(key);
-    final photos = images.inkPhotosFor?.call(key) ?? const <CelPhoto>[];
-    if (raster == null && photos.isEmpty) {
-      return;
-    }
+  /// The sheet's ink, for an export, out of the pictures over it. The screen
+  /// hands none: the engine shows its ink (`SheetInkScreens`).
+  void printInk(SheetInkLaid ink) =>
+      _outOfPictures(ink.onPaper, () => paintSheetInkLaid(canvas, ink));
+
+  /// [draw], in the paper's own space, of what lies in [window], where no
+  /// picture over it shows.
+  void _outOfPictures(Rect window, void Function() draw) {
     canvas.save();
-    _yieldToPictures(ink.placement.window);
-    _inPaperSpace(
-      () => paintSheetInkWindow(
-        canvas,
-        raster,
-        ink.placement,
-        photos: photos,
-        photoFiles: images.imageFor,
-        displayScale: displayScaleOf(grid.scale, grid.devicePixelRatio),
-      ),
-    );
+    _yieldToPictures(window);
+    _inPaperSpace(draw);
     canvas.restore();
   }
 

@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
 import '../../models/brush_frame_key.dart';
@@ -32,7 +30,7 @@ class CutEnvelopePainter extends CustomPainter with RepaintOnProps {
     this.viewport,
     this.effectiveRatio = 1.0,
     this.imageFor,
-    this.inkImageFor,
+    this.inkLaid,
     this.inkPhotosFor,
     this.inkOwner,
     // The ink store: a landed stroke (or an async-composed display image)
@@ -69,12 +67,11 @@ class CutEnvelopePainter extends CustomPainter with RepaintOnProps {
   /// files the ink's photos are drawn from — I-97).
   final SheetImageLookup? imageFor;
 
-  /// The ink raster for a box — for an EXPORT, which has no view to draw
-  /// it through.
-  final ui.Image? Function(BrushFrameKey key)? inkImageFor;
+  /// The boxes' ink — for an EXPORT, which has no view to draw it through.
+  final SheetInkLaid? inkLaid;
 
-  /// The photos laid on a box's ink (I-97), for an export, beside its
-  /// raster — each drawn from its file by [imageFor].
+  /// The photos laid on a box's ink (I-97), for an export, under
+  /// [inkLaid] — each drawn from its file by [imageFor].
   final List<CelPhoto> Function(BrushFrameKey key)? inkPhotosFor;
 
   /// The cut this envelope is of — its boxes' ink is keyed to it
@@ -205,29 +202,26 @@ class CutEnvelopePainter extends CustomPainter with RepaintOnProps {
   /// The handwriting, above everything the form prints (it was written on
   /// the finished sheet — pen over paper).
   ///
-  /// ⛔The boxes are the ones the brush writes through
-  /// ([envelopeInkWindows]) — each shows its surface where the window's
-  /// placement lays it, clipped to itself so a stroke can never bleed into
-  /// the next cell. The painter walked the boxes once more for itself.
-  ///
-  /// A box's photos (I-97) lie under its handwriting, sampled for the
-  /// device pixels [grid] lays the paper on.
+  /// A box's photos (I-97) lie under it, sampled for the device pixels
+  /// [grid] lays the paper on. ⛔The boxes are the ones the brush writes
+  /// through ([envelopeInkWindows]). The painter walked the boxes once more
+  /// for itself.
   void _paintInk(Canvas canvas, SheetDeviceGrid grid) {
     final owner = inkOwner;
-    final rasterFor = inkImageFor;
     final photosFor = inkPhotosFor;
-    if (owner == null || (rasterFor == null && photosFor == null)) {
-      return;
+    if (owner != null && photosFor != null) {
+      for (final window in envelopeInkWindows(layout, owner)) {
+        paintSheetWindowPhotos(
+          canvas,
+          window.placement,
+          photos: photosFor(window.key),
+          photoFiles: imageFor,
+          displayScale: displayScaleOf(grid.scale, grid.devicePixelRatio),
+        );
+      }
     }
-    for (final window in envelopeInkWindows(layout, owner)) {
-      paintSheetInkWindow(
-        canvas,
-        rasterFor?.call(window.key),
-        window.placement,
-        photos: photosFor?.call(window.key) ?? const [],
-        photoFiles: imageFor,
-        displayScale: displayScaleOf(grid.scale, grid.devicePixelRatio),
-      );
+    if (inkLaid case final ink?) {
+      paintSheetInkLaid(canvas, ink);
     }
   }
 

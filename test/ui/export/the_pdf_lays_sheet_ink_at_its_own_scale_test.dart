@@ -1,8 +1,7 @@
-import 'dart:typed_data';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
-import 'package:anicel/src/models/conte/conte_ink_keys.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/conte/conte_ink_windows.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -10,11 +9,12 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/services/pdf/pdf_pressed_image.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/export/conte_pdf_writer.dart';
+import '../../helpers/a_sheets_ink.dart';
 import '../../helpers/pdf_content.dart';
 
 /// Sheet ink prints in the PDF the way the page shows it: its raster laid
-/// at the ink's own scale from its window's corner, and clipped to the
-/// window — the screen's `paintSheetInkWindow`, in PDF space.
+/// at the ink's own scale from its window's corner, and what its window
+/// shows of it (`SheetInkPaper`).
 ///
 /// A cell's ink surface is the whole BODY's (a cell that grows over more
 /// rows reveals more of the same surface), and its band shows the top of
@@ -48,10 +48,12 @@ void main() {
     // The row plane's surface: the body, at the ink's scale.
     final width = (m.bodyWidth * scale).ceil();
     final height = (m.bodyHeight * scale).ceil();
-    final ink = PressedPicture.ofStraight(
-      Uint8List(width * height * 4),
-      width,
-      height,
+    final ink = inkPaperOf(
+      conteInkMarks(page, m),
+      (_) => inkedSurface(
+        CanvasSize(width: width, height: height),
+        const [0, 0, 0, 255],
+      ),
     );
     final pdf = await tester.runAsync(
       () async => writeContePdf(
@@ -60,22 +62,32 @@ void main() {
         fonts: await ContePdfFonts.load(),
         words: conteWordsIn(AppLanguage.ja),
         inkPictures: {
-          conteInkRowKey(const CutId('a'), 'i'): ink,
+          0: (
+            picture: PressedPicture.ofStraight(
+              ink.pixels,
+              ink.width,
+              ink.height,
+            ),
+            onPaper: ink.onPaper,
+          ),
         },
       ),
     );
 
     final band = page.cells.single.rowBandRect(m);
+    // To the pixel of the ink nearest the band's edge.
+    final near = 0.5 / scale + 0.01;
     final laid = pdfImagePlacements(
       pdf!,
-    ).singleWhere((placed) => (placed.left - band.left).abs() < 0.01);
+    ).singleWhere((placed) => (placed.left - band.left).abs() < near);
+    expect(laid.height, closeTo(ink.height / scale, 0.01));
+    expect(laid.width, closeTo(ink.width / scale, 0.01));
     expect(
       laid.height,
-      closeTo(height / scale, 0.01),
-      reason: 'the body\'s height of ink, the band showing the top of it',
+      closeTo(band.height, 2 * near),
+      reason: 'the band\'s height of the body\'s ink',
     );
-    expect(laid.width, closeTo(width / scale, 0.01));
     // PDF y runs up: its top edge is the band's top.
-    expect(laid.top + laid.height, closeTo(m.pageHeight - band.top, 0.01));
+    expect(laid.top + laid.height, closeTo(m.pageHeight - band.top, near));
   });
 }
