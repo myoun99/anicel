@@ -199,15 +199,16 @@ fn the_list_waits_for_the_passes_to_be_made() {
 
 #[test]
 fn a_file_is_written_whole_and_one_that_is_not_there_says_nothing() {
+    // 🚨Nobody made the folder: nothing does on Metal.
     let folder = oracle::TempFile::at("gpu_engine_asked_before_file");
-    std::fs::create_dir_all(folder.path()).unwrap();
     let file = folder.path().join("passes.txt");
     assert_eq!(read(&file), "");
     write(&file, "one\n");
     write(&file, "two\n");
     assert_eq!(read(&file), "two\n");
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1, "nothing beside it");
-    write(&folder.path().join("no such/passes.txt"), "three");
+    write(&file.join("passes.txt"), "three");
+    assert_eq!(read(&file), "two\n", "nowhere to go: a file, and no folder");
 }
 
 // 🚨On the engine: what a plan asked for is kept at the hand's rest; a run
