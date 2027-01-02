@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/refactor/clone_scan.dart';
+import '../helpers/source_ledger.dart';
 
 /// 🚨ONE ALGORITHM, ONE PLACE.
 ///
@@ -1099,20 +1100,15 @@ void main() {
     'clone candidates across bodies do not grow past the round\'s count',
     () {
       final hits = cloneCandidates(_bodies, minTokens: 40);
-      expect(
+      expectUnderCeiling(
         hits.length,
-        lessThanOrEqualTo(ceiling),
-        reason:
+        ceiling,
+        slack: 40,
+        what: 'copies across bodies',
+        grew:
             'a body was copied instead of shared — the longest candidates now '
             'candidates:\n'
             '${hits.take(12).map((h) => h.describe()).join('\n')}',
-      );
-      expect(
-        ceiling - hits.length,
-        lessThan(40),
-        reason:
-            'the ceiling is slack — lower it to ${hits.length} so the '
-            'ratchet keeps its bite',
       );
     },
     timeout: const Timeout(Duration(minutes: 5)),
@@ -1803,21 +1799,15 @@ void _nearMissCopiesHoldTheirCeiling() {
     'near-miss copies across bodies do not grow past their count',
     () {
       final hits = nearCloneCandidates(_bodies);
-      expect(
+      expectUnderCeiling(
         hits.length,
-        lessThanOrEqualTo(ceiling),
-        reason:
+        ceiling,
+        what: 'near-miss copies went',
+        grew:
             'a body was pasted and changed instead of shared — name the pair '
             'near_clones.dart lists over master here, with what the reading '
             'found; the most alike now:\n'
             '${hits.take(12).map((h) => h.describe()).join('\n')}',
-      );
-      expect(
-        hits.length,
-        ceiling,
-        reason:
-            'near-miss copies went — lower the ceiling to ${hits.length} so '
-            'the ratchet keeps its bite',
       );
     },
     timeout: const Timeout(Duration(minutes: 5)),

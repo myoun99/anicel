@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/refactor/app_sources.dart';
 import '../../tool/refactor/clean_code_scan.dart';
+import '../helpers/source_ledger.dart';
 
 /// Round 2 of the audit (clean code, 2026-09-03) measured three numbers
 /// and holds them here as WARNING ratchets — ceilings, not gates: a
@@ -2957,19 +2958,14 @@ void main() {
   });
 
   void ratchet(String what, List<CleanCodeFinding> found, int ceiling) {
-    expect(
+    expectUnderCeiling(
       found.length,
-      lessThanOrEqualTo(ceiling),
-      reason:
+      ceiling,
+      slack: 25,
+      what: what,
+      grew:
           '$what grew past the round\'s count — the worst of them:\n'
           '${found.take(12).join('\n')}',
-    );
-    expect(
-      ceiling - found.length,
-      lessThan(25),
-      reason:
-          'the $what ceiling is slack — lower it to ${found.length} so the '
-          'ratchet keeps its bite',
     );
   }
 

@@ -1622,6 +1622,10 @@ gates() {
     tail -20 "$p/build/lane-analyze.log" >&2
     die "analyze is not clean — this is refusal 3; the whole log: $p/build/lane-analyze.log"
   fi
+  if [ "$tested" -ne 0 ] && [ "${3:-}" = land ] && better_is_mended "$name" "$p"; then
+    tested=0
+    tree="$(analyze_key "$p")"
+  fi
   if [ "$tested" -ne 0 ] && [ "${3:-}" = land ] && red_as_the_trunk_is "$name" "$p/build/lane-red-words"; then
     tested=0
   fi
@@ -1652,6 +1656,45 @@ gates() {
   analyze_is_clean "$p" "$tree"
   still_landing
   crate_gate "$name" "$p"
+}
+
+# Whether all that is red in the lane at $2 is a ratchet saying something got
+# BETTER: then its ceilings are lowered and its ledgers' lines taken out here
+# (tool/mend_ratchets.dart, which goes down only), those files are asked
+# again with the analyzer's word on them, and they are committed on the lane.
+# Anything less and the lane is as it was, and red.
+# ↩️A gate was lost for each, twenty minutes (관제 2027-01-02: 「좋아진 쪽의
+# 빨강은 관문이 스스로 고쳐 커밋하고 그 파일만 다시 물어」): a lane asks the
+# architecture tests here first, and what two lanes lower together neither
+# can know.
+better_is_mended() {
+  local p="$2" log="$2/build/lane-better.log" files list
+  [ -s "$p/build/lane-red-words" ] && lane_is_clean "$p" 2>/dev/null || return 1
+  files="$(cd "$ROOT" && dart tool/mend_ratchets.dart "$p" "$p/build/lane-architecture.log" "$p/build/lane-red-words" 2>/dev/null)" \
+    && [ -n "$files" ] || return 1
+  files="$(tr -d '\r' <<<"$files")"
+  list="$p/build/lane-better"; printf '%s\n' "$files" >"$list"
+  if (cd "$p" && dart analyze --fatal-infos $files \
+      && bash "$ROOT/tool/run.sh" affected_tests --outside-the-line --files-from "$list") >"$log" 2>&1 \
+    && git -C "$p" commit -q -m "Lower what got better in the ratchets" -m "By the landing of work/$1: a count that fell, a line paid off." \
+      -m "$MENDED" -- $files; then
+    echo "lane: the ratchets got better, and are lowered on work/$1 — $(tr '\n' ' ' <"$list")"
+    return 0
+  fi
+  git -C "$p" checkout -q -- $files
+  return 1
+}
+
+# What the commit of a mended ratchet ends with, and no other.
+MENDED="Mended-by: the landing's gate"
+
+# The commit the lane at $1 was measured on, its gates begun at $2: that
+# one, or the one they laid on it themselves.
+measured_at() {
+  local now; now="$(git -C "$1" rev-parse HEAD)"
+  [ "$now" != "$2" ] && [ "$(git -C "$1" rev-parse HEAD~1)" = "$2" ] \
+    && [ "$(git -C "$1" log -1 --format=%b | tail -n 1)" = "$MENDED" ] || now="$2"
+  echo "$now"
 }
 
 # Whether the trunk is red by itself with every word in $2 — each red test of
@@ -2652,7 +2695,7 @@ cmd_land() {
     local measured; measured="$(git -C "$p" rev-parse HEAD)"
     land_stands_on "$measured" "$name"
     gates "$name" "$p" land
-    unmoved_since "$p" "$measured" land
+    unmoved_since "$p" "$(measured_at "$p" "$measured")" land
   fi
 
   local from; from="$(git -C "$ROOT" rev-parse "$TRUNK")"
@@ -3129,6 +3172,7 @@ stack_is_green() {
   RED_IN_TESTS_ALONE=
   ! grep -q "the gates ended analyze=0 " "$out" || RED_IN_TESTS_ALONE=1
   if [ "$rc" -eq 0 ]; then
+    HEADS[$1]="$(measured_at "$p" "${HEADS[$1]}")"
     rm -f "$out"
     return 0
   fi

@@ -9,6 +9,8 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../tool/ratchet_better.dart';
+
 /// Fails unless every count in [found] is the one [ledger] holds for it.
 ///
 /// A file over its ledger — or found and not ledgered at all — fails with
@@ -33,11 +35,15 @@ void expectCountsMatchLedger(
     counted,
     hits,
   );
+  final fewer = [
+    for (final MapEntry(key: path, value: count) in ledger.entries)
+      if ((found[path] ?? 0) < count) path,
+  ];
+  for (final path in fewer) {
+    _tellBetter(path, from: ledger[path]!, to: found[path] ?? 0);
+  }
   _expectNone(
-    [
-      for (final MapEntry(key: path, value: count) in ledger.entries)
-        if ((found[path] ?? 0) < count) path,
-    ],
+    fewer,
     paidOff,
     counted,
     hits,
@@ -60,7 +66,35 @@ void expectSetMatchesLedger<K>(
   final ledgerSet = ledger.toSet();
   String named(K item) => '$item';
   _expectNone(foundSet.difference(ledgerSet), unledgered, named, hits);
-  _expectNone(ledgerSet.difference(foundSet), paidOff, named, hits);
+  final gone = ledgerSet.difference(foundSet);
+  for (final item in gone) {
+    _tellBetter(named(item), from: 1, to: 0);
+  }
+  _expectNone(gone, paidOff, named, hits);
+}
+
+/// Fails where [count] is over [ceiling], with [grew] — or is [slack] or
+/// more under it: then the ceiling is to come down to the count.
+void expectUnderCeiling(
+  int count,
+  int ceiling, {
+  required String grew,
+  required String what,
+  int slack = 1,
+}) {
+  expect(count, lessThanOrEqualTo(ceiling), reason: grew);
+  if (ceiling - count < slack) return;
+  _tellBetter(null, from: ceiling, to: count);
+  fail('$what: the ceiling is slack — lower it from $ceiling to $count so '
+      'the ratchet keeps its bite');
+}
+
+/// Says to the landing's gate what it may lower by itself.
+void _tellBetter(String? item, {required int from, required int to}) {
+  final file = ratchetIn(StackTrace.current);
+  if (file == null) return;
+  // ignore: avoid_print
+  print(betterLine((file: file, item: item, from: from, to: to)));
 }
 
 /// Fails for each entry of [reasons] whose why is 20 characters or fewer — a

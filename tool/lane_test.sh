@@ -283,6 +283,7 @@ if [ "$(basename "$1")" = affected_tests.dart ]; then
       breaks) [ -f breaks.txt ] || said= ;;
       grown) [ -f grown.txt ] || said= ;;
       w6w7) grep -q "w6 wrote" test/t_test.dart 2>/dev/null || [ -f test/w7_test.dart ] || said= ;;
+      unlowered) ! grep -q "lowered" test/t8_test.dart 2>/dev/null || said= ;;
     esac
     [ -z "$said" ] || { printf '%b' "$said" > "$words"; echo "[affected] RED $(head -1 "$words" | tr '\t' ' ')"; exit 1; }
     exec flutter test --no-pub test/architecture ;;
@@ -312,6 +313,11 @@ fi
 [ "$(basename "$1")" = board_say.dart ] && { cat "$3" >> "$LANE_TEST_LOG.board"; exit 0; }
 # The commits a Mac told the board it is green on.
 [ "$(basename "$1")" = apple_answer.dart ] && { cat "$LANE_TEST_MAC" 2>/dev/null; exit 0; }
+# A ratchet that got better (tool/mend_ratchets.dart): in LANE_TEST_LOWERS.
+if [ "$(basename "$1")" = mend_ratchets.dart ]; then
+  [ -n "${LANE_TEST_LOWERS:-}" ] || exit 1
+  echo lowered >> "$2/$LANE_TEST_LOWERS"; echo "$LANE_TEST_LOWERS"; exit 0
+fi
 # What a lane decides by itself (tool/decided_by_the_user.dart).
 [ "$(basename "$1")" = decided_by_the_user.dart ] && { [ -z "${LANE_TEST_DECIDES:-}" ]; exit; }
 [ "$(basename "$1")" = flutter_room.dart ] || exit 0
@@ -1367,6 +1373,27 @@ rm -f "$E/cache/anicel/landing_place"
 O=$(LANE_TEST_WORDS="$A7" LANE_TEST_TRUNK_WORDS="$A7" out "$E/home" land red2)
 has "and any, where no landing's place is named" "$O" "the architecture gate is red"
 quiet "$E/home" drop red2; git -C "$E/home" worktree prune
+
+say "T8 WHAT GOT BETTER IS LOWERED, NOT REFUSED: the ratchet's file is mended on the lane, asked again, and lands with it"
+mkdir -p "$E/home/test"; commit "$E/home" test/t8_test.dart "a ceiling of the trunk"
+R8='test/t8_test.dart\tthe count — lower the ceiling\n'
+trunk7 low1
+O=$(LANE_TEST_RED_WHERE=unlowered LANE_TEST_WORDS="$R8" LANE_TEST_LOWERS=test/t8_test.dart out "$E/home" land low1)
+has "a lane that got better lands" "$O" "merged work/low1"
+has "and is told what was lowered on it" "$O" "are lowered on work/low1 — test/t8_test.dart"
+check "in a commit of its own, over the lane's" "$(git -C "$E/home" log -2 --format=%s master | tr '\n' '|')" \
+  "Lower what got better in the ratchets|low1|"
+trunk7 low2; trunk7 low3; git -C "$E/home" checkout -q master; commit "$E/home" test/t8_test.dart "a ceiling again"
+O=$(LANE_TEST_RED_WHERE=unlowered LANE_TEST_WORDS="$R8" LANE_TEST_LOWERS=test/t8_test.dart out "$E/home" land low2 low3)
+has "and so does a bundle, its gates run once" "$O" "merged low2 low3"
+check "with the one commit more" "$(git -C "$E/home" log -3 --format=%s master | tr '\n' '|')" \
+  "Lower what got better in the ratchets|low3|low2|"
+trunk7 low4; BEFORE8="$(git -C "$HW/lane-low4" rev-parse HEAD)"
+O=$(LANE_TEST_WORDS="$R8" LANE_TEST_LOWERS=test/t8_test.dart out "$E/home" land low4)
+has "🚨still red with it lowered, it is refused" "$O" "the architecture gate is red"
+check "and nothing of it is left in the lane" \
+  "$(git -C "$HW/lane-low4" rev-parse HEAD) $(git -C "$HW/lane-low4" status --short | wc -l | tr -d ' ')" "$BEFORE8 0"
+quiet "$E/home" drop low4
 
 say "T3 A WHOLE RUN HAS A REASON, AND A BUNDLE LEAVES SMALL"
 quiet "$E/home" open whole; mkdir -p "$HW/lane-whole/packages/gpu_engine/rust"
