@@ -668,15 +668,13 @@ void main() {
       addTearDown(pen.removePointer);
       await pen.moveTo(at + const Offset(1, 0));
       await till(app, beneath: true, isUp: anotherOver(app, at, was: was));
-      final cut = app.session.activeCutOrNull!.id;
-      var (written, moved) = (0, 0);
+      final language = app.session.languageSettings.value.notationLanguage;
+      addTearDown(() => printsIn(app, language));
+      var (changes, moved) = (language.index, 0);
       var time = const Duration(seconds: 1);
       Future<void> change() async {
-        app.session.cutVerbs.updateCutNote(
-          cutId: cut,
-          side: SheetMemoSide.left,
-          note: '${written += 1}',
-        );
+        const languages = AppLanguage.values;
+        printsIn(app, languages[(changes += 1) % languages.length]);
         await app.frames(1);
       }
 
