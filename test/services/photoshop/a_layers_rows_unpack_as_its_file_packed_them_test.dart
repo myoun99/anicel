@@ -207,6 +207,31 @@ void main() {
     }
   }
 
+  test('a row is the same whenever it is asked — past the others, again and '
+      'before them', () {
+    for (final compression in [0, 1, 2, 3]) {
+      final (:row, :read) = psdPlaneRows(
+        stored(
+          colours.first,
+          box.width,
+          compression: compression,
+          depth: 16,
+          psb: false,
+        ),
+        (mode: PsdColorMode.rgb, depth: 16, psb: false, palette: null),
+        colour: true,
+      );
+      for (final y in [3, 7, 7, 0, 10, 2]) {
+        read(y);
+        expect(
+          row,
+          colours.first.sublist(y * box.width, (y + 1) * box.width),
+          reason: 'compression $compression, row $y',
+        );
+      }
+    }
+  });
+
   test('a large document counts its PackBits rows in four bytes', () {
     expectRows(layer(compression: 1, psb: true));
   });

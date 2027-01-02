@@ -106,9 +106,12 @@ typedef PsdPlaneRows = ({Uint8List row, void Function(int y) read});
 /// The rows of [plane], each unpacked as it is read, and normalised to 8
 /// bits per sample — a [colour]'s, or a coverage's: an alpha, a mask.
 ///
-/// 🚨A PLANE IS NOT HELD UNPACKED: PackBits packs each row apart. ⚠️A
-/// deflate stream does not, so one is inflated whole first — Photoshop
-/// writes its 16- and 32-bit layers so.
+/// 🚨A PLANE IS NOT HELD UNPACKED: PackBits packs each row apart. A deflate
+/// stream, which Photoshop writes its 16- and 32-bit layers as, is read
+/// forward a row at a time, and from its start again for a row behind.
+/// ↩️It was inflated whole first till 2027-01-02, when no document had such
+/// a layer yet: a sheet of A3 is 139 MB of planes a layer, and as many
+/// layers are cut at once as there are workers.
 ///
 /// Everything above 8 bits comes down to 8: the cel store is 8-bit RGBA, so
 /// a 16-bit document is not refused, it is stepped down (and the reader
@@ -138,19 +141,13 @@ PsdPlaneRows psdPlaneRows(
         ),
       );
     case _zip:
+      read = _inflatedRowsInto(raw, data);
     case _zipPredicted:
-      final whole = Uint8List(bytesPerRow * height);
-      inflateInto(data, whole);
-      if (compression == _zipPredicted) {
-        _undoPrediction(
-          whole,
-          width: width,
-          height: height,
-          depth: depth,
-          bytesPerRow: bytesPerRow,
-        );
-      }
-      read = _rowsInto(raw, whole);
+      final inflate = _inflatedRowsInto(raw, data);
+      read = (y) {
+        inflate(y);
+        _undoPrediction(raw, width: width, depth: depth);
+      };
     default:
       throw FormatException('Unknown Photoshop compression $compression.');
   }
@@ -170,48 +167,54 @@ PsdPlaneRows psdPlaneRows(
 void Function(int y) _rowsInto(Uint8List row, Uint8List plane) =>
     (y) => row.setRange(0, row.length, plane, y * row.length);
 
+/// What inflates row `y` of [plane], a zlib stream of all of them, into
+/// [row].
+void Function(int y) _inflatedRowsInto(Uint8List row, Uint8List plane) {
+  var run = InflatedRun(plane);
+  var next = 0;
+  return (y) {
+    if (y < next) {
+      run = InflatedRun(plane);
+      next = 0;
+    }
+    for (; next <= y; next += 1) {
+      run.next(row);
+    }
+  };
+}
+
 /// ZIP-with-prediction stores each sample as its delta from the one before
-/// it on the same row.
+/// it on the same [row].
 ///
 /// At 32 bits it is the BYTES that are, all of the row's together, and they
 /// stand there by their weight: every sample's first byte, then every one's
 /// second. ↩️Left as they were till 2027-01-02, and said: noise.
 void _undoPrediction(
-  Uint8List raw, {
+  Uint8List row, {
   required int width,
-  required int height,
   required int depth,
-  required int bytesPerRow,
 }) {
-  if (depth == 8 || depth == 32) {
-    for (var y = 0; y < height; y += 1) {
-      final row = Uint8List.sublistView(
-        raw,
-        y * bytesPerRow,
-        (y + 1) * bytesPerRow,
-      );
-      for (var at = 1; at < bytesPerRow; at += 1) {
-        row[at] = (row[at] + row[at - 1]) & 0xFF;
+  switch (depth) {
+    case 8:
+      _stepBytes(row);
+    case 16:
+      final view = ByteData.sublistView(row);
+      for (var at = 2; at < row.length; at += 2) {
+        final sample = view.getUint16(at) + view.getUint16(at - 2);
+        view.setUint16(at, sample & 0xFFFF);
       }
-      if (depth == 32) {
-        final byWeight = Uint8List.fromList(row);
-        for (var at = 0; at < bytesPerRow; at += 1) {
-          row[at] = byWeight[(at & 3) * width + (at >> 2)];
-        }
+    case 32:
+      _stepBytes(row);
+      final byWeight = Uint8List.fromList(row);
+      for (var at = 0; at < row.length; at += 1) {
+        row[at] = byWeight[(at & 3) * width + (at >> 2)];
       }
-    }
-    return;
   }
-  if (depth == 16) {
-    final view = ByteData.sublistView(raw);
-    for (var y = 0; y < height; y += 1) {
-      final start = y * bytesPerRow;
-      for (var x = 1; x < width; x += 1) {
-        final previous = view.getUint16(start + (x - 1) * 2);
-        final current = view.getUint16(start + x * 2);
-        view.setUint16(start + x * 2, (current + previous) & 0xFFFF);
-      }
-    }
+}
+
+void _stepBytes(Uint8List row) {
+  for (var at = 1; at < row.length; at += 1) {
+    row[at] = (row[at] + row[at - 1]) & 0xFF;
   }
 }
 

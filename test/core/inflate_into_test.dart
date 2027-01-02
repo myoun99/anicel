@@ -1,4 +1,5 @@
 import 'dart:io' show zlib;
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:anicel/src/core/inflate_into.dart';
@@ -32,9 +33,56 @@ void main() {
   });
 
   test('bytes that are no zlib stream throw a format exception', () {
+    final bytes = Uint8List.fromList([1, 2, 3, 4]);
+    expect(() => inflateInto(bytes, Uint8List(8)), throwsFormatException);
     expect(
-      () => inflateInto(Uint8List.fromList([1, 2, 3, 4]), Uint8List(8)),
+      () => InflatedRun(bytes).next(Uint8List(8)),
       throwsFormatException,
     );
+  });
+
+  group('asked for a length at a time ([InflatedRun])', () {
+    /// [deflated], asked for [step] bytes at a time until [length] of them
+    /// have come.
+    List<int> asked(Uint8List deflated, {required int step, int? length}) {
+      final run = InflatedRun(deflated);
+      final into = Uint8List(step);
+      final out = <int>[];
+      while (out.length < (length ?? bytes.length)) {
+        run.next(into);
+        out.addAll(into);
+      }
+      return out;
+    }
+
+    test('it is the same, whatever the length', () {
+      for (final step in [1000, 4001, bytes.length]) {
+        final out = asked(deflated, step: step);
+        expect(out.sublist(0, bytes.length), bytes, reason: '$step');
+        expect(out.skip(bytes.length), everyElement(0));
+      }
+    });
+
+    test('so is one too long to go in at once', () {
+      final random = math.Random(7);
+      final noise = Uint8List.fromList([
+        for (var i = 0; i < 300000; i += 1) random.nextInt(256),
+      ]);
+      final packed = Uint8List.fromList(zlib.encode(noise));
+      expect(packed.length, greaterThan(200000), reason: '⛔premise');
+      expect(
+        asked(packed, step: 7000, length: noise.length).sublist(0, 300000),
+        noise,
+      );
+    });
+
+    test('what it has no bytes for is zero', () {
+      final run = InflatedRun(Uint8List.fromList(zlib.encode([5, 6])));
+      final into = Uint8List.fromList([9, 9, 9, 9]);
+      run.next(into);
+      expect(into, [5, 6, 0, 0]);
+      run.next(into..fillRange(0, 4, 9));
+      expect(into, [0, 0, 0, 0]);
+    });
   });
 }
