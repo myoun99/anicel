@@ -2574,8 +2574,6 @@ enum AppStrings {
       _s('imNoPdfRendererTemplate').replaceAll('{name}', name);
   String imCouldNotImport(String name) =>
       _s('imCouldNotImportTemplate').replaceAll('{name}', name);
-  String imPsdNoLayers(String name) =>
-      _s('imPsdNoLayersTemplate').replaceAll('{name}', name);
 
   /// The cut-folder column's words.
   String get imKeepExplain => _s('imKeepExplain');
@@ -4762,8 +4760,6 @@ enum AppStrings {
         '{name}: {n} frame(s) failed to decode — their cels stay empty.',
     'imNoPdfRendererTemplate': '{name}: no PDF renderer in this build.',
     'imCouldNotImportTemplate': '{name}: could not be imported.',
-    'imPsdNoLayersTemplate':
-        '{name}: no layers to expand — import it merged instead.',
     'imKeepExplain':
         'The project file holds these, compressed; the originals are left alone.',
     'imReferenceExplain':
@@ -8074,8 +8070,6 @@ enum AppStrings {
         '{name}: {n}フレームをデコードできませんでした — そのセルは空のままです。',
     'imNoPdfRendererTemplate': '{name}: このビルドには PDF レンダラーがありません。',
     'imCouldNotImportTemplate': '{name}: インポートできませんでした。',
-    'imPsdNoLayersTemplate':
-        '{name}: 展開するレイヤーがありません — 統合で読み込んでください。',
     'imKeepExplain': 'プロジェクトファイルが圧縮して持ちます。元のファイルはそのままです。',
     'imReferenceExplain': 'ファイルはその場所に残り、プロジェクトはそれを指します。',
     'imLinkNeedsAPath': 'フォルダのパスがなくコピーとして読み込んだファイルなので、リンクできません — 端末のストレージから選んでください。',
@@ -11535,7 +11529,6 @@ enum AppStrings {
         '{name}: {n}프레임을 디코드하지 못했습니다 — 그 셀은 비어 있습니다.',
     'imNoPdfRendererTemplate': '{name}: 이 빌드에는 PDF 렌더러가 없습니다.',
     'imCouldNotImportTemplate': '{name}: 임포트하지 못했습니다.',
-    'imPsdNoLayersTemplate': '{name}: 펼칠 레이어가 없습니다 — 합치기로 가져오세요.',
     'imKeepExplain': '프로젝트 파일이 압축해서 품습니다. 원본은 그대로 둡니다.',
     'imReferenceExplain': '파일은 그 자리에 두고 프로젝트가 가리킵니다.',
     'imLinkNeedsAPath': '폴더 경로 없이 사본으로 들어온 파일이라 참조할 수 없습니다 — 기기 저장소에서 고르세요.',
@@ -15233,8 +15226,6 @@ enum AppStrings {
         '{name} : {n} image(s) non décodée(s) — elles restent vides.',
     'imNoPdfRendererTemplate': '{name} : pas de moteur PDF dans cette version.',
     'imCouldNotImportTemplate': '{name} : impossible à importer.',
-    'imPsdNoLayersTemplate':
-        '{name} : aucun calque à développer — importez-le fusionné.',
     'imKeepExplain':
         'Le fichier du projet les contient, compressés ; les originaux restent intacts.',
     'imReferenceExplain':
@@ -18632,7 +18623,6 @@ enum AppStrings {
     'imFramesFailedTemplate': '{name}：{n} 帧解码失败 — 这些格保持空白。',
     'imNoPdfRendererTemplate': '{name}：此版本没有 PDF 渲染器。',
     'imCouldNotImportTemplate': '{name}：无法导入。',
-    'imPsdNoLayersTemplate': '{name}：没有可展开的图层 — 请以合并方式导入。',
     'imKeepExplain': '项目文件以压缩方式保存这些文件；原文件保持不变。',
     'imReferenceExplain': '文件保留在原处，项目指向它们。',
     'imLinkNeedsAPath': '此文件没有文件夹路径，是以副本读入的，无法链接 — 请从设备存储中选择。',
@@ -21934,7 +21924,6 @@ enum AppStrings {
     'imFramesFailedTemplate': '{name}：{n} 格解碼失敗 — 這些格保持空白。',
     'imNoPdfRendererTemplate': '{name}：此版本沒有 PDF 轉譯器。',
     'imCouldNotImportTemplate': '{name}：無法匯入。',
-    'imPsdNoLayersTemplate': '{name}：沒有可展開的圖層 — 請以合併方式匯入。',
     'imKeepExplain': '專案檔案以壓縮方式儲存這些檔案；原檔案保持不變。',
     'imReferenceExplain': '檔案保留在原處，專案指向它們。',
     'imLinkNeedsAPath': '此檔案沒有資料夾路徑，是以複本讀入的，無法連結 — 請從裝置儲存空間中選擇。',

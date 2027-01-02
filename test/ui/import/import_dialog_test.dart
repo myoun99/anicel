@@ -2146,32 +2146,6 @@ void main() {
       );
     });
 
-    testWidgets('F-370-Q1: a Photoshop file with no layers to keep is named '
-        'under what was said of it', (tester) async {
-      final flat = await tester.runAsync(() async {
-        final file = File('${tempDir.path}${Platform.pathSeparator}flat.psd');
-        await file.writeAsBytes(
-          buildPsd(
-            width: 4,
-            height: 4,
-            compositePlanes: [Uint8List(16), Uint8List(16), Uint8List(16)],
-          ),
-        );
-        return file.path;
-      });
-      final notice = await warningsAfterImporting(tester, [
-        flat!,
-      ], previews: true);
-      Finder inNotice(String text) =>
-          find.descendant(of: notice, matching: find.text(text));
-
-      expect(
-        inNotice('No layers to expand — import it merged instead. (1)'),
-        findsOneWidget,
-      );
-      expect(inNotice('flat.psd'), findsWidgets);
-    });
-
     testWidgets('F-370-Q1: a PDF whose pages did not all render is named '
         'under how many did not', (tester) async {
       addTearDown(PdfRenderService.debugResetForTests);
@@ -2199,8 +2173,7 @@ void main() {
         inNotice('2 page(s) failed to render — their cels stay empty. (1)'),
         findsOneWidget,
       );
-      // By the name the pool gave it as it came in (F-376) — the flat
-      // Photoshop file above never came in, so it keeps its file's name.
+      // By the name the pool gave it as it came in (F-376).
       expect(inNotice('conte'), findsOneWidget);
     });
 

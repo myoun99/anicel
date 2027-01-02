@@ -3654,7 +3654,7 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// [path] EXPANDED, and every other sheet of its numbered run its span
   /// keeps ([_runKeptOf]) — each through the door it takes alone
-  /// ([_expandPsd]), as Photoshop files of other names picked together come
+  /// ([_expandSheet]), as Photoshop files of other names picked together come
   /// in. Every sheet is waited for as the picked one is; one that never
   /// arrives is named and left out.
   ///
@@ -3673,7 +3673,7 @@ class _ImportDialogState extends State<ImportDialog> {
   ) async {
     final kept = _runKeptOf(path);
     if (kept == null) {
-      return _expandPsd(into, path, tally, fileReport);
+      return _expandSheet(into, (sheet: path, row: path), tally, fileReport);
     }
     var landed = false;
     for (final picture in kept) {
@@ -3685,41 +3685,51 @@ class _ImportDialogState extends State<ImportDialog> {
           !await _readsForPlacement(sheet, tally, row: path)) {
         continue;
       }
-      landed = await _expandPsd(into, sheet, tally, fileReport) || landed;
+      final came = await _expandSheet(
+        into,
+        (sheet: sheet, row: path),
+        tally,
+        fileReport,
+      );
+      landed = came || landed;
     }
     return landed;
   }
 
-  /// EXPAND, which reports its outcome as warnings-or-null rather than a
-  /// bool: a flattened PSD has no stack, and that is not a failure worth
-  /// the word "could not". A document that could not be read says why, as
-  /// every door that reads pictures does ([ImportWarning.celUnreadable]).
-  Future<bool> _expandPsd(
+  /// [at]'s sheet EXPANDED, one of those its row brings. A document that could
+  /// not be read says why, as every door that reads pictures does
+  /// ([ImportWarning.celUnreadable]).
+  ///
+  /// A flattened one has no stack and is one picture, so it comes in as that
+  /// ([_placePicture]), with nothing said. ↩️It was refused, told that it
+  /// had no layers to expand and to be asked for merged (검증/메인PC
+  /// 2027-01-02, H72; 1.0.1 too): there is one thing in it to bring in.
+  Future<bool> _expandSheet(
     _Landing into,
-    String path,
+    ({String sheet, String row}) at,
     _ImportTally tally,
     _FileReport fileReport,
   ) async {
-    final List<ImportWarning>? expanded;
     try {
-      expanded = await into.doors.importPsdExpanded(
-        path: path,
+      final expanded = await into.doors.importPsdExpanded(
+        path: at.sheet,
         destination: into.settings.into,
         fit: into.settings.fit,
         mark: into.settings.mark,
         spot: into.spot,
         onReading: fileReport.reading,
       );
+      if (expanded == null) {
+        return await _placePicture(into, at.sheet, fileReport, row: at.row);
+      }
+      tally.warnAll(expanded);
+      return true;
     } on Object catch (error) {
-      tally.warnAll([ImportWarning.celUnreadable(_shownName(path), '$error')]);
+      tally.warnAll([
+        ImportWarning.celUnreadable(_shownName(at.sheet), '$error'),
+      ]);
       return false;
     }
-    if (expanded == null) {
-      _warnOf(tally, path, AppText.strings.imPsdNoLayers);
-      return false;
-    }
-    tally.warnAll(expanded);
-    return true;
   }
 
   /// Sized as the export window is: its share of the app screen by area

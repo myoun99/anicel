@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart';
 
+import '../../helpers/import_warnings.dart';
 import '../../helpers/psd_fixture.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
@@ -25,6 +26,9 @@ import '../../helpers/wait_window.dart';
 /// 🚨AND THE ROW IS ASKED, as a sheet alone is (검증/서피스 2026-12-27, card
 /// a-numbered-run-of-psds-is-never-asked-to-merge): merged, its sheets are
 /// one layer's frames.
+///
+/// A sheet that was flattened has no stack, and is the one picture that it
+/// is (H72).
 void main() {
   late Directory tempDir;
 
@@ -34,21 +38,26 @@ void main() {
 
   tearDown(() => deleteTempQuietly(tempDir));
 
-  Future<String> writeSheet(String name, {int merged = 0}) async {
+  Future<String> writeSheet(
+    String name, {
+    int merged = 0,
+    bool flat = false,
+  }) async {
     final file = File('${tempDir.path}${Platform.pathSeparator}$name');
     await file.writeAsBytes(
       buildPsd(
         width: 4,
         height: 4,
         layers: [
-          PsdTestLayer(
-            name: 'ink',
-            left: 0,
-            top: 0,
-            right: 4,
-            bottom: 4,
-            planes: psdSolidPlanes(4, 4, [10, 20, 30]),
-          ),
+          if (!flat)
+            PsdTestLayer(
+              name: 'ink',
+              left: 0,
+              top: 0,
+              right: 4,
+              bottom: 4,
+              planes: psdSolidPlanes(4, 4, [10, 20, 30]),
+            ),
         ],
         compositePlanes: psdSolidPlanes(4, 4, [merged, merged, merged]),
       ),
@@ -56,18 +65,16 @@ void main() {
     return file.path;
   }
 
-  /// The import window with S1 of S1–S3 picked, its row the run's.
-  Future<(EditorSessionManager, String)> theRun(WidgetTester tester) async {
+  /// The import window on the file that [write] answers.
+  Future<(EditorSessionManager, String)> theWindow(
+    WidgetTester tester,
+    Future<String> Function() write,
+  ) async {
     // Wide enough that the table's last columns stand in it.
     tester.view.physicalSize = const Size(2200, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    final picked = (await tester.runAsync(() async {
-      final first = await writeSheet('S1.psd', merged: 40);
-      await writeSheet('S2.psd', merged: 80);
-      await writeSheet('S3.psd', merged: 120);
-      return first;
-    }))!;
+    final picked = (await tester.runAsync(write))!;
     final s = EditorSessionManager(initialProject: createDefaultProject());
     addTearDown(s.dispose);
     await tester.pumpWidget(
@@ -77,6 +84,21 @@ void main() {
         ),
       ),
     );
+    return (s, picked);
+  }
+
+  /// The import window with S1 of S1–S3 picked, its row the run's — S2
+  /// flattened where it is [flatInside].
+  Future<(EditorSessionManager, String)> theRun(
+    WidgetTester tester, {
+    bool flatInside = false,
+  }) async {
+    final (s, picked) = await theWindow(tester, () async {
+      final first = await writeSheet('S1.psd', merged: 40);
+      await writeSheet('S2.psd', merged: 80, flat: flatInside);
+      await writeSheet('S3.psd', merged: 120);
+      return first;
+    });
     final name = find.byKey(ValueKey<String>('import-name-$picked'));
     expect(
       await settleAsync(
@@ -132,6 +154,52 @@ void main() {
     ];
 
     expect(stacks..sort(), ['S1', 'S2', 'S3']);
+  });
+
+  testWidgets('🎯a flattened file comes in as the one picture it is, and '
+      'nothing is said of it (H72)', (tester) async {
+    final (s, picked) = await theWindow(
+      tester,
+      () => writeSheet('S.psd', merged: 40, flat: true),
+    );
+    expect(said(picked, PsdPlaceMode.expand), findsOneWidget);
+
+    final added = await imported(
+      tester,
+      s,
+      enough: (added) => added.isNotEmpty,
+    );
+
+    expect([for (final row in added) (row.name, row.kind)], [
+      ('S', LayerKind.image),
+    ]);
+    expect(added.single.mediaReference, isNull, reason: 'its bake was on');
+    expect(importWarningsButton, findsNothing);
+  });
+
+  testWidgets('a flattened sheet of a run is one picture between the others\' '
+      'stacks', (tester) async {
+    final (s, _) = await theRun(tester, flatInside: true);
+
+    final added = await imported(
+      tester,
+      s,
+      enough: (added) =>
+          added.where((layer) => layer.kind == LayerKind.folder).length >= 2,
+    );
+
+    expect([
+      for (final row in added)
+        if (row.kind == LayerKind.folder) row.name,
+    ]..sort(), ['S1', 'S3']);
+    final flat = added.singleWhere(
+      (row) => row.kind != LayerKind.folder && row.folderId == null,
+    );
+    expect(
+      (flat.name, flat.frames.single.name),
+      ('S', '2'),
+      reason: 'named as a picture of the run is',
+    );
   });
 
   testWidgets('🚨merged, the run is one layer, a frame a sheet', (

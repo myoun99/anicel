@@ -121,7 +121,7 @@ void main() {
   });
 
   testWidgets('🎯a PSD that is no Photoshop document says it could not be '
-      'read, and why — not that it has no layers to expand', (tester) async {
+      'read, and why', (tester) async {
     final psd = File('${temp.path}/broken.psd')
       ..writeAsBytesSync(List<int>.generate(64, (i) => i));
     await openOn(tester, [
@@ -143,18 +143,6 @@ void main() {
         matching: find.textContaining(read.says.split('—').first.trim()),
       ),
       findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: notice,
-        matching: find.textContaining(
-          partsOf(
-            AppText.strings.imPsdNoLayers('broken'),
-            about: 'broken',
-          ).says,
-        ),
-      ),
-      findsNothing,
     );
   });
 

@@ -218,7 +218,6 @@ void main() {
       'imFramesFailed': (s, name) => s.imFramesFailed(name, 2),
       'imNoPdfRenderer': (s, name) => s.imNoPdfRenderer(name),
       'imCouldNotImport': (s, name) => s.imCouldNotImport(name),
-      'imPsdNoLayers': (s, name) => s.imPsdNoLayers(name),
     };
     const name = 'a.png';
     expect([
