@@ -121,6 +121,7 @@ Layer _dividedStoryboardLayer(
 Project _project({
   Layer? storyboardLayer,
   LayerMark cutMark = LayerMark.none,
+  Cut? before,
 }) => Project(
   id: const ProjectId('band-project'),
   name: 'Bands',
@@ -130,6 +131,7 @@ Project _project({
       id: _trackId,
       name: 'Video',
       cuts: [
+        ?before,
         _cut('cut-1', 12, storyboardLayer: storyboardLayer, mark: cutMark),
       ],
     ),
@@ -143,6 +145,7 @@ Future<void> _pump(
   CutId? activeCutId = const CutId('cut-1'),
   double pixelsPerFrame = 12,
   StoryboardThumbnailResolver? thumbnailFor,
+  Cut? before,
 }) async {
   await tester.binding.setSurfaceSize(const Size(1400, 700));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -150,7 +153,11 @@ Future<void> _pump(
     MaterialApp(
       home: Scaffold(
         body: StoryboardPanel(
-          project: _project(storyboardLayer: storyboardLayer, cutMark: cutMark),
+          project: _project(
+            storyboardLayer: storyboardLayer,
+            cutMark: cutMark,
+            before: before,
+          ),
           stoodCut: ValueNotifier<CutId?>(activeCutId),
           pixelsPerFrame: pixelsPerFrame,
           thumbnails: thumbnailFor == null
@@ -1095,6 +1102,39 @@ void main() {
     // the user's film, 26 pictures nobody could see took +570MB).
     await pumpAt(StoryboardPanel.minTrackLaneHeight);
     expect(asked, isEmpty, reason: 'a row at its floor shows no picture');
+  });
+
+  testWidgets('the row asks for the pictures it draws and for no other, '
+      'however far out the strip is zoomed and wherever the cut begins', (
+    tester,
+  ) async {
+    final asked = <int>{};
+    final drawnAt = <int>{};
+    for (final pixelsPerFrame in [12.0, 0.45, 0.1]) {
+      asked.clear();
+      await _pump(
+        tester,
+        storyboardLayer: _dividedStoryboardLayer('cut-1'),
+        pixelsPerFrame: pixelsPerFrame,
+        before: _cut('cut-0', 30),
+        thumbnailFor: (cut, frame, {required shownHeight, region}) {
+          if (cut.id == const CutId('cut-1')) {
+            asked.add(frame);
+          }
+          return null;
+        },
+      );
+      final drawn = cutBlocksPainter(
+        tester,
+      ).groundsOf(requireCutBlock(tester, 'cut-1')).skip(2).length;
+      expect(asked, hasLength(drawn), reason: '$pixelsPerFrame px a frame');
+      drawnAt.add(drawn);
+    }
+    expect(
+      drawnAt,
+      {3, 2, 0},
+      reason: '⛔premise: every panel of the cut, some of them, and none',
+    );
   });
 
   test('the V row\'s heights: 70 by default — the cut\'s two bands and the '

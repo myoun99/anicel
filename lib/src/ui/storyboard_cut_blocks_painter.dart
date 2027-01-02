@@ -557,7 +557,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
       title: title,
       total: total,
       drawnLength: drawnLength,
-      thumbnails: _thumbnailsFor(entry, cells, strip: bands.strip),
+      thumbnails: _thumbnailsFor(entry, cells, plate: rect),
     );
   }
 
@@ -565,8 +565,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// ONLY for blocks the window keeps: the row used to request every
   /// cut's picture on every build.
   ///
-  /// ⛔And not at all for a [strip] that shows none
-  /// ([storyboardStripShowsPictures]):
+  /// ⛔And not at all for a panel nothing is drawn of ([_pictureFramesOf]):
   /// a V row at its floor keeps its bands and no picture, and it still
   /// asked for every panel's — a render each, and a render thaws its cut's
   /// cels at the canvas's full size whatever width it is for (measured
@@ -574,10 +573,10 @@ class StoryboardCutBlocksPainter extends CustomPainter
   List<ui.Image?> _thumbnailsFor(
     StoryboardTimelineLayoutEntry entry,
     List<StoryboardCoverageCell> cells, {
-    required Rect strip,
+    required Rect plate,
   }) {
     final thumbnails = this.thumbnails;
-    if (thumbnails == null || !storyboardStripShowsPictures(strip)) {
+    if (thumbnails == null) {
       return const [];
     }
     // The picture is drawn at most the strip's height tall ([panelPictureIn]),
@@ -589,43 +588,66 @@ class StoryboardCutBlocksPainter extends CustomPainter
     // resolution (⛔해상도로 속도를 사지 않는다). ↩️It chose between a 128px
     // and a 640px picture, and read neither the screen's density nor the
     // camera's shape.
-    final shownHeight = strip.height * devicePixelRatio;
+    final shownHeight =
+        storyboardCutBandsOf(plate, grid: _grid).strip.height *
+        devicePixelRatio;
     return [
-      for (final frame in _pictureFramesOf(entry, cells))
-        thumbnails.resolve(entry.cut, frame, shownHeight: shownHeight),
+      for (final frame in _pictureFramesOf(entry, cells, plate: plate))
+        if (frame == null)
+          null
+        else
+          thumbnails.resolve(entry.cut, frame, shownHeight: shownHeight),
     ];
   }
 
-  /// The frame of [entry]'s cut each of [cells] is about, whose picture it
-  /// shows.
-  Iterable<int> _pictureFramesOf(
+  /// The frame of [entry]'s cut each of [cells] is about, whose picture the
+  /// block on [plate] shows — null for a panel its strip has no slot for
+  /// ([storyboardPanelSlotsIn]), which is where none is drawn
+  /// ([_picturesOf]).
+  ///
+  /// ↩️Only a strip too low for a picture was asked for none. 🔬A film of
+  /// 1,500 cuts zoomed out to its floor — a cut 1.4px wide, and a parting at
+  /// each of its ends — asked for 3,508 pictures and drew not one; they came
+  /// one at a time, each landing painting the row again, and the strip held
+  /// the app's UI thread for over 20 s (a Surface, 2027-01-02).
+  List<int?> _pictureFramesOf(
     StoryboardTimelineLayoutEntry entry,
-    List<StoryboardCoverageCell> cells,
-  ) {
+    List<StoryboardCoverageCell> cells, {
+    required Rect plate,
+  }) {
     final conteStart = storyboardConteStart(
       storyboardLayerForCut(entry.cut)?.timeline,
     );
-    return cells.map(
-      (cell) => storyboardCellPictureFrame(cell, conteStart: conteStart),
-    );
+    final frames = List<int?>.filled(cells.length, null);
+    for (final (:index, span: _, slot: _) in storyboardPanelSlotsIn(
+      storyboardCutBandsOf(plate, grid: _grid).strip,
+      _panelSpansOn(plate, (startFrame: entry.startFrame, cells: cells)),
+      grid: _grid,
+    )) {
+      frames[index] = storyboardCellPictureFrame(
+        cells[index],
+        conteStart: conteStart,
+      );
+    }
+    return frames;
   }
 
-  /// What the pictures [entry]'s block asks for are made of
-  /// ([StoryboardThumbnails.madeOf]), in [_thumbnailsFor]'s order — none in
-  /// a [strip] that asks for none.
+  /// What the pictures [entry]'s block on [plate] asks for are made of
+  /// ([StoryboardThumbnails.madeOf]), in [_thumbnailsFor]'s order.
   List<Object> _picturesMadeOf(
     StoryboardTimelineLayoutEntry entry, {
-    required Rect strip,
+    required Rect plate,
   }) {
     final thumbnails = this.thumbnails;
-    return thumbnails == null || !storyboardStripShowsPictures(strip)
+    return thumbnails == null
         ? const []
         : [
             for (final frame in _pictureFramesOf(
               entry,
               storyboardCellsOf(entry),
+              plate: plate,
             ))
-              thumbnails.madeOf(entry.cut, frame),
+              if (frame != null) thumbnails.madeOf(entry.cut, frame),
           ];
   }
 
@@ -759,15 +781,10 @@ class StoryboardCutBlocksPainter extends CustomPainter
           ? null
           : storyboardCutWashOn(
               plate,
-              panelSpans: storyboardPanelSpans(
-                plate,
-                (
-                  startFrame: entry.startFrame,
-                  cells: storyboardCellsOf(entry),
-                ),
-                left: _left,
-                cellExtent: _cellExtent,
-              ),
+              panelSpans: _panelSpansOn(plate, (
+                startFrame: entry.startFrame,
+                cells: storyboardCellsOf(entry),
+              )),
               corner: plateCorner,
               grid: _grid,
             );
@@ -973,9 +990,18 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// [block]'s panels' stretches along it, row-local ([storyboardPanelSpans]).
   List<({double from, double to})> _panelSpansOf(
     StoryboardCutBlockVisual block,
-  ) => storyboardPanelSpans(
+  ) => _panelSpansOn(
     block.rect,
     (startFrame: block.startFrame, cells: block.cells),
+  );
+
+  /// [_panelSpansOf] of a cut whose block lies on [plate].
+  List<({double from, double to})> _panelSpansOn(
+    Rect plate,
+    ({int startFrame, List<StoryboardCoverageCell> cells}) cut,
+  ) => storyboardPanelSpans(
+    plate,
+    cut,
     left: _left,
     cellExtent: _cellExtent,
   );
@@ -1130,12 +1156,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
         if (_placedFor(at, window: window)?.rect case final rect?)
           (
             _drawnOf(entries[at]),
-            ByList(
-              _picturesMadeOf(
-                entries[at],
-                strip: storyboardCutBandsOf(rect, grid: _grid).strip,
-              ),
-            ),
+            ByList(_picturesMadeOf(entries[at], plate: rect)),
           ),
     ];
   }

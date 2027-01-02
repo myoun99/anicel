@@ -75,6 +75,7 @@ Future<ValueNotifier<Project>> _film(
   void Function((CutId, int) picture)? asked,
   void Function((CutId, int) picture)? shown,
   double laneHeight = StoryboardPanel.defaultTrackLaneHeight,
+  double pixelsPerFrame = 8,
 }) async {
   final film = ValueNotifier(project ?? conteTrackProject());
   addTearDown(film.dispose);
@@ -106,6 +107,7 @@ Future<ValueNotifier<Project>> _film(
             project: project,
             stoodCut: ValueNotifier<CutId?>(_cut1),
             trackLaneHeight: laneHeight,
+            pixelsPerFrame: pixelsPerFrame,
             thumbnails: pictures,
           ),
         ),
@@ -301,27 +303,41 @@ void main() {
     expect(asked, shown);
   });
 
-  testWidgets('a row too low to show a picture is not painted again for '
-      'one', (tester) async {
-    final film = await _film(
-      tester,
+  for (final (:why, :laneHeight, :pixelsPerFrame) in [
+    (
+      why: 'too low',
       laneHeight: StoryboardPanel.minTrackLaneHeight,
-    );
-    final blocksBefore = _blocks(tester);
+      pixelsPerFrame: 8.0,
+    ),
+    (
+      why: 'zoomed too far out',
+      laneHeight: StoryboardPanel.defaultTrackLaneHeight,
+      pixelsPerFrame: 0.05,
+    ),
+  ]) {
+    testWidgets('a row $why to show a picture is not painted again for '
+        'one', (tester) async {
+      final film = await _film(
+        tester,
+        laneHeight: laneHeight,
+        pixelsPerFrame: pixelsPerFrame,
+      );
+      final blocksBefore = _blocks(tester);
 
-    film.value = _withCut1(
-      film.value,
-      (cut) => _withLayer(
-        cut,
-        conteCelId,
-        (layer) => layer.copyWith(isVisible: false),
-      ),
-    );
-    await tester.pump();
+      film.value = _withCut1(
+        film.value,
+        (cut) => _withLayer(
+          cut,
+          conteCelId,
+          (layer) => layer.copyWith(isVisible: false),
+        ),
+      );
+      await tester.pump();
 
-    expect(_blocks(tester), isNot(same(blocksBefore)), reason: '⛔premise');
-    expect(_blocks(tester).shouldRepaint(blocksBefore), isFalse);
-  });
+      expect(_blocks(tester), isNot(same(blocksBefore)), reason: '⛔premise');
+      expect(_blocks(tester).shouldRepaint(blocksBefore), isFalse);
+    });
+  }
 
   testWidgets('a cut given a colour label repaints the V row, which wears '
       'it', (tester) async {
