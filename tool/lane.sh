@@ -2914,7 +2914,8 @@ the_writer_of() {
   local f i one found="" list=
   one="$(the_lanes_of "$1")"
   if [ -z "$one" ] && [[ "$2" == *"Expected: empty Actual: ["* ]]; then
-    list="${2#*Expected: empty Actual: [}"
+    # Windows' paths come as a test prints a list of them, two strokes each.
+    list="$(sed 's@\\\\*@/@g' <<<"${2#*Expected: empty Actual: [}")"
     for f in $(grep -oE '(lib|test|tool|packages|integration_test)/[A-Za-z0-9_/.-]+\.(dart|rs|sh)' <<<"$list" | sort -u); do
       i="$(the_lanes_of "$f")"
       [[ "$i" != *' '* ]] || return 1
