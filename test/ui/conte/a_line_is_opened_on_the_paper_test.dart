@@ -109,6 +109,73 @@ void main() {
     expect(opened(tester).initialDialogue, 'あと');
   });
 
+  // 🗣️유저 2027-01-02: words that ran over the cells below open their own
+  // line, and where a cell below writes over them, that one's.
+  group('a line too long for its cell', () {
+    /// Of a's first panel, one word a line of the paper: on over the cells
+    /// below, to the page's foot.
+    final long = [for (var at = 0; at < 60; at += 1) 'ながい$at'].join('\n');
+
+    Future<void> close(WidgetTester tester) async {
+      Navigator.of(tester.element(find.byType(SeInstanceDialog))).pop();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('🎯opens by its words wherever they run', (tester) async {
+      final (_, page) = await pumpContePaper(
+        tester,
+        film: filmWith([
+          row({0: (long, 3)}),
+        ]),
+      );
+
+      for (final down in [0.5, 1.5, 2.5]) {
+        await press(tester, page, down);
+        expect(opened(tester).creating, isFalse, reason: '$down');
+        expect(opened(tester).initialDialogue, long, reason: '$down');
+        await close(tester);
+      }
+    });
+
+    testWidgets('🎯— but for where a cell below writes its own', (
+      tester,
+    ) async {
+      final (_, page) = await pumpContePaper(
+        tester,
+        film: filmWith([
+          row({0: (long, 3), 5: ('はい', 2)}),
+        ]),
+      );
+      final m = page.metrics;
+      final own = (m.dialogueLeft, page.cells[1].dialogueRect.top + 8);
+
+      await pressPaper(tester, Offset(own.$1 + 12, own.$2));
+      expect(opened(tester).initialDialogue, 'はい');
+      await close(tester);
+
+      for (final down in [1.9, 2.5]) {
+        await press(tester, page, down);
+        expect(opened(tester).initialDialogue, long, reason: '$down');
+        await close(tester);
+      }
+    });
+
+    testWidgets('a line that keeps to its cell leaves the one below its '
+        'own new line', (tester) async {
+      final (_, page) = await pumpContePaper(
+        tester,
+        film: filmWith([
+          row({0: ('みじかい', 3)}),
+        ]),
+      );
+
+      await press(tester, page, 1.5);
+
+      expect(opened(tester).creating, isTrue);
+      expect(opened(tester).initialPlace, (start: 0, length: 4));
+    });
+  });
+
   testWidgets('🎯a cell that writes none opens a new line from its panel\'s '
       'head, as long as the panel: OK makes it in one undo, and closed it '
       'made nothing', (tester) async {

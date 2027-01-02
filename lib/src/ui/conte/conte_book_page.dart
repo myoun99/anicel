@@ -34,6 +34,7 @@ import '../sheet_painting.dart'
         SheetPictureOverInk,
         SheetTextStyle,
         sheetLineTops,
+        sheetWordsBox,
         sheetWordsBox;
 import '../text/canvas_letter_faces.dart';
 import '../sliced_value_listenable_builder.dart'
@@ -451,11 +452,15 @@ class ConteBookPage extends StatelessWidget {
   }
 
   /// The cell's rows of the DIALOGUE column: each line it writes, from its
-  /// own head to the next's, or the one it would write.
+  /// own head to the next's, or the one it would write — and its words where
+  /// they run on under its rows, over the cells below.
   ///
   /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper): 「대사도
-  /// 누르면 대사창열리는데」. ⚖️Mine: in the cell's own rows alone, though its
-  /// words run on under them — there they are over the next cell's.
+  /// 누르면 대사창열리는데」. 🗣️유저 2027-01-02
+  /// (what-changed-since-1-0-1-without-being-asked-Q1): words that ran over
+  /// open their own line, and where a cell below writes its own over them,
+  /// that one's. ↩️They opened the line of the cell they ran over, or a new
+  /// one there.
   Iterable<SheetPress> _dialogue(
     ContePlacedCell cell,
     SheetTextStyle style,
@@ -478,20 +483,60 @@ class ConteBookPage extends StatelessWidget {
     for (final (index, top) in heads.indexed) {
       final line = lines.elementAtOrNull(index);
       final foot = heads.elementAtOrNull(index + 1) ?? box.bottom;
+      SheetPress pressed(String where, double from, double to) => (
+        name: 'conte-dialogue-$index-$where-${_named(cell)}',
+        at: Rect.fromLTRB(box.left, from, box.right, to),
+        look: SheetHoverLook.cell,
+        onPressed: () => onDialogue(cell, line),
+      );
       if (top < box.bottom) {
-        yield (
-          name: 'conte-dialogue-$index-of-${_named(cell)}',
-          at: Rect.fromLTRB(
-            box.left,
-            top,
-            box.right,
-            math.min(foot, box.bottom),
-          ),
-          look: SheetHoverLook.cell,
-          onPressed: () => onDialogue(cell, line),
-        );
+        yield pressed('of', top, math.min(foot, box.bottom));
+      }
+      for (final (part, (from, to)) in _overTheCellsBelow(
+        cell,
+        math.max(top, box.bottom),
+        heads.elementAtOrNull(index + 1) ?? _wordsDown(cell, style)?.$2,
+        style,
+      ).indexed) {
+        yield pressed('over$part-of', from, to);
       }
     }
+  }
+
+  /// How far down the DIALOGUE column [cell]'s words stand; null where it
+  /// writes none.
+  (double, double)? _wordsDown(ContePlacedCell cell, SheetTextStyle style) {
+    final words = conteDialogueWords(source, cell);
+    if (words.text.isEmpty) {
+      return null;
+    }
+    final box = sheetWordsBox(words, style);
+    return (box.top, box.bottom);
+  }
+
+  /// The stretches of [from] to [to] of the DIALOGUE column no cell after
+  /// [cell] on the page writes its own words over.
+  List<(double, double)> _overTheCellsBelow(
+    ContePlacedCell cell,
+    double from,
+    double? to,
+    SheetTextStyle style,
+  ) {
+    var left = [if (to != null && from < to) (from, to)];
+    for (final below in page.cells.skip(page.cells.indexOf(cell) + 1)) {
+      if (left.isEmpty) {
+        break;
+      }
+      if (_wordsDown(below, style) case (final top, final foot)) {
+        left = [
+          for (final (from, to) in left) ...[
+            if (from < top) (from, math.min(to, top)),
+            if (foot < to) (math.max(from, foot), to),
+          ],
+        ];
+      }
+    }
+    return left;
   }
 
   Widget _strata(BuildContext context) {
