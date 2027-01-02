@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_layer_resolve.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
@@ -126,4 +127,62 @@ void main() {
 
     expect(rows(), was);
   });
+
+  // ↩️It rides nothing itself, so it came down with the rows that ride none,
+  // before the folder it is in: beside the group and out of that folder
+  // (2027-01-02, 1.0.1 too).
+  for (final (how, press) in <(String, void Function(EditorSessionManager))>[
+    ('pasted', pasteWithThePill),
+    ('pasted linked', pasteLinkedWithThePill),
+  ]) {
+    test('🎯an empty folder in a folder that rides a row is in it still, $how',
+        () {
+      late LayerId base;
+      late LayerId organizer;
+      final s = sessionOf((s) {
+        base = drawingRow(s, const [0]);
+        final [rider] = mirrorsOn(s, base, 1);
+        s.layerStack.addLayerOfKind(LayerKind.folder);
+        organizer = s.activeLayer!.id;
+        s.layerStack.addLayerOfKind(LayerKind.folder);
+        final inner = s.activeLayer!.id;
+        dropRowOn(s, organizer, rider);
+        s.selectLayer(inner);
+      });
+      expect(s.layerById(organizer)!.attachedToLayerId, base, reason: '⛔전제');
+      final inner = s.activeLayer!;
+      expect(inner.kind, LayerKind.folder, reason: '⛔전제');
+      expect(inner.folderId, organizer, reason: '⛔전제');
+      expect(inner.attachedToLayerId, isNull, reason: '⛔전제');
+      final had = {for (final row in s.requireActiveCut.layers) row.id};
+      final group = [
+        for (final row in s.requireActiveCut.layers)
+          if (attachGroupBaseOf(row, s.requireActiveCut.layers) == base ||
+              row.id == base)
+            row.id,
+      ];
+      s.selectLayer(base);
+      copyRowsWithThePill(s, group);
+
+      press(s);
+
+      final layers = s.requireActiveCut.layers;
+      final copy = layers
+          .where((row) => !had.contains(row.id) && row.name == inner.name)
+          .single;
+      expect(copy.folderId, isNotNull, reason: 'in a folder');
+      final holding = layers.byId(copy.folderId!)!;
+      expect(holding.name, s.layerById(organizer)!.name);
+      expect(had, isNot(contains(holding.id)));
+      expect(
+        attachGroupBaseOf(copy, layers),
+        attachGroupBaseOf(holding, layers),
+      );
+      expect(
+        layers.indexOf(copy),
+        lessThan(layers.indexOf(holding)),
+        reason: 'a folder stands over what it holds',
+      );
+    });
+  }
 }

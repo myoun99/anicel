@@ -352,6 +352,15 @@ class LayerClipboard implements BringsMedia {
     };
     bool rides(_CopiedLayer row) =>
         bases.contains(row.riding?.attachedToLayerId);
+    final copied = {for (final row in copy.rows) row.sourceId: row};
+    // A row that rides a base, and what stands in a folder that does: they
+    // land after it, a folder before the rows in it.
+    bool follows(_CopiedLayer row) =>
+        rides(row) ||
+        switch (copied[row.folderId]) {
+          final folder? => follows(folder),
+          null => false,
+        };
     void land(_CopiedLayer row, int seat) {
       final commands = _project.cutCommandCoordinator;
       final payload = _respelled(
@@ -389,7 +398,7 @@ class LayerClipboard implements BringsMedia {
       // its place ([seatUnderBlock]), so the block reads as it was copied —
       // and a folder, standing right above what it holds, lands before it.
       for (final row in copy.rows.reversed) {
-        if (_lands(row) && !rides(row)) {
+        if (_lands(row) && !follows(row)) {
           land(
             row,
             _seatInBlock(
@@ -415,6 +424,10 @@ class LayerClipboard implements BringsMedia {
       // — what the conte's structure gives a cut — has landed with none in
       // it yet, and is of no group till they come. The top row went under
       // it, and the conte's two rows traded pictures (01-01).
+      //
+      // ↩️A folder in one that rides, riding nothing itself, came with the
+      // rows that ride none, its folder not there yet: it came down beside
+      // the group, in no folder (2027-01-02, 1.0.1 too).
       final sources = [for (final row in copy.rows) row.source];
       final groups = {
         for (final row in sources) row.id: attachGroupOf(row, sources),
@@ -424,8 +437,8 @@ class LayerClipboard implements BringsMedia {
           stack().indexWhere((layer) => layer.id == landed.layerId);
       LayerId? above;
       for (final row in copy.rows.reversed) {
-        if (rides(row)) {
-          final base = row.riding!.attachedToLayerId;
+        if (follows(row)) {
+          final base = groups[row.sourceId];
           land(
             row,
             groups[above] == base

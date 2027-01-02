@@ -864,7 +864,8 @@ class CutCommandCoordinator {
   /// [payload] as a row of [cutId], where a NEW row aimed at [insertionIndex]
   /// goes ([newRowPlacement]) — standing on [anchors], the rows a paste put
   /// down before it, when it names them. A row riding a base stands in the
-  /// group's run where it is aimed, as the row of that group it is.
+  /// group's run where it is aimed, as the row of that group it is — and so
+  /// does one put in a folder of the group, riding nothing itself.
   ///
   /// ↩️F-532: a pasted row took the seat as asked and belonged to no folder,
   /// so one put down among a folder's rows stood in their run outside it; the
@@ -886,9 +887,15 @@ class CutCommandCoordinator {
       final id? => cut.layers.byId(id),
       null => null,
     };
-    final seat = base == null
+    final folder = switch (anchors.folderId) {
+      final id? => cut.layers.byId(id),
+      null => null,
+    };
+    final inItsGroup =
+        folder != null && attachGroupBaseOf(folder, cut.layers) != null;
+    final seat = base == null && !inItsGroup
         ? newRowPlacement(cut.layers, insertionIndex)
-        : (index: insertionIndex, folderId: base.folderId);
+        : (index: insertionIndex, folderId: base?.folderId);
     final plan = planPasteLayerCommandInput(
       project: project,
       targetCut: cut,

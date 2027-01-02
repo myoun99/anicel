@@ -20,7 +20,7 @@ LayerId groupTheActiveRowIntoAFolder(EditorSessionManager session) {
   return _asOneStep(session, () {
     session.layerStack.addLayerOfKind(LayerKind.folder);
     final folder = session.activeLayerId!;
-    _dropOn(session, attachBaseIdOf(row), folder);
+    dropRowOn(session, attachBaseIdOf(row), folder);
     session.selectLayer(row.id);
     return folder;
   });
@@ -35,8 +35,8 @@ LayerId groupTheActiveAttachIntoAFolder(EditorSessionManager session) {
   return _asOneStep(session, () {
     session.layerStack.addLayerOfKind(LayerKind.folder);
     final folder = session.activeLayerId!;
-    _dropOn(session, folder, row);
-    _dropOn(session, row, folder);
+    dropRowOn(session, folder, row);
+    dropRowOn(session, row, folder);
     session.selectLayer(row);
     return folder;
   });
@@ -53,7 +53,7 @@ LayerId _asOneStep(EditorSessionManager session, LayerId Function() make) {
 }
 
 /// One whole drag of [moving]'s row, let go ON [target]'s.
-void _dropOn(EditorSessionManager session, LayerId moving, LayerId target) {
+void dropRowOn(EditorSessionManager session, LayerId moving, LayerId target) {
   final drag = session.layerRowDragVerbs;
   final layers = session.layers;
   drag.beginLayerRowDrag(LayerRowSubject(moving));
