@@ -475,10 +475,7 @@ class ConteBookPage extends StatelessWidget {
     final lines = conteLinesIn(source, cell);
     final heads = [
       box.top,
-      if (lines.length > 1)
-        ...sheetLineTops(conteDialogueWords(source, cell), style)
-            .take(lines.length)
-            .skip(1),
+      if (lines.length > 1) ..._headsAfterTheFirst(cell, lines, style),
     ];
     for (final (index, top) in heads.indexed) {
       final line = lines.elementAtOrNull(index);
@@ -500,6 +497,22 @@ class ConteBookPage extends StatelessWidget {
       ).indexed) {
         yield pressed('over$part-of', from, to);
       }
+    }
+  }
+
+  /// Where each of [lines] after the first begins down the paper: as many
+  /// rows on as the ones before it were typed in. ↩️A row each, so the second
+  /// row of a line opened the line after it.
+  Iterable<double> _headsAfterTheFirst(
+    ContePlacedCell cell,
+    List<ConteDialogueLine> lines,
+    SheetTextStyle style,
+  ) sync* {
+    final tops = sheetLineTops(conteDialogueWords(source, cell), style);
+    var row = 0;
+    for (final line in lines.take(lines.length - 1)) {
+      row += '\n'.allMatches(line.printed).length + 1;
+      yield tops[row];
     }
   }
 

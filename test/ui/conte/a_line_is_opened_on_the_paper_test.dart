@@ -1,3 +1,5 @@
+import 'package:anicel/src/models/conte/conte_page_marks.dart'
+    show conteDialogueWords;
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -7,8 +9,12 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/ui/conte/conte_fonts.dart' show conteTextStyleIn;
+import 'package:anicel/src/ui/conte/conte_sheet_builder.dart'
+    show buildConteSheetSource;
 import 'package:anicel/src/ui/dialogs/se_instance_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/sheet_painting.dart' show sheetLineTops;
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/cursor_notice.dart';
 import 'package:flutter/material.dart';
@@ -107,6 +113,32 @@ void main() {
 
     await press(tester, page, 2.8);
     expect(opened(tester).initialDialogue, 'あと');
+  });
+
+  testWidgets('the second row of a line is that line\'s, not the one\'s '
+      'after it', (tester) async {
+    const first = 'ひとつ\nふたつ\nみっつ';
+    final film = filmWith([
+      row({8: (first, 3)}),
+      row({12: ('あと', 3)}, id: 'se2'),
+    ]);
+    final (_, page) = await pumpContePaper(tester, film: film);
+    final source = buildConteSheetSource(film);
+    final rows = sheetLineTops(
+      conteDialogueWords(source, page.cells[2]),
+      conteTextStyleIn(source.fontFamily),
+    );
+    expect(rows, hasLength(4), reason: '⛔premise');
+
+    for (final (at, said) in [(2, first), (3, 'あと')]) {
+      await pressPaper(
+        tester,
+        Offset(page.metrics.dialogueLeft + 12, rows[at] + 3),
+      );
+      expect(opened(tester).initialDialogue, said, reason: 'row $at');
+      Navigator.of(tester.element(find.byType(SeInstanceDialog))).pop();
+      await tester.pumpAndSettle();
+    }
   });
 
   // 🗣️유저 2027-01-02: words that ran over the cells below open their own
