@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use super::super::iris::{Focus, Iris};
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, wrapped};
 use super::super::{Edge, GROUP, Hands, Paper, TileRect};
-use super::{BlurMap, By, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, ONLY, Passed, PutAgain, PutOver, gather_share, lit_bytes, sums_bytes};
+use super::{BlurMap, By, EASILY_MADE, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, ONLY, Passed, PutAgain, PutOver, bands, gather_share, lit_bytes, sums_bytes};
 use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::Lent;
@@ -150,7 +150,7 @@ fn blurred_apart(
     });
     let tiles = tiles(engine, rect, pixel);
     let handed = (&tiles, rect, [Hands::Tiles; 2]);
-    let gathering = blur.gathering(engine, handed, picture, (lens, map), (room, pace), None)?;
+    let gathering = blur.gathering(engine, handed, picture, (lens, map), (room, pace), (None, &GivenUp::NEVER))?;
     let (tell, told) = std::sync::mpsc::channel();
     batched_then(engine, gathering, Batches::default(), GivenUp::NEVER, move |_, out| {
         let _ = tell.send(out);
@@ -536,6 +536,29 @@ fn a_band_is_as_wide_as_its_first_circle_reads() {
     let sums = [0, 1].map(|at| sums_bytes(passed.sums(&puts, at))[0]);
     assert!(sums[0] > 2 * sums[1].max(lit_bytes(puts[0])), "⛔premise");
     assert_eq!(passed.bound([0, 8]), sums[0]);
+}
+
+/// 🚨A lens works in no more memory than it needs at a time: a new project's
+/// canvas, its sums 124 MB in one, goes in bands of 32 at the most. An iris
+/// that reaches far past a band keeps it as tall as what it reads: shorter,
+/// it would sum the same rows over and over.
+#[test]
+fn a_lens_takes_as_little_memory_at_a_time_as_costs_it_little() {
+    let canvas = [0, 0, 2340, 1654];
+    let passed = |reach| Passed {
+        across: [0, 2340],
+        paper: canvas,
+        edge: Edge::Nothing,
+        reaches: vec![reach],
+        by: vec![By::Rows],
+    };
+    let cut = |reach, room| bands([0, 1654], |band| passed(reach).holds(band, room)).map(|cut| cut.len());
+    assert!(passed(20).bound([0, 1654]) > 3 * EASILY_MADE, "⛔premise: far more in one");
+    assert_eq!(cut(20, u64::MAX), Some(8));
+    assert!((0..8).all(|at| passed(20).bound([at * 206, at * 206 + 207]) <= EASILY_MADE));
+    assert_eq!(cut(300, u64::MAX), Some(2), "no shorter than the rows read past it");
+    assert_eq!(cut(300, EASILY_MADE), None, "what a binding refuses is refused still");
+    assert_eq!(cut(0, u64::MAX), Some(4));
 }
 
 /// A circle turned binds its means, and no sums: a band by one is as wide
@@ -1017,7 +1040,7 @@ fn a_small_blur_apart_has_all_gone_before_any_of_it_is_told() {
     let pace = Pace::of(&engine).expect("the device's pace");
     let (tiles, lens) = (tiles(&engine, ONE_TILE, pattern), lens(2.0));
     let (handed, picture) = ((&tiles, ONE_TILE, [Hands::Tiles; 2]), ONE_TILE.pixels());
-    let laid = blur.gathering(&engine, handed, picture, (&lens, None), (room(&engine), pace), None).expect("laid");
+    let laid = blur.gathering(&engine, handed, picture, (&lens, None), (room(&engine), pace), (None, &GivenUp::NEVER)).expect("laid");
     assert_eq!((laid.batches().size(), laid.pieces.len()), (2, 2), "⛔premise: small for this device");
     drop(laid);
     fn gone(engine: &Engine) -> u64 {
@@ -1050,7 +1073,7 @@ fn a_blur_given_up_sends_no_more_than_is_on_its_way() {
     let (handed, picture) = ((&tiles, ONE_TILE, [Hands::Tiles; 2]), ONE_TILE.pixels());
     // Of its own words, each told apart.
     let run = |word: &'static AtomicU32, meanwhile: &dyn Fn()| {
-        let laid = blur.gathering(&engine, handed, picture, (&lens, None), (room(&engine), chunking(&lens, 1)), None);
+        let laid = blur.gathering(&engine, handed, picture, (&lens, None), (room(&engine), chunking(&lens, 1)), (None, &GivenUp::NEVER));
         let gathering = laid.expect("laid");
         let pieces = gathering.pieces.len() as u64;
         assert!(pieces > 20, "⛔premise: many, {pieces}");
@@ -1075,7 +1098,17 @@ fn a_blur_given_up_sends_no_more_than_is_on_its_way() {
     static BEGUN: AtomicU32 = AtomicU32::new(0);
     let (made, went, _) = run(&BEGUN, &|| BEGUN.store(1, Ordering::Relaxed));
     assert_eq!((made, went), (false, 1), "its first batch alone");
-    static BEFORE: AtomicU32 = AtomicU32::new(1);
+    static BEFORE: AtomicU32 = AtomicU32::new(GivenUp::SO);
+    // SAFETY: `BEFORE` lives for good.
+    let given_up = unsafe { GivenUp::told_by(BEFORE.as_ptr()) };
+    // None kept of the runs above: one would be taken again, and not counted.
+    engine.on_thread(|| engine.spares.rest());
+    let (made, (tell, told)) = (engine.spares.made(), std::sync::mpsc::channel());
+    blur.run_then(&engine, handed, picture, (&lens, None), (None, given_up), move |_, out| {
+        let _ = tell.send(out.is_some());
+    });
+    assert!(!told.recv().expect("the blur told"), "given up before it was laid");
+    assert_eq!(engine.spares.made(), made, "and no memory made for it");
     assert_eq!(run(&BEFORE, &|| ()).0, false, "given up before it began");
     assert_eq!(run(&BEFORE, &|| ()).1, 0, "and none of it went");
 }
@@ -1284,7 +1317,7 @@ fn put_over(
     let Rig { engine, blur } = rig();
     let tiles = tiles(engine, SINCE_TILES, pixel);
     let handed = (&tiles, SINCE_TILES, [Hands::Tiles, put]);
-    let mut gathering = blur.gathering(engine, handed, picture, (lens, None), (room, quick()), again)?;
+    let mut gathering = blur.gathering(engine, handed, picture, (lens, None), (room, quick()), (again, &GivenUp::NEVER))?;
     while gathering.goes_on() {
         gathering.submit_next(engine);
     }
@@ -1379,7 +1412,7 @@ fn a_small_blurs_sums_and_gathers_go_in_one_batch() {
     let handed = tiles(engine, SINCE_TILES, pattern);
     let handed = (&handed, SINCE_TILES, [Hands::Tiles; 2]);
     let batch = |lens: &Lens, pace| {
-        let laid = blur.gathering(engine, handed, SINCE_TILES.pixels(), (lens, None), (room(engine), pace), None);
+        let laid = blur.gathering(engine, handed, SINCE_TILES.pixels(), (lens, None), (room(engine), pace), (None, &GivenUp::NEVER));
         let laid = laid.expect("laid");
         (laid.batches().size(), laid.pieces.len())
     };

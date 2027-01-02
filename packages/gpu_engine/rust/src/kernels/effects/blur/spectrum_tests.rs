@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use super::super::super::pictures::{Blurred, pattern, tiles};
 use super::*;
+use crate::kernels::plugin::GivenUp;
 use crate::testing::first_engine;
 
 /// A hexagon with its corners rounded, turned a little.
@@ -167,7 +168,7 @@ fn a_slow_device_turns_a_block_a_part_at_a_time() {
     let handed = (&tiles, rect, [Hands::Tiles; 2]);
     ONLY.set(Some(By::Spectrum));
     let taken = |pace: Pace| {
-        let laid = blur.gathering(engine, handed, picture, (&lens, None), (room(engine), pace), None);
+        let laid = blur.gathering(engine, handed, picture, (&lens, None), (room(engine), pace), (None, &GivenUp::NEVER));
         laid.expect("laid").pieces.len()
     };
     let pace = Pace::new(0.0, CHUNK_BUDGET.as_secs_f64() / 5e8);
@@ -216,7 +217,7 @@ fn what_a_radius_takes_either_way() {
                 ONLY.set(Some(way));
                 let handed = (tiles.buffer(), rect, [Hands::Tiles; 2]);
                 let lens = a_lens(radius);
-                let laid = blur.gathering(engine, handed, picture, (&lens, None), (room(engine), pace), None);
+                let laid = blur.gathering(engine, handed, picture, (&lens, None), (room(engine), pace), (None, &GivenUp::NEVER));
                 let Some(laid) = laid else {
                     println!("SPECTRUM {width}x{height} {radius} {way:?}: not laid");
                     continue;
@@ -266,7 +267,7 @@ fn what_a_radius_takes_either_way() {
             let once = || {
                 let handed = (&tiles, rect, [Hands::Tiles; 2]);
                 let began = Instant::now();
-                let laid = blur.gathering(engine, handed, picture, (&lens, None), (room(engine), pace), None);
+                let laid = blur.gathering(engine, handed, picture, (&lens, None), (room(engine), pace), (None, &GivenUp::NEVER));
                 let mut laid = laid.expect("laid");
                 while laid.goes_on() {
                     laid.submit_next(engine);

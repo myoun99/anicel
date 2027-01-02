@@ -172,6 +172,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use super::TILE_BYTES;
 use crate::device::{Engine, NoWaitHeld, storage_texture};
 use crate::kernels::shared::room;
+use crate::platform;
 
 /// What spares keep: a buffer a walk makes for itself, or a texture a show
 /// is drawn through (the head of this file).
@@ -332,13 +333,35 @@ pub(crate) fn out_of(engine: &Engine, tiles: usize) -> wgpu::Buffer {
 
 /// A buffer of `bytes` a pass puts, another reads and a copy takes, new.
 fn made_new(engine: &Engine, label: &str, bytes: u64) -> wgpu::Buffer {
-    engine.device().create_buffer(&wgpu::BufferDescriptor {
+    engine.device().create_buffer(&described(label, bytes))
+}
+
+/// What a buffer of `bytes` a pass puts, another reads and a copy takes is.
+fn described(label: &str, bytes: u64) -> wgpu::BufferDescriptor<'_> {
+    wgpu::BufferDescriptor {
         label: Some(label),
         size: bytes,
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
-    })
+    }
 }
+
+/// From how many bytes on a spare is made apart from wgpu's allocator
+/// ([`platform::buffer_apart`]), as a pool's page and a stroke's are.
+///
+/// 🚨A LARGE ONE HELD WHAT CAME AFTER IT (card a-stroke-on-a-lens-frame-just-
+/// stepped-to-waits-for-its-picture, 검증/서피스 2027-01-03): a lens's sums of
+/// a new project's canvas are some 125 MB, and the allocator makes a block of
+/// the device's memory for them, its one lock held meanwhile — and again as
+/// it gives it back.
+/// Frames stepped through 0.15 s apart were shown 73 ms after the key, every
+/// other one, for 25: behind a lens begun for a frame already left. 🔬A small
+/// buffer asked for meanwhile (the Surface, release, quiet): 3.6 · 3.8 · 7.8 ·
+/// 27.6 ms behind one of 16 · 32 · 64 · 128 MB in the allocator, 0.1 behind
+/// one apart, which takes as long itself (2.3 · 4.1 · 8.1 · 16.0).
+/// ⛔Not every spare: a block that stands takes a small one at no cost, where
+/// one apart is the driver's to make.
+pub(super) const MADE_APART: u64 = 16 << 20;
 
 /// The bytes a spare asked `bytes` is made of: `bytes` up to the next
 /// eighth of the power of two under them (the head of this file) — just
@@ -547,10 +570,16 @@ impl Spares {
     }
 
     /// A new one for `bytes`, a step up ([`stepped`]) — told as a part of
-    /// the body that `asked`.
+    /// the body that `asked` —, apart where it is large ([`MADE_APART`]); one
+    /// the driver refuses there is asked of wgpu, whose refusal is heard.
+    ///
+    /// ⚠️One apart holds what the driver handed over, which no one reads (the
+    /// head of this file: NOTHING OF WHAT AN EARLIER WALK LEFT).
     fn new_one(engine: &Engine, bytes: u64, room: u64, asked: &'static Location<'static>) -> wgpu::Buffer {
         let making = engine.part_begun();
-        let made = made_new(engine, "spare", stepped(bytes, room));
+        let bytes = stepped(bytes, room);
+        let apart = (bytes >= MADE_APART).then(|| platform::buffer_apart(engine.device(), &described("spare", bytes)));
+        let made = apart.flatten().unwrap_or_else(|| made_new(engine, "spare", bytes));
         engine.part_ended(making, asked);
         made
     }

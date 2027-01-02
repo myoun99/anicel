@@ -197,6 +197,20 @@ impl GivenUp {
         self.says(Self::AHEAD)
     }
 
+    /// What `make` makes, unless the run [`Self::is_so`] (the last error
+    /// says): asked before each thing a run makes that takes long to make.
+    ///
+    /// 🚨NOT BETWEEN ITS BATCHES ALONE (card a-stroke-on-a-lens-frame-just-
+    /// stepped-to-waits-for-its-picture, 2027-01-03): a lens begun for a
+    /// frame was 38 ms making its memory on the Surface before its first
+    /// batch, and the frame stepped to meanwhile stood behind all of it.
+    pub(crate) fn unless_so<T>(&self, make: impl FnOnce() -> T) -> Option<T> {
+        if self.is_so() {
+            return fail("a run was given up: nobody waits for it");
+        }
+        Some(make())
+    }
+
     fn says(&self, what: u32) -> bool {
         // SAFETY: null, or live ([`Self::told_by`]).
         unsafe { self.0.as_ref() }.is_some_and(|word| word.load(Ordering::Relaxed) == what)
@@ -246,12 +260,11 @@ pub(crate) fn batched_then<C: Chunked>(
     given_up: GivenUp,
     then: impl FnOnce(&Engine, Option<C::Ended>) + Send + 'static,
 ) {
-    if given_up.is_so() {
-        return then(engine, fail("a run was given up: nobody waits for it"));
-    }
     let mut batches = given_up.held(batches);
     let began = Instant::now();
-    batch(engine, &mut chunked, &batches);
+    if given_up.unless_so(|| batch(engine, &mut chunked, &batches)).is_none() {
+        return then(engine, None);
+    }
     let asked = chunked.told();
     let heard = move |engine: &Engine, told: Option<Vec<u8>>| {
         let Some(told) = told else {

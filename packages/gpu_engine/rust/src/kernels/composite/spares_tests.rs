@@ -16,7 +16,7 @@ use super::chained_tests::{
 use super::held::HeldChains;
 use super::kept::Kept;
 use super::screen::Screen;
-use super::spares::Spares;
+use super::spares::{MADE_APART, Spares};
 use super::tests::{chained, matrixed, row, with_map};
 use super::{Composite, NO_EDGE, Over, Step, TILE, TILE_BYTES, WHOLE};
 use crate::device::{Engine, Sent, gpu_engine_stand_hold, gpu_engine_stand_let};
@@ -25,6 +25,24 @@ use crate::kernels::chain::{ChainRead, Chained, MapTiles, Op, Put, tiles_of};
 use crate::kernels::pool::Pictures;
 use crate::kernels::shared::ResampleMap;
 use crate::testing::{an_engine_of_its_own, first_engine, last_error};
+
+// 🚨A large spare is made apart from wgpu's allocator, and a small one in a
+// block of it: a lens's were made there, and whatever asked it for a buffer
+// meanwhile stood till a block of the device's memory was made for them.
+// Wherever wgpu's allocator is one of blocks: D3D12's and Vulkan's.
+// ⚠️Its report is the device's, every test's on it: so no large one is asked
+// for there, whoever's, and the small one is one among others.
+#[cfg(any(windows, target_os = "android", target_os = "linux"))]
+#[test]
+fn a_large_spare_is_made_apart_from_wgpus_allocator() {
+    let (engine, spares) = (first_engine(), Spares::default());
+    let held = [MADE_APART / 2, MADE_APART].map(|bytes| spares.of(engine, bytes));
+    assert_eq!(held.each_ref().map(|one| one.buffer().size()), [MADE_APART / 2, MADE_APART]);
+    let report = engine.device().generate_allocator_report().expect("an allocator of blocks");
+    let bytes = || report.allocations.iter().filter(|made| made.name == "spare").map(|made| made.size);
+    assert!(bytes().any(|bytes| bytes >= MADE_APART / 2), "premise: it names what the allocator made");
+    assert_eq!(bytes().filter(|&bytes| bytes >= MADE_APART).count(), 0, "a large one in wgpu's allocator");
+}
 
 // A spare is its holders' — handed to no other while one of them lives, a
 // clone being one more — and, let go of by the last, taken again where it

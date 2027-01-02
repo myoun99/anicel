@@ -68,6 +68,21 @@ const TOTAL_BYTES: u64 = 16;
 /// A pixel's light's from one circle to the next (lit.wgsl).
 const LIT_BYTES: u64 = 16;
 
+/// The bytes a band's sums take at the most, where a band may be cut to as
+/// few and not read its rows over and over for it ([`Passed::holds`]).
+///
+/// 🚨A LENS HOLDS NO MORE THAN ITS WORK NEEDS AT A TIME (card a-stroke-on-a-
+/// lens-frame-just-stepped-to-waits-for-its-picture, 2027-01-03). A band was
+/// as tall as a binding let it be till then: the sums of a new project's
+/// canvas are some 125 MB in one, made anew after each rest, and whatever came
+/// after the lens stood behind the making of them: what goes to the GPU was
+/// cut by time already (`Pace::chunk`), and the memory it works in by nothing.
+/// 🔬Its memory made at a radius of 20 (the Surface, release, quiet): 38 ms in
+/// one, 12 in bands of 32 MB made apart (`Spares`), the whole lens 79 → 59;
+/// at 60 15 → 22 and 66 → 71, at 150 45 → 24 and 111 → 92. ⛔Not 16: at 60,
+/// whose bands then read their rows over, the whole took 126.
+const EASILY_MADE: u64 = 32 << 20;
+
 /// How far past an iris's reach a pixel it covers may lie: a centre within
 /// 2^-10 of it is on it (iris_table.wgsl's `iris_most`).
 const ON_THE_EDGE: i32 = 1;
@@ -486,7 +501,9 @@ impl LensBlur {
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
         (room, pace): (u64, Pace),
     ) -> Option<Lent> {
-        let mut gathering = self.gathering(engine, (tiles, rect, hands), picture, (lens, map), (room, pace), None)?;
+        let handed = (tiles, rect, hands);
+        let mut gathering =
+            self.gathering(engine, handed, picture, (lens, map), (room, pace), (None, &GivenUp::NEVER))?;
         while gathering.goes_on() {
             gathering.submit_next(engine);
         }
@@ -515,7 +532,7 @@ impl LensBlur {
         let handed = (tiles, rect, hands);
         let laid = |pace| {
             let pace = given_up.paced(pace);
-            self.gathering(engine, handed, picture, (lens, map), (room(engine), pace), again)
+            self.gathering(engine, handed, picture, (lens, map), (room(engine), pace), (again, &given_up))
         };
         match Pace::of(engine).and_then(laid) {
             Some(gathering) => {
@@ -569,7 +586,8 @@ impl LensBlur {
     }
 
     /// [`Self::run_in`]'s sums and gather laid, none submitted: its gather
-    /// over the pixels `again` says alone, where it says any.
+    /// over the pixels `again` says alone, where it says any — and nothing
+    /// more made of them once it is `given_up`.
     fn gathering(
         &self,
         engine: &Engine,
@@ -577,7 +595,7 @@ impl LensBlur {
         picture: [i32; 4],
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
         (room, pace): (u64, Pace),
-        again: Option<PutOver<'_>>,
+        (again, given_up): (Option<PutOver<'_>>, &GivenUp),
     ) -> Option<Gathering> {
         let in_range = (0.0..=MOST_FRINGE).contains(&lens.fringe);
         let fringe = in_range.then(|| q(lens.fringe / MOST_FRINGE, 16, f64::MAX));
@@ -630,20 +648,27 @@ impl LensBlur {
         let whole_puts = passed.puts([put[1], put[3]]);
         let ways = circles.iter().zip(whole_puts);
         passed.by = ways.map(|(circle, put)| self.goes_by(circle, put, (colour_count, map.is_some()), room)).collect();
-        let Some(bands) = bands([put[1], put[3]], |band| passed.bound(band) <= room) else {
+        let Some(bands) = bands([put[1], put[3]], |band| passed.holds(band, room)) else {
             let row = passed.bound([put[1], put[1] + 1]);
             return fail(format!("a band of one row keeps {row} bytes, past a binding of {room}"));
         };
         let puts: Vec<_> = bands.iter().map(|&band| passed.puts(band)).collect();
+        let spare = |bytes| given_up.unless_so(|| engine.spares.of(engine, bytes));
         // What a circle hands the next, each band's in turn.
         let lit = puts.iter().flat_map(|puts| puts.iter().rev().skip(1)).map(|&put| lit_bytes(put)).max();
-        let lit = lit.map(|bytes| engine.spares.of(engine, bytes));
-        let out = engine.spares.of(engine, put_bytes);
+        let lit = match lit {
+            Some(bytes) => Some(spare(bytes)?),
+            None => None,
+        };
+        let out = spare(put_bytes)?;
         let uniform = |words: &[u32]| words_buffer(engine, "lens held", words, wgpu::BufferUsages::UNIFORM);
         // The means of a last circle turned, till they are stored.
         let turned_last = passed.by.last() == Some(&By::Spectrum);
         let means = puts.iter().filter(|_| turned_last).map(|puts| lit_bytes(puts[puts.len() - 1])).max();
-        let means = means.map(|bytes| engine.spares.of(engine, bytes));
+        let means = match means {
+            Some(bytes) => Some(spare(bytes)?),
+            None => None,
+        };
         let mut runs = Vec::new();
         for puts in &puts {
             for (at, (circle, &put)) in circles.iter().zip(puts).enumerate() {
@@ -708,8 +733,8 @@ impl LensBlur {
             }
         }
         fits(engine, &[], runs.iter().filter_map(Run::gathered).map(GatheredRun::groups))?;
-        let most = [0, 1].map(|k| runs.iter().map(|run| run.bytes()[k]).max().unwrap_or(0));
-        let planes = most.map(|bytes| engine.spares.of(engine, bytes));
+        let most = |k: usize| runs.iter().map(|run| run.bytes()[k]).max().unwrap_or(0);
+        let planes = [spare(most(0))?, spare(most(1))?];
         let map_tiles = map.map_or(tiles, |map| map.tiles).clone();
         // A band's sums, then its gather out of them a chunk at a time —
         // the next's sums go in the same plane after its last.
@@ -803,6 +828,16 @@ impl Passed {
     /// (sums.wgsl), so the gather reads every one as it is.
     fn sums(&self, puts: &[[i32; 4]], at: usize) -> [i32; 4] {
         taken_by(puts[at], self.reaches[at], self.sheet(puts, at))
+    }
+
+    /// Whether `band` is cut no further, a binding taking `room` bytes: it
+    /// binds no more, and is easily made — or as short as the rows it reads
+    /// past itself twice over, where a shorter one sums those more often than
+    /// its own.
+    fn holds(&self, band: [i32; 2], room: u64) -> bool {
+        let bytes = self.bound(band);
+        let past = 2 * self.reaches.iter().max().copied().unwrap_or(0);
+        bytes <= room && (bytes <= EASILY_MADE || band[1] - band[0] <= 2 * past)
     }
 
     /// The most bytes a band binds at once: a circle's sums — turned, its
