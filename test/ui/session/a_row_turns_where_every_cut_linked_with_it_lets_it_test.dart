@@ -11,6 +11,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_run_behavior.dart';
 import 'package:anicel/src/models/track_transitions.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
@@ -192,6 +193,69 @@ void main() {
           end - 1: lane[2]!.copyWith(length: 4),
         },
       ),
+    );
+
+    s.layerSwitches.changeLayerKind(row, LayerKind.storyboard);
+
+    expect(cutOf(s, one).layers.byId(row)!.kind, LayerKind.storyboard);
+    expect(cutOf(s, one).duration, end);
+  });
+
+  test('🚨a cut ends where the furthest of the rows that turn does: one '
+      'riding the row too', () {
+    final (:s, :one, two: _, :row, there: _) = linkedCuts(shown: 1);
+    final end = cutOf(s, one).duration;
+    s.selectCut(one);
+    s.selectLayer(row);
+    s.folders.addAttachedLayer(
+      AttachedPlacement.above,
+      mode: AttachedMode.free,
+    );
+    final rider = cutOf(
+      s,
+      one,
+    ).layers.singleWhere((each) => each.attachedToLayerId == row).id;
+    s.selectLayer(rider);
+    s.selectFrameIndex(0);
+    s.createDrawingAtCurrentFrame();
+    final cel = cutOf(s, one).layers.byId(rider)!.timeline[0]!.frameId!;
+    s.repository.replaceLayer(
+      layer: cutOf(s, one).layers.byId(rider)!.copyWith(
+        timeline: {end + 1: TimelineExposure.drawing(cel, length: 2)},
+      ),
+    );
+
+    s.layerSwitches.changeLayerKind(row, LayerKind.storyboard);
+
+    expect(cutOf(s, one).duration, end + 3);
+    expect(uncovered(s, one, row), isEmpty);
+    expect(uncovered(s, one, rider), isEmpty);
+  });
+
+  test('🚨a run repeated through the のりしろ is no block past the end', () {
+    final (:s, :one, two: _, :row, there: _) = linkedCuts(shown: 1);
+    final end = cutOf(s, one).duration;
+    final lane = cutOf(s, one).layers.byId(row)!.timeline;
+    s.transitions.updateTransitionInstructions({
+      end - 2: const InstructionEvent(instructionId: 'ol', length: 4),
+    });
+    s.repository.replaceLayer(
+      layer: cutOf(s, one).layers.byId(row)!.copyWith(
+        timeline: {
+          0: lane[0]!.copyWith(
+            length: 1,
+            endEdge: const TimelineRunEdgeMark(
+              mode: TimelineRunEdgeMode.repeat,
+            ),
+          ),
+        },
+      ),
+    );
+    final shown = drawingBlocks(cutOf(s, one).layers.byId(row)!.timeline).last;
+    expect(
+      (shown.entry.ghost, shown.startIndex >= end),
+      (true, true),
+      reason: '⛔premise',
     );
 
     s.layerSwitches.changeLayerKind(row, LayerKind.storyboard);
