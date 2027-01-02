@@ -16,6 +16,7 @@ import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/drawn_icons.dart';
+import 'package:anicel/src/ui/widgets/face_well.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 
 import '../helpers/boolean_dot_probe.dart';
@@ -280,9 +281,7 @@ void main() {
       final slot = CutPieceSlot()..hold(_piece());
       await pump(tester, tool: CanvasTool.cutStamp, slot: slot);
       final face = find.byKey(ValueKey<String>(key));
-      Color? ground() =>
-          (tester.widget<DecoratedBox>(face).decoration as ShapeDecoration)
-              .color;
+      Color? ground() => tester.widget<FaceWell>(face).fill;
 
       expect(ground(), AppColors.surface, reason: 'the piece as it was cut');
 
