@@ -438,6 +438,7 @@ class ConteLineRide {
       sourceBank: _bankAt(from),
       landing: LandingSwapsThem(_bankAt(to.seat)),
       conte: _lines.framesAt(to.seat),
+      cutsAt: _lines.cutsAt,
     );
     final targetAfter = plan?.targetAfter;
     if (plan == null || targetAfter == null) {
@@ -497,6 +498,7 @@ class ConteLineRide {
       rowDelta: rowDelta,
       bankOf: (line) => _bankAt(trackConteRowOf(line)!.seat),
       conte: _lines.framesAt(0),
+      cutsAt: _lines.cutsAt,
     );
     final laid = plan == null
         ? null

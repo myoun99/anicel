@@ -99,7 +99,8 @@ class DrawingBlockMovePlan {
 ///   (R12-②, [LandingPushesThem]), cascading, and clamps at the frame-0
 ///   wall on the way left;
 /// - a row that TILES its cut keeps every block of it inside, landed on or
-///   left ([timelineKeptInside]); a move that leaves it more of them than
+///   left ([timelineKeptInside], [rowTakingBack]) — where the row is one of
+///   several cuts laid end to end, each from one of [cutsAt] on; a move that leaves it more of them than
 ///   the cut has frames is refused;
 /// - cross-layer moves take the moved cels along, so a cel that an entry
 ///   OUTSIDE the moved set still references (linked cels) stays put — the
@@ -124,6 +125,7 @@ DrawingBlockMovePlan? planDrawingRangeMove({
   CelNamer? namer,
   int? heldAt,
   ConteFrames? conte,
+  List<int> cutsAt = const [],
 }) {
   if (rangeEndIndexExclusive <= rangeStartIndex) {
     return null;
@@ -235,14 +237,12 @@ DrawingBlockMovePlan? planDrawingRangeMove({
       timelineKeptInside(timeline, target, conte: conte) ??
       // An insertion of more than the cut has frames for loses none of it.
       (landing is LandingPushesThem ? timeline : null);
-  final left = timelineKeptInside(
-    timelineTakingBack(
-      sourceTimeline,
-      [for (final block in returnedBlocks) blockCalled(block, returnedNames)],
-      tiles: layerCoversWithoutGaps(source),
-    ),
+  final left = rowTakingBack(
     source,
+    sourceTimeline,
+    [for (final block in returnedBlocks) blockCalled(block, returnedNames)],
     conte: conte,
+    cutsAt: cutsAt,
   );
   if (onto == null || left == null) {
     return null;

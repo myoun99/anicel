@@ -132,24 +132,17 @@ Map<T, T> landedOnGoBackTo<T>({
 /// A push toward frame 0 can meet the wall, and a block sent back has
 /// nowhere else to stand.
 ///
-/// 🚨A row that TILES its cut ([tiles], [layerCoversWithoutGaps]) makes none:
-/// its divisions stay where they are ([_dividedAgain]). ↩️It was pushed as
-/// any row is, and a panel went over the end of its cut, where the conte has
-/// none for it (card a-conte-panel-is-left-past-its-cuts-end, 2027-01-01).
+/// A row that tiles its cut takes them back inside it ([rowTakingBack]).
 SplayTreeMap<int, TimelineExposure> timelineTakingBack(
   Map<int, TimelineExposure> row,
-  Iterable<TimelineDrawingBlock> returned, {
-  bool tiles = false,
-}) {
+  Iterable<TimelineDrawingBlock> returned,
+) {
   var own = [
     for (final block in drawingBlocks(SplayTreeMap.of(row)))
       (start: block.startIndex, entry: block.entry),
   ];
   final back = [...returned]
     ..sort((a, b) => a.startIndex.compareTo(b.startIndex));
-  if (tiles) {
-    return _dividedAgain(drawingBlocks(SplayTreeMap.of(row)), back);
-  }
   for (final block in back) {
     final first = own.indexWhere(
       (mine) => mine.start + mine.entry.length! > block.startIndex,
@@ -171,52 +164,6 @@ SplayTreeMap<int, TimelineExposure> timelineTakingBack(
   return SplayTreeMap.of({
     for (final mine in own) mine.start: mine.entry,
     for (final block in back) block.startIndex: block.entry,
-  });
-}
-
-/// [own], the blocks of a row that tiles its cut, with [back] among them.
-///
-/// What a panel's start says is where the cut is divided: each keeps its
-/// own, and ends where the next begins — the one a block comes back into the
-/// middle of ends there, as it did before the move, which it had only grown
-/// to cover. Two of one start are the one case with a choice: the block come
-/// back has it, and the one it finds there follows it.
-///
-/// ⚖️Mine, not the user's: the one that follows stands past the other as far
-/// as the next division leaves it a frame, and moves that one only where
-/// there is none.
-SplayTreeMap<int, TimelineExposure> _dividedAgain(
-  List<TimelineDrawingBlock> own,
-  List<TimelineDrawingBlock> back,
-) {
-  final endOfTheOneBackAt = {
-    for (final block in back) block.startIndex: block.endIndexExclusive,
-  };
-  final blocks = [
-    for (final block in back) (order: (block.startIndex, 0), block: block),
-    for (final block in own) (order: (block.startIndex, 1), block: block),
-  ]..sort((a, b) {
-    final (atA, laterA) = a.order;
-    final (atB, laterB) = b.order;
-    return atA != atB ? atA.compareTo(atB) : laterA.compareTo(laterB);
-  });
-  final starts = [
-    for (final (order: (at, later), block: _) in blocks)
-      if (later == 0) at else endOfTheOneBackAt[at] ?? at,
-  ];
-  for (var i = starts.length - 2; i >= 0; i -= 1) {
-    starts[i] = math.min(starts[i], starts[i + 1] - 1);
-  }
-  for (var i = 0; i < starts.length; i += 1) {
-    final (order: (at, _), block: _) = blocks[i];
-    starts[i] = math.max(starts[i], i == 0 ? at : starts[i - 1] + 1);
-  }
-  return SplayTreeMap.of({
-    for (final (i, (order: _, :block)) in blocks.indexed)
-      if (i + 1 < blocks.length)
-        starts[i]: _noLongerThan(block, starts[i + 1] - starts[i])
-      else
-        starts[i]: block.entry,
   });
 }
 
@@ -242,35 +189,102 @@ ConteFrames? tiledFramesOf(Layer layer, ConteFrames? conte) {
       : (start: 0, endExclusive: conte.endExclusive - conte.start);
 }
 
-/// [timeline], as a move leaves [layer]'s, with every block inside the
-/// frames the row tiles ([tiledFramesOf]): one past their end comes in, the
-/// ones before it giving way a frame each as they must, and each ends where
-/// the next begins. Itself on a row that tiles none; null where the blocks
-/// are more than the frames there are.
+/// [timeline], [row]'s, taking [returned] back ([timelineTakingBack]), and
+/// every block inside the frames the row tiles ([tiledFramesOf]): one the
+/// push sends past the end of its cut comes in ([_keptBefore]). Null where
+/// the blocks are more than the frames there are.
 ///
-/// ⚖️Mine, not the user's: a panel that comes in holds one frame. A row a
-/// move carries from may run on past the cut, and the conte may not.
+/// 🚨Only past the end: short of it a block comes back with its own length
+/// and the ones after it make way, on a row that tiles its cut as on any
+/// other. ↩️Its divisions stayed where they were (727f16e199), and a trade
+/// that never reached the cut's end came out otherwise than in 1.0.1
+/// (유저 2027-01-02: 「기존이랑 무슨동작이 바뀌는거야? 왜 멋대로
+/// 바꾸려는거고」).
+///
+/// [cutsAt] is where the other cuts of a line begin, where the row is one
+/// of several cuts laid end to end: each takes its own back, and pushes
+/// nothing of the next.
+SplayTreeMap<int, TimelineExposure>? rowTakingBack(
+  Layer row,
+  Map<int, TimelineExposure> timeline,
+  Iterable<TimelineDrawingBlock> returned, {
+  required ConteFrames? conte,
+  List<int> cutsAt = const [],
+}) {
+  final tiled = tiledFramesOf(row, conte);
+  if (tiled == null) {
+    return timelineTakingBack(timeline, returned);
+  }
+  final edges = [
+    tiled.start,
+    for (final at in cutsAt)
+      if (at < tiled.endExclusive) at,
+    tiled.endExclusive,
+  ];
+  final laid = SplayTreeMap<int, TimelineExposure>();
+  for (var cut = 0; cut + 1 < edges.length; cut += 1) {
+    bool inIt(int at) =>
+        (cut == 0 || at >= edges[cut]) &&
+        (cut + 2 == edges.length || at < edges[cut + 1]);
+    final own = {
+      for (final MapEntry(:key, :value) in timeline.entries)
+        if (inIt(key)) key: value,
+    };
+    final back = [
+      for (final block in returned)
+        if (inIt(block.startIndex)) block,
+    ];
+    final inside = back.isEmpty
+        ? own
+        : _keptBefore(timelineTakingBack(own, back), (
+            start: edges[cut],
+            endExclusive: edges[cut + 1],
+          ));
+    if (inside == null) {
+      return null;
+    }
+    laid.addAll(inside);
+  }
+  return laid;
+}
+
+/// [timeline], as a landing leaves [layer]'s, with every block inside the
+/// frames the row tiles ([tiledFramesOf], [_keptBefore]). Itself on a row
+/// that tiles none.
 SplayTreeMap<int, TimelineExposure>? timelineKeptInside(
   SplayTreeMap<int, TimelineExposure> timeline,
   Layer layer, {
   required ConteFrames? conte,
 }) {
   final tiled = tiledFramesOf(layer, conte);
-  if (tiled == null) {
+  return tiled == null ? timeline : _keptBefore(timeline, tiled);
+}
+
+/// [timeline] with every block before the end of [tiled]: one past it comes
+/// in, the ones before it giving way a frame each as they must. Itself where
+/// none is past it; null where the blocks are more than the frames there
+/// are.
+///
+/// ⚖️Mine, not the user's: a panel that comes in holds one frame. A row a
+/// move carries from may run on past the cut, and the conte may not.
+SplayTreeMap<int, TimelineExposure>? _keptBefore(
+  SplayTreeMap<int, TimelineExposure> timeline,
+  ConteFrames tiled,
+) {
+  final blocks = drawingBlocks(timeline);
+  if (blocks.isEmpty || blocks.last.endIndexExclusive <= tiled.endExclusive) {
     return timeline;
   }
-  final blocks = drawingBlocks(timeline);
-  if (blocks.length > tiled.endExclusive - tiled.start) {
+  // What stands in front of the conte's own start is not asked of here.
+  final from = math.min(tiled.start, blocks.first.startIndex);
+  if (blocks.length > tiled.endExclusive - from) {
     return null;
   }
   final inside = SplayTreeMap<int, TimelineExposure>();
   var end = tiled.endExclusive;
   for (final (before, block) in blocks.indexed.toList().reversed) {
     // Room is left in front for as many as come before it.
-    final start = math.max(
-      math.min(block.startIndex, end - 1),
-      tiled.start + before,
-    );
+    final start = math.max(math.min(block.startIndex, end - 1), from + before);
     inside[start] = _noLongerThan(block, end - start);
     end = start;
   }

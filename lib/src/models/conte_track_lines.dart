@@ -103,6 +103,9 @@ class ConteTrackLines {
     return null;
   }
 
+  /// Where each cut but the first begins on the line.
+  List<int> get cutsAt => [for (final cut in _cuts.skip(1)) cut.lineStart];
+
   /// Where frame [own] of the cut [cutId]'s rows lies on the line; null
   /// for a cut not on it.
   int? lineFrameOf(CutId cutId, int own) {

@@ -71,6 +71,7 @@ MultiRowRangeMovePlan? planMultiRowRangeMove({
   int Function(LayerId layerId) rangeOffsetOf = _whereTheRangeSays,
   CelNamer? namer,
   ConteFrames? conte,
+  List<int> cutsAt = const [],
 }) {
   if (rowDelta == 0 || rangeEndIndexExclusive <= rangeStartIndex) {
     return null;
@@ -85,6 +86,7 @@ MultiRowRangeMovePlan? planMultiRowRangeMove({
     rangeOffsetOf: rangeOffsetOf,
     namer: namer,
     conte: conte,
+    cutsAt: cutsAt,
   );
   if (!planner.gather(sourceLayerIds)) {
     return null;
@@ -113,6 +115,7 @@ class _MultiRowRangeMovePlanner {
     required this.rangeOffsetOf,
     required this.namer,
     required this.conte,
+    required this.cutsAt,
   }) : indexById = <LayerId, int>{
          for (var i = 0; i < orderedLayers.length; i += 1)
            orderedLayers[i].id: i,
@@ -130,6 +133,10 @@ class _MultiRowRangeMovePlanner {
   /// The frames the conte of these rows' cut tiles, for the ones that tile
   /// it too ([timelineKeptInside]) — null where they are no cut's.
   final ConteFrames? conte;
+
+  /// Where each cut but the first begins, on rows that are several cuts'
+  /// laid end to end ([rowTakingBack]).
+  final List<int> cutsAt;
   final Map<LayerId, int> indexById;
 
   /// Gathered per source row: its selected blocks + travelling cels.
@@ -266,8 +273,8 @@ class _MultiRowRangeMovePlanner {
       }
       landedOn[sourceIndex + rowDelta] = landed;
     }
-    _sendBack(landedOn);
-    if (_rows.values.any((row) => !row.staysInside())) {
+    if (!_sendBack(landedOn) ||
+        _rows.values.any((row) => !row.staysInside())) {
       return null;
     }
 
@@ -373,8 +380,9 @@ class _MultiRowRangeMovePlanner {
 
   /// The blocks [landedOn] holds, by the row they were landed on, go back
   /// to the rows the move left ([rowLandedOnGoesBackTo]) — the rows the
-  /// move enters first, whose blocks have a row left empty each.
-  void _sendBack(Map<int, _LandedOn> landedOn) {
+  /// move enters first, whose blocks have a row left empty each. False where
+  /// one has no room for them.
+  bool _sendBack(Map<int, _LandedOn> landedOn) {
     final entered = _entered;
     final order = [...landedOn.keys]
       ..sort((a, b) {
@@ -400,11 +408,16 @@ class _MultiRowRangeMovePlanner {
         from: orderedLayers[targetIndex].id,
         onto: back.layer,
       );
-      back.takeBack(
+      final took = back.takeBack(
         [for (final block in blocks) blockCalled(block, names)],
         cels: _called(cels, names),
+        cutsAt: cutsAt,
       );
+      if (!took) {
+        return false;
+      }
     }
+    return true;
   }
 
   /// The rows the moved blocks land on.
@@ -471,15 +484,23 @@ class _RowInHand {
     _own(cels);
   }
 
-  /// [blocks] taken back on their own frames ([timelineTakingBack]), with
-  /// the [cels] they bring.
-  void takeBack(List<TimelineDrawingBlock> blocks, {required _Lifted cels}) {
-    timeline = timelineTakingBack(
+  /// [blocks] taken back on their own frames ([rowTakingBack]), with the
+  /// [cels] they bring — and whether there is room for them.
+  bool takeBack(
+    List<TimelineDrawingBlock> blocks, {
+    required _Lifted cels,
+    required List<int> cutsAt,
+  }) {
+    final taken = rowTakingBack(
+      layer,
       timeline,
       blocks,
-      tiles: layerCoversWithoutGaps(layer),
+      conte: conte,
+      cutsAt: cutsAt,
     );
+    timeline = taken ?? timeline;
     _own(cels);
+    return taken != null;
   }
 
   /// Its blocks brought inside the cut, on a row that tiles it
