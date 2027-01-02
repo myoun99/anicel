@@ -2003,6 +2003,8 @@ enum AppStrings {
 
   /// The timeline panel's cut list (I-154): its heading and its button's
   /// tooltip.
+  String get cutAfter => _s('cutAfter');
+  String get cutBefore => _s('cutBefore');
   String get cuts => _s('cuts');
   String timelineNumbered(int number) =>
       _s('timelineNumberedTemplate').replaceAll('{n}', '$number');
@@ -4391,6 +4393,8 @@ enum AppStrings {
     'panelStoryboard': 'Conte',
     'panelTimeline': 'Timeline',
     'timelines': 'Timelines',
+    'cutAfter': 'Next cut',
+    'cutBefore': 'Previous cut',
     'cuts': 'Cuts',
     'timelineNumberedTemplate': 'Timeline {n}',
     'timelineNew': 'New timeline',
@@ -7603,6 +7607,8 @@ enum AppStrings {
     'panelStoryboard': 'コンテ',
     'panelTimeline': 'タイムライン',
     'timelines': 'タイムライン',
+    'cutAfter': '次のカット',
+    'cutBefore': '前のカット',
     'cuts': 'カット',
     'timelineNumberedTemplate': 'タイムライン {n}',
     'timelineNew': '新しいタイムライン',
@@ -11068,6 +11074,8 @@ enum AppStrings {
     'panelStoryboard': '콘티',
     'panelTimeline': '타임라인',
     'timelines': '타임라인',
+    'cutAfter': '다음 컷',
+    'cutBefore': '이전 컷',
     'cuts': '컷',
     'timelineNumberedTemplate': '타임라인 {n}',
     'timelineNew': '새 타임라인',
@@ -14676,6 +14684,8 @@ enum AppStrings {
     'panelStoryboard': 'Conte',
     'panelTimeline': 'Timeline',
     'timelines': 'Timelines',
+    'cutAfter': 'Plan suivant',
+    'cutBefore': 'Plan précédent',
     'cuts': 'Plans',
     'timelineNumberedTemplate': 'Timeline {n}',
     'timelineNew': 'Nouvelle timeline',
@@ -18184,6 +18194,8 @@ enum AppStrings {
     'panelStoryboard': '分镜',
     'panelTimeline': '时间轴',
     'timelines': '时间轴',
+    'cutAfter': '下一个镜头',
+    'cutBefore': '上一个镜头',
     'cuts': '镜头',
     'timelineNumberedTemplate': '时间轴 {n}',
     'timelineNew': '新建时间轴',
@@ -21495,6 +21507,8 @@ enum AppStrings {
     'panelStoryboard': '分鏡',
     'panelTimeline': '時間軸',
     'timelines': '時間軸',
+    'cutAfter': '下一個鏡頭',
+    'cutBefore': '上一個鏡頭',
     'cuts': '鏡頭',
     'timelineNumberedTemplate': '時間軸 {n}',
     'timelineNew': '新增時間軸',

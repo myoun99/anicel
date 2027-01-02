@@ -288,6 +288,42 @@ Widget railSlotHalves(
       : RotatedBox(quarterTurns: 1, child: halves);
 }
 
+/// Two STEPS in a split slot ([railSlotHalves]): ▲ to the one before in a
+/// list and ▼ to the one after, [nameOf] what a finder calls each. One that
+/// goes nowhere is dark, its place kept.
+///
+/// The blend's (🗣️I-203) and the cut's in the legend (🗣️F-784, 유저
+/// 2027-01-02: 「그 버튼 오른쪽에 위아래 버튼둬서 컷버튼의 리스트 순서상 전/후
+/// 컷 버튼으로 이동」).
+Widget railStepHalves(
+  Axis axis, {
+  required String Function(String way) nameOf,
+  required ({String tooltip, VoidCallback? onPressed}) up,
+  required ({String tooltip, VoidCallback? onPressed}) down,
+}) {
+  Widget half(
+    String way,
+    IconData glyph,
+    ({String tooltip, VoidCallback? onPressed}) step,
+  ) => RailGlyphButton(
+    name: nameOf(way),
+    tooltip: step.tooltip,
+    glyph: RailIconGlyph(glyph),
+    onPressed: step.onPressed,
+    size: railSlotBox(
+      Axis.horizontal,
+      slot: layerBlendStepSlotWidth,
+      across: railHalfAcross,
+      iconSize: railHalfIcon,
+    ),
+  );
+  return railSlotHalves(
+    axis,
+    upper: half('up', Icons.arrow_drop_up, up),
+    lower: half('down', Icons.arrow_drop_down, down),
+  );
+}
+
 /// What a row's LANE twirl says it will do.
 String layerLaneTwirlTooltip({required bool expanded}) => expanded
     ? AppText.strings.railCollapseLanes

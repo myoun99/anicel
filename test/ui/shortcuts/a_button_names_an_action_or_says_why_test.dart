@@ -76,6 +76,11 @@ const ledger = <String, Why>{
   // stands on) and the big-row button (I-187: the row it stands on, big or
   // back) — one line, as the three pass their `name`.
   'timeline/layer_rail_columns.dart | name': Why.aRow,
+  // The one pair of steps, ▲ and ▼ (`railStepHalves`): the blend mode's by
+  // the opacity bar (I-203), of the row they stand on — a layer's, a cel's
+  // or an inner layer's, whose row names them; and the legend's by the cut
+  // button (F-784), which go through the list beside them.
+  'timeline/layer_rail_columns.dart | nameOf(way)': Why.aRow,
   // A header graph's own button (I-89 ③D): it enlarges the graph it
   // stands in over every other row, or lets it back.
   'timeline/timeline_lane_graph.dart | '
@@ -126,10 +131,6 @@ const ledger = <String, Why>{
   'timeline/timeline_layer_controls_row.dart | '
           "'\$keyPrefix-layer-onion-\${layer.id}'":
       Why.aRow,
-  // The blend mode's ▲▼ by the opacity bar (I-203): a step of the blend
-  // mode of the row they stand on — a layer's, a cel's or an inner
-  // layer's, whose row names them.
-  'timeline/timeline_layer_controls_row.dart | widget.nameOf(way)': Why.aRow,
   // The buttons at the end of a name (F-409: one button since): the link
   // badge, a reference row's file and a camera's path — one line, as the
   // three pass their slug.

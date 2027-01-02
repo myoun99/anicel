@@ -17,10 +17,13 @@ import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_header.dart';
+import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
+import '../../helpers/named_finders.dart';
 import '../../helpers/repaint_strays.dart';
 import '../../helpers/timeline_host.dart';
 
@@ -60,11 +63,13 @@ void main() {
   Future<EditorSessionManager> open(
     WidgetTester tester, {
     Project? of,
+    TimelineOrientation orientation = TimelineOrientation.horizontal,
   }) async {
     final session = await pumpTimelineHost(
       tester,
       of ?? project(),
       surface: const Size(1003, 446),
+      orientation: orientation,
     );
     session.selectCut(const CutId('cut-a'));
     await tester.pumpAndSettle();
@@ -72,6 +77,13 @@ void main() {
   }
 
   final heading = byKey('legend-heading');
+
+  RailGlyphButton step(WidgetTester tester, String way) =>
+      tester.widget(find.named('legend-heading-step-$way'));
+
+  /// What of the legend turns over with the cut stood in: its words, and the
+  /// steps beside them, each on a layer of its own.
+  final steps = find.byType(ValueListenableBuilder<({bool before, bool after})>);
 
   String headingWords(WidgetTester tester) => tester
       .widget<Text>(
@@ -127,12 +139,16 @@ void main() {
       ),
     );
     expect(own, findsOneWidget, reason: 'a layer of the words\' own');
-    final layer = tester.renderObject(own);
+    final stepsOwn = find.ancestor(of: steps, matching: find.byType(TickLayer));
+    final layers = {
+      tester.renderObject(own),
+      tester.renderObject(stepsOwn.first),
+    };
 
     // Cut A is frames [0, 24) of the track; this is inside cut B.
     session.frameScrub.scrubGlobalFrame(26);
     await tester.pump(null, EnginePhase.layout);
-    final strays = repaintStrays(legend, allowed: {layer});
+    final strays = repaintStrays(legend, allowed: layers);
     await tester.pump();
 
     expect(headingWords(tester), 'c002', reason: '⛔전제: the move crossed');
@@ -157,15 +173,18 @@ void main() {
       if (element.widget is TimelineTabHost) {
         hosts += 1;
       }
+      bool turnsOver(Widget widget) =>
+          widget is ValueListenableBuilder<String> ||
+          widget is ValueListenableBuilder<({bool before, bool after})>;
       var inWords = false;
       element.visitAncestorElements((ancestor) {
-        if (ancestor.widget is ValueListenableBuilder<String>) {
+        if (turnsOver(ancestor.widget)) {
           inWords = true;
         }
         if (ancestor.widget is! TimelineLayerControlsHeader) {
           return true;
         }
-        if (!inWords && element.widget is! ValueListenableBuilder<String>) {
+        if (!inWords && !turnsOver(element.widget)) {
           strays.add(element.widget.runtimeType);
         }
         return false;
@@ -243,6 +262,100 @@ void main() {
       byKey('cut-list-cut-c'),
     ].map((row) => tester.getTopLeft(row).dy).toList();
     expect(down, [...down]..sort(), reason: 'each track over its cuts');
+  });
+
+  // 🗣️F-784 (유저 2027-01-02): 「그 버튼 오른쪽에 위아래 버튼둬서 컷버튼의
+  // 리스트 순서상 전/후 컷 버튼으로 이동하게하는버튼 추가 … 해당 영역에서 둘이
+  // 공간 나눠쓰는느낌으로. 굳이 이 버튼때문에 전체적인 가로길이 늘리지
+  // 않는다는뜻」.
+  for (final orientation in TimelineOrientation.values) {
+    testWidgets('🗣️F-784: two steps past the cut button go through the cuts '
+        'as its list has them, in the button\'s own slot'
+        ' (${orientation.name})', (tester) async {
+      final session = await open(
+        tester,
+        orientation: orientation,
+        of: project(
+          tracks: [
+            Track(
+              id: const TrackId('t1'),
+              name: 'V1',
+              cuts: [cut('cut-a', '001'), cut('cut-b', '002')],
+            ),
+            Track(
+              id: const TrackId('t2'),
+              name: 'V2',
+              cuts: [cut('cut-c', '003')],
+            ),
+          ],
+        ),
+      );
+      final button = tester.getRect(heading);
+      final up = tester.getRect(find.named('legend-heading-step-up'));
+      final down = tester.getRect(find.named('legend-heading-step-down'));
+      final slot = tester.getRect(
+        find.ancestor(of: heading, matching: find.byType(Flex)).first,
+      );
+      expect(slot.expandToInclude(up).expandToInclude(down), slot);
+      expect(button.overlaps(up) || button.overlaps(down), isFalse);
+      expect(up.overlaps(down), isFalse);
+
+      Future<void> press(String way) async {
+        await tester.tap(find.named('legend-heading-step-$way'));
+        await tester.pumpAndSettle();
+      }
+
+      void standsIn(String id, {required bool before, required bool after}) {
+        expect(session.activeCutId, CutId(id));
+        expect(
+          (
+            step(tester, 'up').onPressed != null,
+            step(tester, 'down').onPressed != null,
+          ),
+          (before, after),
+          reason: id,
+        );
+      }
+
+      standsIn('cut-a', before: false, after: true);
+      await press('up');
+      standsIn('cut-a', before: false, after: true);
+      await press('down');
+      standsIn('cut-b', before: true, after: true);
+      await press('down');
+      standsIn('cut-c', before: true, after: false);
+      await press('up');
+      standsIn('cut-b', before: true, after: true);
+
+      // Two presses before anything is drawn are two cuts.
+      await press('up');
+      await tester.tap(find.named('legend-heading-step-down'));
+      await tester.tap(find.named('legend-heading-step-down'));
+      await tester.pumpAndSettle();
+      standsIn('cut-c', before: true, after: false);
+    });
+  }
+
+  testWidgets('a cut made or deleted beside the one stood in turns its step '
+      'over', (tester) async {
+    final session = await open(tester);
+    expect(step(tester, 'down').onPressed, isNotNull);
+    session.cutCommandCoordinator.deleteCut(cutId: const CutId('cut-b'));
+    session.notifyChanged();
+    await tester.pumpAndSettle();
+    expect(session.activeCutId, const CutId('cut-a'), reason: '⛔premise');
+    expect(step(tester, 'down').onPressed, isNull);
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(
+      (
+        step(tester, 'up').onPressed != null,
+        step(tester, 'down').onPressed != null,
+      ),
+      session.activeCutId == const CutId('cut-a')
+          ? (false, true)
+          : (true, false),
+    );
   });
 
   testWidgets('a row\'s pencil names THAT cut — the one stood in stays, '

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/project_lookup.dart' show tracksRead;
 import '../editor_session_manager.dart';
+import '../session/cut_under_playhead.dart' show CutsBeside;
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
@@ -12,7 +13,8 @@ import '../text/app_strings.dart';
 import '../text/place_lines.dart' show cutNameWritten;
 import '../widgets/panel_flyout.dart';
 import 'layer_name_commands.dart' show renameCutWithDialog;
-import 'timeline_layer_controls_header.dart' show LegendHeadingButton;
+import 'timeline_layer_controls_header.dart'
+    show LegendHeadingButton, LegendHeadingSteps;
 
 /// THE CUT LIST (I-154) — the timeline panel's legend heading: a button
 /// that names the cut its playhead stands in and opens the list of the open
@@ -34,7 +36,24 @@ LegendHeadingButton cutListButton(
   label: _WrittenCutName(session.cutUnderPlayhead.cutName),
   tooltip: AppText.strings.cuts,
   entries: () => _entries(context, session),
+  steps: LegendHeadingSteps(
+    ways: _WaysOf(session.cutUnderPlayhead.beside),
+    before: AppText.strings.cutBefore,
+    after: AppText.strings.cutAfter,
+    onStep: (by) => _stepBy(session, by),
+  ),
 );
+
+/// Stands in the cut [by] one on in the list, as a pick of it there does —
+/// from the cut a move still waits to stand in, where one does, so that two
+/// presses are two cuts.
+void _stepBy(EditorSessionManager session, int by) {
+  final under = session.cutUnderPlayhead;
+  final (:before, :after) = under.cutsBeside(
+    session.standsWithItsPicture.cutWaitedFor ?? under.listenable.value,
+  );
+  if (by < 0 ? before : after case final cut?) session.selectCut(cut);
+}
 
 List<PanelFlyoutEntry> _entries(
   BuildContext context,
@@ -65,6 +84,35 @@ List<PanelFlyoutEntry> _entries(
         ),
     ],
   ];
+}
+
+/// Which ways there is a cut beside the one stood in — equal for one source,
+/// as [_WrittenCutName] is.
+@immutable
+class _WaysOf implements ValueListenable<({bool before, bool after})> {
+  const _WaysOf(this._beside);
+
+  final ValueListenable<CutsBeside> _beside;
+
+  @override
+  ({bool before, bool after}) get value => (
+    before: _beside.value.before != null,
+    after: _beside.value.after != null,
+  );
+
+  @override
+  void addListener(VoidCallback listener) => _beside.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _beside.removeListener(listener);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _WaysOf && identical(other._beside, _beside);
+
+  @override
+  int get hashCode => identityHashCode(_beside);
 }
 
 /// The cut stood in's name as its place writes it ([cutNameWritten]), heard

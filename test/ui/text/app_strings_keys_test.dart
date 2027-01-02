@@ -833,6 +833,8 @@ void main() {
     'panelStoryboard': (s) => s.panelStoryboard,
     'panelTimeline': (s) => s.panelTimeline,
     'timelines': (s) => s.timelines,
+    'cutAfter': (s) => s.cutAfter,
+    'cutBefore': (s) => s.cutBefore,
     'cuts': (s) => s.cuts,
     'timelineNew': (s) => s.timelineNew,
     'timelineRename': (s) => s.timelineRename,

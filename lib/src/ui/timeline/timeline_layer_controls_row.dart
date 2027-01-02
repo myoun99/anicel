@@ -2035,38 +2035,17 @@ class _LayerBlendStepsState extends State<LayerBlendSteps> {
     }
   }
 
-  Widget _half(String way, IconData glyph, String tooltip, int by) =>
-      RailGlyphButton(
-        name: widget.nameOf(way),
-        tooltip: tooltip,
-        glyph: RailIconGlyph(glyph),
-        onPressed:
-            widget.onSelected == null || _nextTo(widget.now.mode, by) == null
-            ? null
-            : () => _stepBy(by),
-        size: railSlotBox(
-          Axis.horizontal,
-          slot: layerBlendStepSlotWidth,
-          across: railHalfAcross,
-          iconSize: railHalfIcon,
-        ),
-      );
+  VoidCallback? _step(int by) =>
+      widget.onSelected == null || _nextTo(widget.now.mode, by) == null
+      ? null
+      : () => _stepBy(by);
 
   @override
-  Widget build(BuildContext context) => railSlotHalves(
+  Widget build(BuildContext context) => railStepHalves(
     widget.axis,
-    upper: _half(
-      'up',
-      Icons.arrow_drop_up,
-      AppText.strings.railBlendModeUp,
-      -1,
-    ),
-    lower: _half(
-      'down',
-      Icons.arrow_drop_down,
-      AppText.strings.railBlendModeDown,
-      1,
-    ),
+    nameOf: widget.nameOf,
+    up: (tooltip: AppText.strings.railBlendModeUp, onPressed: _step(-1)),
+    down: (tooltip: AppText.strings.railBlendModeDown, onPressed: _step(1)),
   );
 }
 

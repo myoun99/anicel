@@ -40,6 +40,7 @@ class LegendHeadingButton {
     required this.label,
     required this.tooltip,
     required this.entries,
+    this.steps,
   });
 
   /// Its words, heard where they change: the cut stood in turns over at a
@@ -51,6 +52,10 @@ class LegendHeadingButton {
 
   /// Built as the list opens, so it reads what stands then.
   final LegendFlyout entries;
+
+  /// The steps past the button, in the slot with it; null where there are
+  /// none, and the button has the slot whole.
+  final LegendHeadingSteps? steps;
 
   /// [words] as this button: the heading slot whole, its words where the
   /// rows' heading stands, on a clear plate the legend's own shows through
@@ -64,6 +69,63 @@ class LegendHeadingButton {
         shape: AppShapes.control(rowHeight),
         child: words,
       );
+}
+
+/// The steps beside a [LegendHeadingButton], from one of its list to the one
+/// before or after it ([railStepHalves]).
+///
+/// 🗣️F-784 (유저 2027-01-02): 「지금 컷버튼의 영역 안그래도 넓으니 해당
+/// 영역에서 둘이 공간 나눠쓰는느낌으로. 굳이 이 버튼때문에 전체적인 가로길이
+/// 늘리지 않는다는뜻」.
+class LegendHeadingSteps {
+  const LegendHeadingSteps({
+    required this.ways,
+    required this.before,
+    required this.after,
+    required this.onStep,
+  });
+
+  /// Which of the two go anywhere, heard as the words are
+  /// ([LegendHeadingButton.label]), on a tick layer of their own.
+  final ValueListenable<({bool before, bool after})> ways;
+
+  /// What each says it does.
+  final String before;
+  final String after;
+
+  final void Function(int by) onStep;
+
+  /// [button], and these after it along [axis], in the one slot.
+  Widget beside(Widget button, Axis axis) => Flex(
+    direction: axis,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(child: button),
+      alongBox(
+        axis,
+        layerBlendStepSlotWidth,
+        child: TickLayer(
+          child: Center(
+            child: ValueListenableBuilder<({bool before, bool after})>(
+              valueListenable: ways,
+              builder: (context, goes, _) => railStepHalves(
+                axis,
+                nameOf: (way) => 'legend-heading-step-$way',
+                up: (
+                  tooltip: before,
+                  onPressed: goes.before ? () => onStep(-1) : null,
+                ),
+                down: (
+                  tooltip: after,
+                  onPressed: goes.after ? () => onStep(1) : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// The legend's heading: the rows' name — or [heading]'s words, and the slot
@@ -119,7 +181,7 @@ Widget _legendHeading(
   if (heading == null) {
     return text(AppText.strings.tlLegendLayer);
   }
-  return heading.around(
+  final button = heading.around(
     // The slot whole, as a tick layer asks to be laid out: tight.
     SizedBox.expand(
       child: TickLayer(
@@ -135,6 +197,11 @@ Widget _legendHeading(
     ),
     rowHeight: rowHeight,
   );
+  return heading.steps?.beside(
+        button,
+        isVertical ? Axis.vertical : Axis.horizontal,
+      ) ??
+      button;
 }
 
 /// The rail header cell, reborn as the LEGEND (R-toolbar round): the wide
@@ -282,6 +349,7 @@ class TimelineLayerControlsHeader extends KeptPiece {
     onExpandAllLanes != null,
     heading?.label,
     heading?.tooltip,
+    heading?.steps?.ways,
   );
 
   /// The legend's menus — this header's flyouts and, published by the panel

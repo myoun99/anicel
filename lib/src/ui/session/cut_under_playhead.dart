@@ -5,6 +5,7 @@ import '../../models/cut_id.dart';
 import 'active_cut_controllers.dart';
 import '../../services/playback/playback_frame_mapping.dart'
     show PlaybackPosition;
+import '../../services/project_lookup.dart' show tracksRead;
 import 'playback_own_frame.dart';
 import 'playback_rig.dart';
 import 'session_roles.dart';
@@ -14,6 +15,9 @@ import 'session_roles.dart';
 /// OWN, which begins before [startFrame] in a cut an O.L arrives into
 /// (`TrackFrameAxis`).
 typedef CutUnderPlayheadPosition = ({Cut cut, int startFrame, int localFrame});
+
+/// The cuts beside one in the cut list ([CutUnderPlayhead.cutsBeside]).
+typedef CutsBeside = ({CutId? before, CutId? after});
 
 /// The CUT UNDER THE PLAYHEAD — one answer for every surface that shows the
 /// cut being looked at: the active cut at the editing playhead, none where
@@ -77,6 +81,33 @@ class CutUnderPlayhead {
   /// at a rename.
   ValueListenable<String> get cutName => _cutName;
 
+  final ValueNotifier<CutsBeside> _beside = ValueNotifier<CutsBeside>((
+    before: null,
+    after: null,
+  ));
+
+  /// The cuts beside the cut [resolve] names in the order the cut list has
+  /// them ([cutsBeside]), published when they change.
+  ValueListenable<CutsBeside> get beside => _beside;
+
+  /// The cuts before and after [cut] as the cut list lists them, a track's
+  /// after the one over it: none past either end, and none beside no cut.
+  CutsBeside cutsBeside(CutId? cut) {
+    CutId? before;
+    var found = false;
+    for (final track in tracksRead(_project.repository.requireProject())) {
+      for (final Cut(:id) in track.cuts) {
+        if (found) return (before: before, after: id);
+        if (id == cut) {
+          found = true;
+        } else {
+          before = id;
+        }
+      }
+    }
+    return (before: found ? before : null, after: null);
+  }
+
   CutUnderPlayheadPosition? resolve() {
     if (_playing) {
       final position = _playbackRig.playback.position;
@@ -134,11 +165,13 @@ class CutUnderPlayhead {
     _end = at == null ? -1 : at.startFrame + at.cut.duration;
     _cutId.value = at?.cut.id;
     _cutName.value = at?.cut.name ?? '';
+    _beside.value = cutsBeside(at?.cut.id);
   }
 
   void dispose() {
     _cutId.dispose();
     _cutName.dispose();
+    _beside.dispose();
   }
 
   /// The frame of its cut's own a playing [position] stands on
