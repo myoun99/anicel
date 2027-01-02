@@ -332,34 +332,39 @@ class _BrushEditShapeShow implements ShapeShow {
   void _layAreaFrame() {
     final laying = _area.laying;
     if (laying != null) {
-      _layOnceTold(
-        _area,
-        laying,
-        of: _itself,
-        goesOn: _putUpTheArea,
-        drop: _dropTheArea,
-      );
+      _layOnceTold(laying, _onItsOwn);
     }
   }
 
-  /// Lays [area] — what [whole] lays, or the ground of the stroke it lays
-  /// ([of]) — with no wait for the GPU, once it is ready: whole, it [goesOn]
-  /// ([_told]), and where its tiles are not put after all what it is laid
-  /// for is [drop]ped ([_unput]).
+  /// An area laid to be shown.
+  late final _LaidFor<ShapeArea, _ShapeLaying> _onItsOwn = (
+    whole: _area,
+    areaOf: (laid) => laid,
+    goesOn: _putUpTheArea,
+    drop: _dropTheArea,
+  );
+
+  /// An area laid for a stroke to go over, begun on it the frame after it is
+  /// told whole.
+  late final _LaidFor<_ToolPath, _StrokeLaying> _asAGround = (
+    whole: _path,
+    areaOf: (laid) => laid.ground,
+    goesOn: _nextShare.ask,
+    drop: _dropTheStroke,
+  );
+
+  /// Lays [area] with no wait for the GPU, once it is ready.
   void _layOnceTold<W extends Object, L extends Object>(
-    LaidWhole<W, L> whole,
-    _ShapeLaying area, {
-    required _ShapeLaying? Function(L laid) of,
-    required VoidCallback goesOn,
-    required VoidCallback drop,
-  }) {
+    _ShapeLaying area,
+    _LaidFor<W, L> laidFor,
+  ) {
     if (!area.area.ready()) {
       _nextShare.ask();
       return;
     }
     area.layOnceTold(
-      (laid) => _told(whole, laid, of: of, goesOn: goesOn),
-      unput: (laid) => _unput(whole, laid, of: of, drop: drop),
+      (laid) => _told(laid, laidFor),
+      unput: (laid) => _unput(laid, laidFor),
     );
   }
 
@@ -381,22 +386,20 @@ class _BrushEditShapeShow implements ShapeShow {
     }
   }
 
-  /// [area] told whole, or given up — the area [whole] lays, or the ground
-  /// of the stroke it lays: whichever is [area] [of] what it lays. Whole, it
-  /// [goesOn] — up, or the next frame lays the stroke over it; given up, so is
-  /// what it lays, and the newest asked meanwhile is begun. An area no
-  /// longer being laid was let go of meanwhile, and is nothing.
+  /// [area] told whole, or given up. Whole, what it is [laidFor] goes on;
+  /// given up, so is what it lays, and the newest asked meanwhile is begun.
+  /// An area no longer being laid was let go of meanwhile, and is nothing.
   void _told<W extends Object, L extends Object>(
-    LaidWhole<W, L> whole,
-    _ShapeLaying area, {
-    required _ShapeLaying? Function(L laid) of,
-    required VoidCallback goesOn,
-  }) {
-    final laying = whole.laying;
-    if (!_state.mounted || laying == null || !identical(of(laying), area)) {
+    _ShapeLaying area,
+    _LaidFor<W, L> laidFor,
+  ) {
+    final laying = laidFor.whole.laying;
+    if (!_state.mounted ||
+        laying == null ||
+        !identical(laidFor.areaOf(laying), area)) {
       return;
     }
-    area.failed ? _giveUp(whole) : goesOn();
+    area.failed ? _giveUp(laidFor.whole) : laidFor.goesOn();
   }
 
   void _giveUp<W extends Object, L extends Object>(LaidWhole<W, L> whole) {
@@ -405,26 +408,25 @@ class _BrushEditShapeShow implements ShapeShow {
     }
   }
 
-  /// Tiles [area] answered were not put after all ([_told]'s [whole] and
-  /// [of]): up, what it is laid for is laid again, [drop]ped first; whole
-  /// and not up yet, it is given up ([_giveUp]); still being laid, it is
-  /// given up as it ends. One landed or let go of is nothing.
+  /// Tiles [area] answered were not put after all: up, what it is [laidFor]
+  /// is laid again, dropped first; whole and not up yet, it is given up
+  /// ([_giveUp]); still being laid, it is given up as it ends. One landed or
+  /// let go of is nothing.
   void _unput<W extends Object, L extends Object>(
-    LaidWhole<W, L> whole,
-    _ShapeLaying area, {
-    required _ShapeLaying? Function(L laid) of,
-    required VoidCallback drop,
-  }) {
+    _ShapeLaying area,
+    _LaidFor<W, L> laidFor,
+  ) {
     if (!_state.mounted) {
       return;
     }
+    final (:whole, :areaOf, goesOn: _, :drop) = laidFor;
     final laying = whole.laying;
-    if (laying != null && identical(of(laying), area) && area.done) {
+    if (laying != null && identical(areaOf(laying), area) && area.done) {
       _giveUp(whole);
       return;
     }
     final shown = whole.shown;
-    if (shown == null || !identical(of(shown), area)) {
+    if (shown == null || !identical(areaOf(shown), area)) {
       return;
     }
     final wanted = whole.wanted;
@@ -433,10 +435,6 @@ class _BrushEditShapeShow implements ShapeShow {
       _nextShare.ask();
     }
   }
-
-  static _ShapeLaying? _itself(_ShapeLaying laid) => laid;
-
-  static _ShapeLaying? _groundOf(_StrokeLaying laid) => laid.ground;
 
   void _layStrokeFrame(Stopwatch clock) {
     final laying = _path.laying;
@@ -448,14 +446,7 @@ class _BrushEditShapeShow implements ShapeShow {
       return;
     }
     if (!_groundWhole(laying)) {
-      // The stroke is begun on it the frame after it is told whole.
-      _layOnceTold(
-        _path,
-        laying.ground!,
-        of: _groundOf,
-        goesOn: _nextShare.ask,
-        drop: _dropTheStroke,
-      );
+      _layOnceTold(laying.ground!, _asAGround);
       return;
     }
     while (_stepStroke(laying)) {
@@ -567,6 +558,16 @@ class _BrushEditShapeShow implements ShapeShow {
     _rasterHolds = laying;
   }
 }
+
+/// What an area is laid for: the [whole] that lays it, or lays what goes over
+/// it ([areaOf] finds it there), what [goesOn] once it is told whole, and
+/// what is [drop]ped where its tiles are not put after all.
+typedef _LaidFor<W extends Object, L extends Object> = ({
+  LaidWhole<W, L> whole,
+  _ShapeLaying? Function(L laid) areaOf,
+  VoidCallback goesOn,
+  VoidCallback drop,
+});
 
 /// A dragged shape's next share, laid at the next frame's start as a
 /// stroke's step is ([_BrushEditOverlay._stepAtTheNextFrame]): in a frame
