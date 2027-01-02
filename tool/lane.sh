@@ -1530,7 +1530,7 @@ gates() {
   tests_of_the_land "$p" > "$out/tests"
   (cd "$p" && TMP="$out/made" TEMP="$out/made" TMPDIR="$out/made" \
     ANICEL_WHOLE="착지의 관문 — $name" step tests bash "$ROOT/tool/run.sh" affected_tests \
-    --files-from "$out/tests" --outside-the-line) > "$out/architecture" 2>&1 &
+    --files-from "$out/tests" --red-words "$out/words" --outside-the-line) > "$out/architecture" 2>&1 &
   architecture=$!
   wait "$analyze"; analyzed=$?
   wait "$architecture"; tested=$?
@@ -1541,6 +1541,8 @@ gates() {
   mkdir -p "$p/build"
   cp "$out/analyze" "$p/build/lane-analyze.log"
   cp "$out/architecture" "$p/build/lane-architecture.log"
+  rm -f "$p/build/lane-red-words"
+  [ ! -s "$out/words" ] || cp "$out/words" "$p/build/lane-red-words"
   rm -rf "$out"
   # A red gate says both exit codes. 저장 2026-12-01 (card
   # a-gate-red-with-every-test-passing-keeps-no-exit-code): the Surface's
@@ -1553,6 +1555,9 @@ gates() {
   if [ "$analyzed" -ne 0 ]; then
     tail -20 "$p/build/lane-analyze.log" >&2
     die "analyze is not clean — this is refusal 3; the whole log: $p/build/lane-analyze.log"
+  fi
+  if [ "$tested" -ne 0 ] && [ "${3:-}" = land ] && red_as_the_trunk_is "$name" "$p/build/lane-red-words"; then
+    tested=0
   fi
   if [ "$tested" -ne 0 ]; then
     reds="$(grep -a '^\[affected\] RED ' "$p/build/lane-architecture.log")"
@@ -1573,6 +1578,63 @@ gates() {
   analyze_is_clean "$p" "$tree"
   still_landing
   crate_gate "$name" "$p"
+}
+
+# Whether the trunk is red by itself with every word in $2 — each red test of
+# the lane at $1, by its file, its name and its reason (affected_tests'
+# `--red-words`) — asked of the trunk as it stands, in a checkout of its own
+# beside the landing's. Then the red is none of the lane's: it lands, and the
+# board and the control tower are told what stands red under everybody.
+# ⛔A FILE IS NOT ENOUGH, NOR A TEST'S NAME (관제 2027-01-02: 「파일이 아니라
+# 시험의 이름과 실패의 말로 견주어야」): that morning one file held a red of the
+# trunk's, 318 pixels off, and two of the lane that stood here, 404 and 948.
+# A red that gives no reason is the lane's.
+red_as_the_trunk_is() {
+  local name="$1" words="$2" place at log theirs mine
+  place="$(landing_place)"
+  [ -n "$place" ] && [ -s "$words" ] && ! grep -q $'\t$' "$words" || return 1
+  at="$place-trunk" log="$place-trunk/build/lane-architecture.log"
+  echo "lane: the red tests are asked of $TRUNK as it stands"
+  [ -f "$at/.git" ] || git -C "$ROOT" worktree add --detach "$at" "$TRUNK" >/dev/null 2>&1 \
+    || { echo "lane: ⚠️no checkout of it could be made at $at"; return 1; }
+  git -C "$at" checkout -q --force --detach "$(git -C "$ROOT" rev-parse "$TRUNK")" \
+    || { echo "lane: ⚠️$at could not stand on it"; return 1; }
+  mkdir -p "$at/build"
+  theirs="$at/build/lane-red-words"
+  rm -f "$theirs"
+  (furnish "$at") >/dev/null 2>&1 || echo "lane: it is asked with what is here"
+  cut -f1 "$words" | sort -u >"$at/build/tests-red"
+  ! (cd "$at" && bash "$ROOT/tool/run.sh" affected_tests --no-cache --outside-the-line \
+    --files-from "$at/build/tests-red" --red-words "$theirs") >"$log" 2>&1 \
+    || { echo "lane: $TRUNK is green in them"; return 1; }
+  [ -s "$theirs" ] || { echo "lane: $TRUNK is not red in them, or came to no answer: $log"; return 1; }
+  mine="$(comm -23 <(sort -u "$words") <(sort -u "$theirs"))"
+  if [ -n "$mine" ]; then
+    echo "lane: of the red tests, not the trunk's:" >&2
+    cut -c1-300 <<<"$mine" >&2
+    return 1
+  fi
+  echo "lane: ⚠️$TRUNK is red by itself, in the same words — not work/$name's, and it is not held for it:"
+  cut -c1-300 "$words"
+  red_trunk_told "$words"
+}
+
+# Tells the board, and the control tower, that the trunk stands red with $1
+# (red_as_the_trunk_is) — once for the same words.
+red_trunk_told() {
+  local sum line; sum="$(sort -u "$1" | cksum | tr ' ' '-')"
+  ! grep -qxF "$sum" "$MACHINE_FOLDER/red_trunk_told" 2>/dev/null && [ -n "${ANICEL_BOARD:-}" ] || return 0
+  line="$(mktemp "${TMPDIR:-/tmp}/lane-red-trunk.XXXXXX")"
+  printf '{"kind":"item","id":"master-stands-red-%s","title":"master 에 빨강이 서 있다","at":"할 일","owner":"관제","from":"보드/인프라","to":"관제","note":"🔴%s 가 홀로도 빨갛다: %s. 착지하는 레인의 것이 아니라 그 레인은 지나갔다. 그 빨강을 만든 착지의 주인이 고친다."}\n' \
+    "$(git -C "$ROOT" rev-parse --short=9 "$TRUNK")" "$(git -C "$ROOT" rev-parse --short=9 "$TRUNK")" \
+    "$(cut -c1-300 "$1" | sed 's/[\\"]/\\&/g; s/\t/ · /g' | paste -sd'|' | sed 's/|/ ∥ /g')" >"$line"
+  if bash "$ROOT/tool/run.sh" board_say "$ANICEL_BOARD" "$line" >/dev/null 2>&1; then
+    mkdir -p "$MACHINE_FOLDER" && echo "$sum" >>"$MACHINE_FOLDER/red_trunk_told"
+  else
+    echo "lane: ⚠️the board was not told that $TRUNK stands red: $line"
+    return 0
+  fi
+  rm -f "$line"
 }
 
 # 📏EVERY STEP OF A LANDING IS ON ONE LIST (tool/landing_steps.tsv says

@@ -101,8 +101,15 @@ void main() {
       records.keep(
         checked: 'm2',
         reds: {'test/a_test.dart': (sha: 'm2', name: 'fold-the-groups')},
+        words: {
+          'test/a_test.dart': {'it holds — Actual: <3>\t"said"'},
+          'test/flaky_test.dart': {'late'},
+        },
       );
       expect((records.checked, records.green), ('m2', 'm1'));
+      expect(records.words, {
+        'test/a_test.dart': {'it holds — Actual: <3>\t"said"'},
+      });
       expect(records.reds, {
         'test/a_test.dart': (sha: 'm2', name: 'fold-the-groups'),
       });
@@ -110,6 +117,7 @@ void main() {
       records.keep(checked: 'm3', reds: {});
       expect((records.checked, records.green), ('m3', 'm3'));
       expect(records.reds, isEmpty);
+      expect(records.words, isEmpty);
     });
 
     test('a miss is added to those before it', () {
@@ -153,10 +161,33 @@ void main() {
   test("a red on master holds a lane back only when the lane doesn't carry "
       'the landing that made it', () {
     const made = (sha: 'm2', name: 'fold-the-groups');
-    final reds = {'test/a_test.dart': made};
-    expect(redOnMaster('test/a_test.dart', reds, (sha) => sha == 'm2'), made);
-    expect(redOnMaster('test/a_test.dart', reds, (_) => false), isNull);
-    expect(redOnMaster('test/b_test.dart', reds, (_) => true), isNull);
+    const envelope = 'the envelope — Actual: <318>';
+    final master = (
+      reds: {'test/a_test.dart': made},
+      words: {
+        'test/a_test.dart': {envelope, 'the sheet — Actual: <7>'},
+      },
+    );
+    Landing? of(String file, List<String> words, {bool carried = true}) =>
+        redOnMaster(file, words, master, (sha) => carried && sha == 'm2');
+    expect(of('test/a_test.dart', [envelope]), made);
+    expect(of('test/a_test.dart', [envelope], carried: false), isNull);
+    expect(of('test/b_test.dart', [envelope]), isNull);
+    expect(
+      of('test/a_test.dart', [envelope, 'the conte — Actual: <948>']),
+      isNull,
+      reason: '🚨a second red of the same file is the lane\'s (관제 2027-01-02)',
+    );
+    expect(
+      of('test/a_test.dart', ['the envelope — Actual: <404>']),
+      isNull,
+      reason: '🚨and the same test with another number',
+    );
+    expect(
+      of('test/a_test.dart', const []),
+      isNull,
+      reason: 'and a red that names no test',
+    );
   });
 
   test('a red stands as many imports from the change as its reach needs', () {

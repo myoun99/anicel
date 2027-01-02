@@ -270,6 +270,14 @@ if [ "$(basename "$1")" = affected_tests.dart ]; then
   # A gate's structure tests (gates, lane.sh): what flutter would be asked.
   case " $* " in *" --outside-the-line "*)
     echo "$(basename "$PWD") ${ANICEL_WHOLE:-no reason}" >> "$LANE_TEST_LOG.structure"
+    # Red in LANE_TEST_WORDS — in the trunk's own checkout, LANE_TEST_TRUNK_WORDS
+    # — it writes them where `--red-words` says.
+    words= prev=; for a in "$@"; do [ "$prev" = --red-words ] && words="$a"; prev="$a"; done
+    case "$PWD" in
+      *-trunk) said="${LANE_TEST_TRUNK_WORDS:-}"; echo "$(git rev-parse HEAD)" >> "$LANE_TEST_LOG.trunk" ;;
+      *) said="${LANE_TEST_WORDS:-}" ;;
+    esac
+    [ -z "$said" ] || { printf '%b' "$said" > "$words"; echo "[affected] RED $(head -1 "$words" | tr '\t' ' ')"; exit 1; }
     exec flutter test --no-pub test/architecture ;;
   esac
   shift; echo "$(basename "$PWD") $*" >> "$LANE_TEST_LOG.affected"
@@ -1230,6 +1238,33 @@ has "come to no answer, they are the land's to ask, as they were" "$O" "came to 
 has "which refuses it" "$O" "ran no test in gate"
 check "and it is not landed" "$(went eng5)" stands
 for l in eng3 eng5; do quiet "$E/home" drop "$l"; done; rm -f "$E/cache/anicel/landing_place"; git -C "$E/home" worktree prune
+say "T7 THE TRUNK'S OWN RED HOLDS NO LANE: a red test is asked of the trunk, and only one red there in the same words is the trunk's"
+echo "$E/place7" > "$E/cache/anicel/landing_place"; unset ANICEL_BOARD
+A7='test/a_test.dart\tthe envelope — Expected: <0> Actual: <318>\n' B7='test/a_test.dart\tthe sheet — Expected: <0> Actual: <404>\n'
+trunk7() { quiet "$E/home" open "$1"; commit "$HW/lane-$1" "$1.txt" "$1"; }
+trunk7 red1; WAS7="$(git -C "$E/home" rev-parse master)"; rm -f "$LANE_TEST_LOG.board"
+O=$(ANICEL_BOARD=here LANE_TEST_WORDS="$A7" LANE_TEST_TRUNK_WORDS="$A7" out "$E/home" land red1)
+has "red in the trunk's words alone, it lands" "$O" "merged work/red1"
+has "and is told whose the red is" "$O" "master is red by itself, in the same words — not work/red1's"
+check "🚨the trunk was asked as it stood before the lane" "$(cat "$LANE_TEST_LOG.trunk")" "$WAS7"
+has "and the board is told of it, to the control tower" "$(cat "$LANE_TEST_LOG.board" 2>/dev/null)" '"to":"관제","note":"🔴'
+check "in a line any reader takes" "$(node -e 'const fs=require("fs");console.log(JSON.parse(fs.readFileSync(0,"utf8")).note.includes("<318>"))' < "$LANE_TEST_LOG.board" 2>&1)" true
+trunk7 red2
+O=$(ANICEL_BOARD=here LANE_TEST_WORDS="$A7$B7" LANE_TEST_TRUNK_WORDS="$A7" out "$E/home" land red2)
+has "🚨a second red of the same file is the lane's" "$O" "the architecture gate is red"
+has "and is named, apart from the trunk's" "$O" "not the trunk's: test/a_test.dart"
+check "the board hears the same red once" "$(wc -l < "$LANE_TEST_LOG.board" | tr -d ' ')" 1
+O=$(LANE_TEST_WORDS="$B7" LANE_TEST_TRUNK_WORDS="${B7/404/318}" out "$E/home" land red2)
+has "🚨the same test with another number is the lane's" "$O" "the architecture gate is red"
+O=$(LANE_TEST_WORDS="$A7" out "$E/home" land red2)
+has "green on the trunk, it is the lane's" "$O" "the architecture gate is red"
+O=$(LANE_TEST_WORDS='test/a_test.dart\t\n' LANE_TEST_TRUNK_WORDS='test/a_test.dart\t\n' out "$E/home" land red2)
+has "and so is a red that gives no reason" "$O" "the architecture gate is red"
+rm -f "$E/cache/anicel/landing_place"
+O=$(LANE_TEST_WORDS="$A7" LANE_TEST_TRUNK_WORDS="$A7" out "$E/home" land red2)
+has "and any, where no landing's place is named" "$O" "the architecture gate is red"
+quiet "$E/home" drop red2; git -C "$E/home" worktree prune
+
 say "T3 A WHOLE RUN HAS A REASON, AND A BUNDLE LEAVES SMALL"
 quiet "$E/home" open whole; mkdir -p "$HW/lane-whole/packages/gpu_engine/rust"
 commit "$HW/lane-whole" packages/gpu_engine/rust/w.rs "a lane that would ask them all"

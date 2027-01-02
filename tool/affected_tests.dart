@@ -38,6 +38,8 @@
 //   bash tool/run.sh affected_tests --concurrency 4   # fewer than its turn gives
 //   bash tool/run.sh affected_tests --no-cache        # run the record's greens too
 //   bash tool/run.sh affected_tests --reds-to <file>  # write the reds there
+//   bash tool/run.sh affected_tests --red-words <file>  # each red test and
+//                                                     # its reason, there
 //   bash tool/run.sh affected_tests --first-in-line   # the wide check's own
 //   bash tool/run.sh affected_tests --when-free       # its own, unasked
 //   bash tool/run.sh affected_tests --twin <checkout>  # a second compiler there
@@ -315,6 +317,17 @@ const kNearImports = 1;
   );
 }
 
+/// What of [asked] — the tests near a change — the near run asks however many
+/// tests import what changed ([withoutTheHubs]): the files of the Impeller
+/// tester ([impellerTagMarker]). A run by hand shows one green with its tests
+/// skipped, so nobody but a gate sees it red (관제 2027-01-02: 「닿으면 언제나
+/// 관문이 묻게」 — one of the ten went red on master that morning, left out
+/// for a hub). [read] answers null of a file the change took away.
+Iterable<String> neverSpared(
+  Iterable<String> asked,
+  String? Function(String path) read,
+) => asked.where((test) => kindOf(read(test) ?? '') == BatchKind.impeller);
+
 /// How many imports from [kTestConfig] a change may stand and still be
 /// every suite's in the near run: none — the config file alone, which
 /// [forcesFullRun] already runs everything for. 🗣️유저 2026-10-20,
@@ -492,6 +505,7 @@ Future<void> main(List<String> args) async {
       if (arg.endsWith('_test.dart')) arg.replaceAll('\\', '/'),
   ];
   final redsTo = _flagValue(args, '--reds-to');
+  final wordsTo = _flagValue(args, '--red-words');
   final listed = _flagValue(args, '--files-from');
   // Where the caller stands, before the run moves to the repository root.
   final list = listed == null ? null : File(listed).absolute;
@@ -545,6 +559,7 @@ Future<void> main(List<String> args) async {
       useCache: useCache,
       changed: changed.where(isSuite).toSet(),
       redsTo: redsTo,
+      wordsTo: wordsTo,
       inTheLine: turn.inTheLine,
       firstInLine: turn.first,
       lastInLine: turn.last,
@@ -595,15 +610,22 @@ Future<void> main(List<String> args) async {
           limit: few,
         );
 
+  String read(String path) => File(path).readAsStringSync();
+  Set<String> by(Map<String, Set<String>> imports) => selectTests(
+    changed: changed,
+    tests: tests,
+    imports: imports,
+    read: read,
+    within: within,
+    configWithin: configWithin,
+  );
   final selected = {
-    ...selectTests(
-      changed: changed,
-      tests: tests,
-      imports: spared?.imports ?? imports,
-      read: (path) => File(path).readAsStringSync(),
-      within: within,
-      configWithin: configWithin,
-    ),
+    ...by(spared?.imports ?? imports),
+    if (spared != null)
+      ...neverSpared(
+        by(imports),
+        (path) => File(path).existsSync() ? read(path) : null,
+      ),
     ...named,
   };
 
@@ -808,11 +830,11 @@ List<String> redsAtTheEnd(
         'did not end, or never began'}',
 ];
 
-/// [whyRed] of the report in the file [report], and nothing where there is
+/// [redWords] of the report in the file [report], and nothing where there is
 /// none to read.
-Map<String, String> _whyRedIn(File report, {required String root}) {
+Map<String, List<String>> _redWordsIn(File report, {required String root}) {
   try {
-    return whyRed(report.readAsStringSync(), root: root);
+    return redWords(report.readAsStringSync(), root: root);
   } on FileSystemException {
     return const {};
   }
@@ -1424,6 +1446,7 @@ Future<int> _runTests(
   bool useCache = true,
   required Set<String> changed,
   String? redsTo,
+  String? wordsTo,
   bool inTheLine = true,
   bool firstInLine = false,
   bool lastInLine = false,
@@ -1489,8 +1512,8 @@ Future<int> _runTests(
   // red there, and those of the files that were green alone after.
   final redInBundle = <String>{};
   final bundledReds = <({String path, String name})>[];
-  // Why each file was red, by the last run that says so ([redsAtTheEnd]).
-  final reasons = <String, String>{};
+  // What each file was red with, by the last run that says so ([redWords]).
+  final words = <String, List<String>>{};
   // Each file's bundle, in the order it ran: a batch's entries are gone as
   // it ends ([placeInBundle] says why the census needs them).
   final bundleOf = <String, List<String>>{};
@@ -1733,7 +1756,7 @@ Future<int> _runTests(
           redInBundle.addAll(stood);
         }
       }
-      reasons.addAll(_whyRedIn(report, root: root));
+      words.addAll(_redWordsIn(report, root: root));
       slow.addAll(_slowIn(report, root: root));
       skipped += result.skipped;
       if (result.exitCode != 0) exits[i] = result.exitCode;
@@ -1768,7 +1791,7 @@ Future<int> _runTests(
     for (final files in rerunsOf(reds, stoodInCut)) {
       await runAll(files, (i, report, result, root, _) {
         again.addAll(_recordBatch(report, null, root: root));
-        reasons.addAll(_whyRedIn(report, root: root));
+        words.addAll(_redWordsIn(report, root: root));
       });
     }
     // ⚠️「The same inputs」 is measured after the second run, not assumed
@@ -1839,7 +1862,11 @@ Future<int> _runTests(
         '${(unkeyed.toList()..sort()).join(', ')}.');
   }
   final held = <String>{};
-  final onMaster = MasterRecords.of(Platform.environment)?.reds ?? const {};
+  final records = MasterRecords.of(Platform.environment);
+  final onMaster = (
+    reds: records?.reds ?? const <String, Landing>{},
+    words: records?.words ?? const <String, Set<String>>{},
+  );
   final fromMaster = <String, Landing>{};
   bool forgiven(String file) {
     if (flaky.contains(file) || lostIsolation.contains(file)) return true;
@@ -1847,7 +1874,8 @@ Future<int> _runTests(
       held.add(file);
       return true;
     }
-    if (redOnMaster(file, onMaster, _carries) case final landing?) {
+    final said = words[file] ?? const [];
+    if (redOnMaster(file, said, onMaster, _carries) case final landing?) {
       fromMaster[file] = landing;
       return true;
     }
@@ -1887,6 +1915,11 @@ Future<int> _runTests(
       )
       case final reds?) {
     _sayReds(redsTo, reds);
+    if (wordsTo != null) {
+      File(wordsTo).writeAsStringSync(
+        wordsSaid({for (final red in reds) red: words[red] ?? const []}),
+      );
+    }
   }
 
   _warnSlow(slow, onGitHub: Platform.environment['GITHUB_ACTIONS'] == 'true');
@@ -1922,7 +1955,7 @@ Future<int> _runTests(
   }
   redsAtTheEnd([
     for (final i in failed) ...?runsOf[i - 1],
-  ], forgiven, reasons).forEach(_report);
+  ], forgiven, whyRed(words)).forEach(_report);
   return nowhere.isNotEmpty && worst == 0 ? 1 : worst;
 }
 

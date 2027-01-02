@@ -313,17 +313,12 @@ List<({String path, String name})> redTests(
   ];
 }
 
-/// Each file [report] has a red test of, by its path from [root]: that
-/// test's name and the first of its reason, on one line of [width] letters
-/// at most.
-Map<String, String> whyRed(
-  String report, {
-  required String root,
-  int width = 300,
-}) {
+/// Each file [report] has a red test of, by its path from [root]: each of
+/// its red tests in turn, by name and the first of its reason, on one line.
+Map<String, List<String>> redWords(String report, {required String root}) {
   final read = readReport(report);
   final prefix = _prefixOf(root);
-  final why = <String, String>{};
+  final words = <String, List<String>>{};
   for (final test in read.tests) {
     if (!test.red) continue;
     final path = _fromRoot(read.paths[test.suite] ?? '?', prefix);
@@ -331,14 +326,38 @@ Map<String, String> whyRed(
     final name = test.name.startsWith('$path ')
         ? test.name.substring(path.length + 1)
         : test.name;
-    final line = '$name — ${_reasonOf(test)}';
-    why.putIfAbsent(
-      path,
-      () => line.length <= width ? line : '${line.substring(0, width)}…',
-    );
+    (words[path] ??= []).add('$name — ${_reasonOf(test)}');
   }
-  return why;
+  return words;
 }
+
+/// [words] — each red file's ([redWords]) — as `--red-words` keeps them: a
+/// line for each red test, its file before a tab. A file red with no test
+/// to name stands with no words, which no other red's are.
+String wordsSaid(Map<String, List<String>> words) => [
+  for (final MapEntry(key: file, value: said) in words.entries)
+    for (final line in said.isEmpty ? const [''] : said) '$file\t$line\n',
+].join();
+
+/// What [wordsSaid] wrote, each file's.
+Map<String, Set<String>> wordsRead(String text) {
+  final words = <String, Set<String>>{};
+  for (final line in const LineSplitter().convert(text)) {
+    if (line.split('\t') case [final file, ...final said]) {
+      (words[file] ??= {}).add(said.join('\t'));
+    }
+  }
+  return words;
+}
+
+/// The first of each file's [words] ([redWords]), in [width] letters at most.
+Map<String, String> whyRed(
+  Map<String, List<String>> words, {
+  int width = 300,
+}) => {
+  for (final MapEntry(key: path, value: [line, ...]) in words.entries)
+    path: line.length <= width ? line : '${line.substring(0, width)}…',
+};
 
 /// What [test] was red for, its lines laid in one: what was thrown, where
 /// flutter wrote it out, past the frame and the sentence before it.

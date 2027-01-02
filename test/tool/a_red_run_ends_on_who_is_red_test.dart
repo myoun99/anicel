@@ -43,7 +43,7 @@ void main() {
 
   test('a red file is told with its first red test and the first of its '
       'reason, on one line', () {
-    final why = whyRed(
+    final words = redWords(
       reportOf([
         (file: 'test/a_test.dart', name: 'holds', error: null, print: null),
         (
@@ -61,14 +61,27 @@ void main() {
       ]),
       root: root,
     );
-    expect(why, {
-      'test/b_test.dart':
-          "no record is asked — Expected: empty Actual: ['lib/x.dart:111']",
-    });
+    const first =
+        "no record is asked — Expected: empty Actual: ['lib/x.dart:111']";
+    expect(whyRed(words), {'test/b_test.dart': first});
+    expect(
+      words,
+      {
+        'test/b_test.dart': [first, 'red after it — late'],
+      },
+      reason: 'and every red test of it is known, for master to be asked',
+    );
+    expect(
+      wordsRead(wordsSaid(words)),
+      {
+        'test/b_test.dart': {first, 'red after it — late'},
+      },
+      reason: 'what one run writes another reads',
+    );
   });
 
   test("a widget test's is what flutter wrote out, and not 「see above」", () {
-    final why = whyRed(
+    final words = redWords(
       reportOf([
         (
           file: 'test/c_test.dart',
@@ -83,7 +96,7 @@ void main() {
       ]),
       root: root,
     );
-    expect(why, {
+    expect(whyRed(words), {
       'test/c_test.dart':
           'it comes — TimeoutException after 0:01:00: never came',
     });

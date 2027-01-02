@@ -144,6 +144,7 @@ class MasterRecords {
   MasterRecords(String folder)
     : _check = File('$folder/master_check.tsv'),
       _reds = File('$folder/master_reds.tsv'),
+      _words = File('$folder/master_red_words.tsv'),
       _misses = File('$folder/near_misses.tsv');
 
   /// The records of this machine, or null when it names no folder.
@@ -154,6 +155,7 @@ class MasterRecords {
 
   final File _check;
   final File _reds;
+  final File _words;
   final File _misses;
 
   Map<String, String> _read(File file) {
@@ -177,20 +179,31 @@ class MasterRecords {
         key: (sha: sha, name: name),
   };
 
+  /// What each file red on master is red with there ([redWords]).
+  Map<String, Set<String>> get words => {
+    for (final MapEntry(:key, :value) in _read(_words).entries)
+      key: {...(jsonDecode(value) as List).cast<String>()},
+  };
+
   /// Each red the near run let through (`<landing sha> <file>`) → how far
   /// it stood, or `-` when no import reached it.
   Map<String, String> get misses => _read(_misses);
 
-  /// Keeps a check of [checked]: its [reds], and [checked] as green when
-  /// there are none and [android] is not red.
+  /// Keeps a check of [checked]: its [reds], the [words] each is red with,
+  /// and [checked] as green when there are none and [android] is not red.
   void keep({
     required String checked,
     required Map<String, Landing> reds,
+    Map<String, Set<String>> words = const {},
     bool android = true,
   }) {
     updatePairs(_reds, (_) => {
       for (final MapEntry(:key, :value) in reds.entries)
         key: '${value.sha} ${value.name}',
+    });
+    updatePairs(_words, (_) => {
+      for (final MapEntry(:key, :value) in words.entries)
+        if (reds.containsKey(key)) key: jsonEncode([...value]),
     });
     updatePairs(_check, (known) => {
       ...known,
@@ -205,17 +218,32 @@ class MasterRecords {
 }
 
 /// The landing [file] is red on master since, when [carries] says this
-/// checkout holds that landing — a red the checkout's own change did not
-/// make (🗣️Q8: 「master 에 이미 있는 빨강은 목록으로 표시해 다른 레인의 착지
+/// checkout holds that landing and the file is red here with nothing it is
+/// not red with there: each of [words] — its red tests, by name and reason
+/// ([redWords]) — is among master's. Then it is a red the checkout's own
+/// change did not make (🗣️Q8: 「master 에 이미 있는 빨강은 목록으로 표시해 다른 레인의 착지
 /// 전 검사가 남의 빨강으로 막히지 않게」, 관제's answer the user took).
+///
+/// ↩️The file alone was asked (관제 2027-01-02: 「파일이 아니라 시험의 이름과
+/// 실패의 말로 견주어야」): that morning one file held a red of master's, 318
+/// pixels off, and two of the lane that stood at the gate, 404 and 948.
 Landing? redOnMaster(
   String file,
-  Map<String, Landing> reds,
+  Iterable<String> words,
+  MasterReds master,
   bool Function(String sha) carries,
 ) {
-  final landing = reds[file];
-  return landing != null && carries(landing.sha) ? landing : null;
+  final landing = master.reds[file];
+  if (landing == null || !carries(landing.sha) || words.isEmpty) return null;
+  final there = master.words[file] ?? const <String>{};
+  return words.every(there.contains) ? landing : null;
 }
+
+/// What is red on master: each file's landing, and what it is red with.
+typedef MasterReds = ({
+  Map<String, Landing> reds,
+  Map<String, Set<String>> words,
+});
 
 /// How many imports from [test] the first of [changed] stands — by its
 /// own reach within that many ([Reaches]) — or null when none is reached.
@@ -323,7 +351,10 @@ Future<int> _check(
   final twin = await _laneAt(root, head, name: kTwinLane);
   final known = records.reds;
   final android = _androidAt(root, head);
+  final said = File('${Directory.systemTemp.path}/master-check-$pid.words');
   final red = await _redsAt(root, lane, stands, [
+    '--red-words',
+    said.path,
     '--wide',
     '--base',
     checked,
@@ -331,6 +362,8 @@ Future<int> _check(
     twin,
     ...known.keys.where((file) => File('$lane/$file').existsSync()),
   ]);
+  final words = wordsRead(said.readAsStringSync());
+  said.deleteSync();
   final fresh = red.difference(known.keys.toSet());
   final away = _distances(lane, fresh);
   final found = await culprits(fresh, landings.length, (i, files) async {
@@ -352,7 +385,7 @@ Future<int> _check(
   };
   final compiles = await android;
   records
-    ..keep(checked: head, reds: reds, android: compiles)
+    ..keep(checked: head, reds: reds, words: words, android: compiles)
     ..noteMisses(misses);
   for (final file in known.keys) {
     if (!red.contains(file)) _say('✅green again: $file');

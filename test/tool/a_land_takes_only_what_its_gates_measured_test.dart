@@ -67,7 +67,17 @@ void main() {
         contains(
           r'step tests bash "$ROOT/tool/run.sh" affected_tests \'
           '\n'
-          r'    --files-from "$out/tests" --outside-the-line)',
+          r'    --files-from "$out/tests" --red-words "$out/words" '
+          '--outside-the-line)',
+        ),
+      );
+      // 관제 2027-01-02: a red of the trunk's own, in the same words, takes no
+      // lane down — asked by a land alone, and by nothing else here.
+      expect(
+        all,
+        contains(
+          r'if [ "$tested" -ne 0 ] && [ "${3:-}" = land ] '
+          r'&& red_as_the_trunk_is "$name" "$p/build/lane-red-words"; then',
         ),
       );
       expect(all, contains(r'tests_of_the_land "$p" > "$out/tests"'));
