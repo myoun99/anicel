@@ -170,8 +170,11 @@ void main() {
           0,
           reason: 'the cut after it gives way as to its end line',
         );
-        expect(blocks(s, one, row).keys, [0, end + 2]);
-        expect(blocks(s, one, row)[end + 2], was[end + 2]);
+        expect(
+          blocks(s, one, row),
+          past == 'one' ? was : {0: was[end + 2]},
+          reason: 'the first panel reaches back to where the cut starts',
+        );
         expect(uncovered(s, one, row), isEmpty);
         expect(uncovered(s, two, there), isEmpty);
         expect(s.historyManager.undoCount, steps + 1);
