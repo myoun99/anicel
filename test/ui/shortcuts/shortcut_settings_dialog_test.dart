@@ -757,10 +757,27 @@ void main() {
         .first;
     ScrollPosition sideways(WidgetTester tester) =>
         tester.state<ScrollableState>(sidewaysScroller).position;
-    RenderParagraph nameOf(WidgetTester tester, Finder row) =>
-        tester.renderObject<RenderParagraph>(
-          find.descendant(of: row, matching: find.byType(EllipsisText)).first,
-        );
+    /// The first element under [row] that [is_] it, looked for in the row
+    /// alone: a finder walks the whole window, and the rows are hundreds in
+    /// each language of each preset — eighteen minutes of a wide check.
+    Element within(Element row, bool Function(Widget widget) is_) {
+      Element? found;
+      void visit(Element element) {
+        if (found != null) return;
+        if (is_(element.widget)) {
+          found = element;
+        } else {
+          element.visitChildren(visit);
+        }
+      }
+
+      row.visitChildren(visit);
+      return found!;
+    }
+
+    RenderParagraph nameOf(Element row) =>
+        within(row, (widget) => widget is EllipsisText).renderObject!
+            as RenderParagraph;
 
     /// Presses open every fold shut in the list's view, one at a time.
     Future<void> openShutFolds(WidgetTester tester) async {
@@ -784,14 +801,14 @@ void main() {
     }
 
     /// Every action row [bindings] lists, each laid out in turn and handed
-    /// to [each]: every shelf of the column picked — [shelfLaid] told —
+    /// to [each] with the view it stands in: every shelf of the column picked — [shelfLaid] told —
     /// every fold shut opened, and the list scrolled down a view at a time,
     /// as it builds only what it shows.
     Future<void> everyRow(
       WidgetTester tester,
       EditorShortcutBindings bindings, {
       required void Function(ShortcutShelf shelf) shelfLaid,
-      required void Function(String id, Finder row) each,
+      required void Function(String id, Element row, Rect view) each,
     }) async {
       final ids = {for (final row in bindings.definitions) row.id};
       final down = find
@@ -817,9 +834,11 @@ void main() {
           await tester.pump();
           for (var turn = 0; turn < 200; turn += 1) {
             await openShutFolds(tester);
-            for (final id in rows.evaluate().map(idOf)) {
+            final view = tester.getRect(sidewaysScroller);
+            for (final row in rows.evaluate()) {
+              final id = idOf(row);
               if (ids.contains(id) && seen.add(id)) {
-                each(id, find.byKey(ValueKey<String>('shortcut-row-$id')));
+                each(id, row, view);
               }
             }
             final at = tester.state<ScrollableState>(down).position;
@@ -890,14 +909,19 @@ void main() {
               reason: '$held, ${shelf.name}: the list does not scroll '
                   'sideways',
             ),
-            each: (id, row) {
-              final name = nameOf(tester, row);
+            each: (id, row, view) {
+              final name = nameOf(row);
               names[id] = name.size.width;
               expect(linesOf(name), 1, reason: '$held, $id: one line');
-              final view = tester.getRect(sidewaysScroller);
-              final reset = tester.getRect(
-                find.byKey(ValueKey<String>('shortcut-reset-$id')),
-              );
+              final button =
+                  within(
+                        row,
+                        (widget) =>
+                            widget.key ==
+                            ValueKey<String>('shortcut-reset-$id'),
+                      ).renderObject!
+                      as RenderBox;
+              final reset = button.localToGlobal(Offset.zero) & button.size;
               expect(
                 reset.left >= view.left && reset.right <= view.right,
                 isTrue,
@@ -996,7 +1020,7 @@ void main() {
             reason: '⛔premise: the row alone, so the list is its width',
           );
           expect(
-            nameOf(tester, row).size.width,
+            nameOf(tester.element(row)).size.width,
             closeTo(floor, 0.01),
             reason: '$held: the name at its floor',
           );
