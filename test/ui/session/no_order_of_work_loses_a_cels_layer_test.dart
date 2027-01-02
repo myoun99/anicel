@@ -27,8 +27,6 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/import/import_destination.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
-import 'package:anicel/src/models/layer_folder.dart'
-    show folderStructureProblem;
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_sections.dart'
@@ -382,12 +380,9 @@ class _Hand {
   /// — once it is over: one that reads a file is a while at it.
   (Held, Held) _stepped(Held before, int from) {
     _canvasFollows();
-    if (_aPanelIsPastItsCut) {
-      return _takenAtOnceBack(before, from);
-    }
     _expectRidersOnTheirBases();
     for (final cut in cuts) {
-      expect(folderStructureProblem(cut.layers), isNull, reason: '${cut.id}');
+      expect(rowsStandWhole(cut.layers), isTrue, reason: '${cut.id}');
       for (final row in cut.layers) {
         for (final MapEntry(key: at, value: block) in row.timeline.entries) {
           if (block.frameId case final cel?) {
@@ -444,18 +439,6 @@ class _Hand {
   /// last press left them.
   final _ofOneBank = <LayerId>{};
 
-  /// ⚠️A panel left past its cut's end by a drawing's block carried onto the
-  /// conte and away again: a file opens with it laid inside, so what is
-  /// saved is not what was there (card a-conte-panel-is-left-past-its-cuts-
-  /// end, 1.0.1 too — no picture is lost). Once that is closed, this goes.
-  bool get _aPanelIsPastItsCut => cuts.any(
-    (cut) => cut.layers.any(
-      (row) =>
-          row.kind == LayerKind.storyboard &&
-          row.timeline.keys.any((start) => start >= cut.duration),
-    ),
-  );
-
   /// A row riding another rides one of its cut, and in each cut it is linked
   /// into the row that one is there — but for a folder, which rides by the
   /// rows it holds where it holds any (F-139): each cut's are its own. And
@@ -498,22 +481,6 @@ class _Hand {
         }
       }
     }
-  }
-
-  /// The step just done undone, and drawn over, that no redo is of it — said
-  /// by the two being one.
-  (Held, Held) _takenAtOnceBack(Held before, int from) {
-    did.add('(taken back)');
-    while (s.historyManager.undoCount > from) {
-      s.undo();
-    }
-    _canvasFollows();
-    _expectHeld(before);
-    _held.removeWhere((steps, _) => steps > from);
-    while (s.historyManager.canRedo) {
-      _stroke();
-    }
-    return (before, before);
   }
 
   void _takeBack() {
@@ -1454,19 +1421,10 @@ class _Hand {
       if (row.kind.groupsLayers) row,
   ];
 
-  /// Drags [held], with what is chosen beside it, onto a row of its section.
-  ///
-  /// ⚠️A row let go on one of another section rides it, and the two stand
-  /// apart once a row comes between the sections (card
-  /// a-row-rides-a-base-of-another-section). Once that is closed, any row
-  /// will do.
+  /// Drags [held], with what is chosen beside it, onto any row.
   void _dragOntoAnother(LayerId held) {
     final rows = s.layers;
-    final section = timelineSectionForLayerKind(rows.byId(held)!.kind);
-    final onto = pick([
-      for (final Layer(:id, :kind) in rows)
-        if (timelineSectionForLayerKind(kind) == section) id,
-    ]);
+    final onto = pick([for (final row in rows) row.id]);
     s.layerRowDragVerbs
       ..beginLayerRowDrag(LayerRowSubject(held))
       ..updateLayerRowDropOnRow(
@@ -1479,16 +1437,10 @@ class _Hand {
 
   /// What a merge makes of two rows of the cut stood in, any two it takes —
   /// null where it takes none.
-  ///
-  /// ⚠️Two of one section: a drawing merged up into a direction row leaves
-  /// its riders on a base of another section, which come apart from it (card
-  /// a-row-rides-a-base-of-another-section). Once that is closed, any two.
   LayerMergePlan? _aMergeHere() {
     final rows = [
       for (final Layer(:id, :kind) in s.requireActiveCut.layers)
-        if (kind.acceptsBrushInput &&
-            timelineSectionForLayerKind(kind) == TimelineSection.drawing)
-          id,
+        if (kind.acceptsBrushInput) id,
     ]..shuffle(chance);
     for (final (at, one) in rows.indexed) {
       for (final other in rows.skip(at + 1)) {
