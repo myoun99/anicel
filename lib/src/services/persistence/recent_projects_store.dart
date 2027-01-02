@@ -36,15 +36,28 @@ class RecentProjectsStore {
       loadVersionedSettingsSync(
         filePath: filePath,
         version: version,
-        fromJson: RecentProjects.fromJson,
+        fromJson: _whereTheyLieNow,
       ) ??
       const RecentProjects();
 
   Future<void> save(RecentProjects projects) => saveVersionedSettings(
     filePath: filePath,
     version: version,
-    json: projects.toJson(),
+    json: {...projects.toJson(), _appFolder: ?movingAppFolder},
   );
+
+  static const String _appFolder = 'appFolder';
+
+  /// The list in [json], what lay in the app's own folder read from where
+  /// that folder is today ([movingAppFolder]).
+  static RecentProjects _whereTheyLieNow(Map<String, dynamic> json) {
+    final projects = RecentProjects.fromJson(json);
+    final was = json[_appFolder];
+    final now = movingAppFolder;
+    return was is String && now != null
+        ? projects.withAppFolderMoved(was: was, now: now)
+        : projects;
+  }
 }
 
 /// Records an open, in memory and on disk.

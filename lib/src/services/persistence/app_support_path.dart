@@ -95,6 +95,21 @@ String appSupportFilePath(String fileName) {
 /// by the runner before it answers (AppDelegate.swift, `AppSupportFolder`).
 String? platformAppSupportBase;
 
+/// The folder iOS keeps this app and all its files in; null where the
+/// platform is not one that moves it.
+///
+/// 🚨iOS may give an app another folder with each install, and carries the
+/// files over: a path kept from before names a place that is no more, and
+/// the same file is under the new one (card a-recent-project-is-listed-
+/// again-after-each-update-on-ios, seen on an iPad 2027-01-02).
+String? get movingAppFolder {
+  const support = '/Library/Application Support';
+  final base = platformAppSupportBase;
+  return base != null && base.endsWith(support)
+      ? base.substring(0, base.length - support.length)
+      : null;
+}
+
 /// [appSupportFilePath], except that a test run gets its own sandbox inside
 /// [testContainerFolder]: `<temp>/qa_test_container_<pid>/<sandbox>/<fileName>`.
 ///

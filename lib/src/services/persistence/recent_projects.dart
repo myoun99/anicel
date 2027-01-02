@@ -64,13 +64,16 @@ class RecentProject {
 
   String get name => displayName ?? fileNameOfPath(path);
 
-  RecentProject copyWith({bool? needsReconnect, String? folderBookmark}) =>
-      RecentProject(
-        path: path,
-        folderBookmark: folderBookmark ?? this.folderBookmark,
-        needsReconnect: needsReconnect ?? this.needsReconnect,
-        displayName: displayName,
-      );
+  RecentProject copyWith({
+    String? path,
+    bool? needsReconnect,
+    String? folderBookmark,
+  }) => RecentProject(
+    path: path ?? this.path,
+    folderBookmark: folderBookmark ?? this.folderBookmark,
+    needsReconnect: needsReconnect ?? this.needsReconnect,
+    displayName: displayName,
+  );
 
   Map<String, dynamic> toJson() => {
     'path': path,
@@ -211,6 +214,25 @@ class RecentProjects {
     ];
     return changed ? copyWith(entries: next) : this;
   }
+
+  /// The list as it reads where the app's own folder was [was] when it was
+  /// written and is [now]: a project that lay in it lies in it still, by
+  /// another path. ⛔Told by the folder the list was written under, never by
+  /// the look of a path: another app's folder is spelled the same way, and
+  /// its film of one name is another film.
+  RecentProjects withAppFolderMoved({
+    required String was,
+    required String now,
+  }) => was == now
+      ? this
+      : copyWith(
+          entries: [
+            for (final entry in entries)
+              // ⚠️Not where it begins: a picker says the same folder from
+              // `/private` on.
+              entry.copyWith(path: entry.path.replaceFirst('$was/', '$now/')),
+          ],
+        );
 
   RecentProjects without(String path) {
     if (!entries.any((entry) => entry.path == path)) {

@@ -132,6 +132,55 @@ void main() {
       expect(RecentProjectsStore(filePath: path).load(), list);
     });
 
+    group('🚨iOS gave the app another folder with an install', () {
+      const before = '/var/mobile/Containers/Data/Application/0A-11';
+      const after = '/var/mobile/Containers/Data/Application/0B-22';
+      const another = '/var/mobile/Containers/Data/Application/0C-33';
+      void livesIn(String folder) =>
+          platformAppSupportBase = '$folder/Library/Application Support';
+
+      setUp(() => livesIn(before));
+      tearDown(() => platformAppSupportBase = null);
+
+      test('a film in it is one row, opened before and after', () async {
+        // As a picker says it: the same folder, from `/private` on.
+        const film = 'Documents/film.anicel';
+        final store = RecentProjectsStore(filePath: path);
+        await store.save(
+          const RecentProjects().withOpened(
+            RecentProject(path: '/private$before/$film', folderBookmark: 'a'),
+          ),
+        );
+
+        livesIn(after);
+        final opened = store.load().withOpened(
+          RecentProject(path: '/private$after/$film', folderBookmark: 'b'),
+        );
+
+        expect(opened.entries.map((row) => row.path), [
+          '/private$after/$film',
+        ]);
+      });
+
+      test('⛔a film of the same name in another app\'s folder, or in none, '
+          'stays where it is', () async {
+        final elsewhere = [
+          '/private$another/Documents/film.anicel',
+          '/private/var/mobile/Library/Mobile Documents/film.anicel',
+        ];
+        final store = RecentProjectsStore(filePath: path);
+        await store.save(
+          RecentProjects(
+            entries: [for (final at in elsewhere) RecentProject(path: at)],
+          ),
+        );
+
+        livesIn(after);
+
+        expect(store.load().entries.map((row) => row.path), elsewhere);
+      });
+    });
+
     test('a missing file is an empty list, not an error', () {
       expect(
         RecentProjectsStore(filePath: '${dir.path}/none.json').load().entries,
