@@ -50,6 +50,7 @@ void main() {
     BrushTipMask? textureMask,
     double textureScale = 1,
     double textureDensity = 1,
+    bool textureOnStroke = false,
     BrushTextureMode textureMode = BrushTextureMode.multiply,
     BrushAntiAlias antiAlias = BrushAntiAlias.high,
     BrushDualView? dual,
@@ -72,6 +73,7 @@ void main() {
     textureMask: textureMask,
     textureScale: textureScale,
     textureDensity: textureDensity,
+    textureOnStroke: textureOnStroke,
     textureMode: textureMode,
     antiAlias: antiAlias,
     dual: dual,
@@ -137,6 +139,27 @@ void main() {
     'the paper\'s density': (
       [dab(0, textureMask: paper, textureDensity: 0.4)],
       [dab(0, textureMask: paper, textureDensity: 0.7)],
+    ),
+    'paper the whole stroke takes once': (
+      [
+        for (var at = 0; at < 4; at += 1)
+          dab(at, flow: 0.5, textureMask: paper, textureOnStroke: true),
+      ],
+      [
+        for (var at = 0; at < 4; at += 1)
+          dab(at, flow: 0.5, textureMask: paper),
+      ],
+    ),
+    'how much of it the whole stroke takes': (
+      [
+        dab(
+          0,
+          textureMask: paper,
+          textureOnStroke: true,
+          textureDensity: 0.4,
+        ),
+      ],
+      [dab(0, textureMask: paper, textureOnStroke: true)],
     ),
     'paper that cuts by height': (
       [

@@ -10,10 +10,11 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/sheet_marks.dart';
+import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_commit_builder.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
-import 'package:anicel/src/services/canvas_selection_shape.dart';
+import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/selection_clip.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
@@ -22,6 +23,7 @@ import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/selection_reads_spied.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 
 /// What a stroke running on over a sheet asks of the windows it comes to
@@ -65,10 +67,13 @@ void main() {
   late _Ground ground;
   late SheetStrokeAcross across;
 
-  void on(List<SheetWindow> windows) {
+  void on(List<SheetWindow> windows, {SheetWindow? from}) {
     ground = _Ground(windows, size);
     addTearDown(ground.letGo);
-    across = SheetStrokeAcross(from: windows.first.id, ground: ground);
+    across = SheetStrokeAcross(
+      from: (from ?? windows.first).id,
+      ground: ground,
+    );
   }
 
   /// The hand down at [at], a dab under it.
@@ -108,6 +113,34 @@ void main() {
     expect(inkAt(windows[2], 0), isFalse);
   });
 
+  test('🎯a line shown into a box is seen there before it comes, and taken back '
+      'where it goes another way', () {
+    final windows = [box(0), box(1)];
+    on(windows);
+    bool shownAt(int x, int y) {
+      final tile = ground
+          .strokeOn(windows[1])
+          .shownTiles[TileCoord(x: 0, y: 0)];
+      return tile != null && tile.pixels[(y * tile.size + x) * 4 + 3] != 0;
+    }
+
+    // Farther from the box than the brush lays anything.
+    press(CanvasPoint(x: 20, y: 50));
+    across.looksAhead((position: CanvasPoint(x: 130, y: 50), readings: pressed));
+    expect(across.waits, isTrue);
+    across.lays();
+    expect(ground.asked, ['box-1']);
+    expect(shownAt(10, 50), isTrue);
+    expect(across.waits, isFalse);
+
+    across.looksAhead(null);
+    expect(across.waits, isTrue, reason: 'to be taken back');
+    across.lays();
+    expect(shownAt(10, 50), isFalse);
+    across.lands();
+    expect(ground.landed, isEmpty);
+  });
+
   test('a stroke whose tip only reaches a box\'s edge lands nothing past '
       'what the box shows', () {
     final windows = [box(0), box(1)];
@@ -126,6 +159,52 @@ void main() {
     press(CanvasPoint(x: 96, y: 104));
     go([96.5], y: 104);
     expect(ground.asked, ['box-1'], reason: '⛔premise: it came that near');
+    across.lands();
+    expect(ground.landed, isEmpty);
+  });
+
+  // 🔬검증/맥 2027-01-02 (card F-778): asked a dab at a time, each waited for
+  // the GPU, and a stroke in a conte's picture stood the app still for a
+  // quarter of a second as the pen lifted.
+  test('🎯what a box under the stroke\'s own keeps of it is asked once, '
+      'however many its dabs, and ahead of the lift', () async {
+    final under = box(0);
+    final over = SheetInkWindow(
+      id: 'over',
+      key: box(1).key,
+      placement: const SheetInkPlacement(
+        window: Rect.fromLTWH(20, 20, 60, 60),
+        scale: 1,
+      ),
+    );
+    on([under, over], from: over);
+    // The pen is in the over one's own pixels: 20 on, each way, on the paper.
+    for (final y in [20.0, 30.0]) {
+      press(CanvasPoint(x: 10, y: y));
+      go([for (var x = 11.0; x <= 50; x += 1) x], y: y);
+      expect(ground.regions.single.debugRunsTold, isNotNull);
+      await ground.regions.single.debugRunsTold;
+      across.lands();
+      expect(ground.reads, hasLength(1), reason: 'asked once');
+      expect(ground.landed, isEmpty, reason: 'it lay in the one over it');
+      ground
+        ..reads.clear()
+        ..regions.clear();
+    }
+    // And on out of it, the one under it takes its piece.
+    press(CanvasPoint(x: 10, y: 30));
+    go([for (var x = 11.0; x <= 75; x += 1) x], y: 30);
+    across.lands();
+    expect(ground.reads, hasLength(1));
+    expect(ground.landed, [under.id]);
+    expect(inkAt(under, 90), isTrue);
+    expect(inkAt(under, 50), isFalse);
+
+    // Its cel has ink in that very tile now: gone over inside the one over
+    // it, it is still not marked.
+    ground.landed.clear();
+    press(CanvasPoint(x: 10, y: 20));
+    go([30, 50], y: 20);
     across.lands();
     expect(ground.landed, isEmpty);
   });
@@ -306,7 +385,11 @@ void main() {
       box(2, refusal: 'locked'),
       box(3),
     ];
-    final planes = sheetPlanesUnder(windows, from: windows[3]);
+    final planes = sheetPlanesUnder(
+      windows,
+      ground: _Ground(windows, const CanvasSize(width: 8, height: 8)),
+      from: windows[3],
+    );
     expect([for (final plane in planes) plane.window.id], ['box-0', 'box-1']);
     final at = planes[1].point(CanvasPoint(x: -150, y: 10));
     expect(at, CanvasPoint(x: 100, y: 20));
@@ -323,10 +406,8 @@ class _TurnedBox extends SheetInkWindow {
   });
 
   @override
-  CanvasSelectionShape surfaceShapeOf(List<Offset> paper) =>
-      super.surfaceShapeOf([
-        for (final at in paper) Offset(100 + at.dy, 200 - at.dx),
-      ]);
+  CanvasPoint surfacePointOf(Offset paper) =>
+      super.surfacePointOf(Offset(100 + paper.dy, 200 - paper.dx));
 }
 
 /// A sheet with nothing but its cels.
@@ -335,6 +416,10 @@ final class _Ground implements SheetStrokeGround {
 
   @override
   final List<SheetWindow> strokeWindows;
+
+  @override
+  List<SheetWindow> get fillWindows => strokeWindows;
+
   final CanvasSize _size;
   final Map<BrushFrameKey, BitmapSurface> _cels = {};
   final Map<String, ActiveStrokeOverlayModel> _strokes = {};
@@ -353,6 +438,20 @@ final class _Ground implements SheetStrokeGround {
   @override
   BitmapSurface celOf(SheetWindow window) =>
       _cels[window.key] ??= BitmapSurface(canvasSize: _size);
+
+  @override
+  SelectionClip? keepsAt(List<SheetWindow> windows, int index) =>
+      switch (sheetInkRegionOf(windows, index)) {
+        final region? => SelectionClip.outline(
+          (regions..add(SelectionReadsSpied(region, reads))).last,
+        ),
+        null => null,
+      };
+
+  /// What each box asked for was found to keep, and how many pixels of it
+  /// each read on the CPU asked for.
+  final List<CanvasSelectionRegion> regions = [];
+  final List<int> reads = [];
 
   @override
   ActiveStrokeOverlayModel strokeOn(SheetWindow window) =>

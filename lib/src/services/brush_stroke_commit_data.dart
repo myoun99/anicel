@@ -6,6 +6,7 @@ import '../models/brush_blend_mode.dart';
 import '../models/brush_dab.dart';
 import '../models/canvas_point.dart';
 import '../models/dirty_region.dart';
+import 'brush_live_stroke_rasterizer.dart' show PromotedStrokeTile;
 import 'selection_clip.dart';
 
 /// A finished stroke handed from the interactive canvas to the commit route.
@@ -44,6 +45,24 @@ class BrushStrokeCommitData {
     this.end,
     this.selection,
   }) : sourceDabs = List<BrushDab>.unmodifiable(sourceDabs);
+
+  /// The commit that makes [tiles] — the result of [dabs] on [base] under
+  /// [blend], already worked out — the cel's: a fill's landing, what lands
+  /// under a stroke the shape tool lays over its inside, and a fill come
+  /// out on another box of a sheet.
+  BrushStrokeCommitData.ofResult({
+    required Iterable<PromotedStrokeTile> tiles,
+    required List<BrushDab> dabs,
+    required BrushBlendMode blend,
+    required BitmapSurface base,
+  }) : this(
+         sourceDabs: dabs,
+         blendMode: blend,
+         promotedBase: base,
+         promotedTiles: [
+           for (final entry in tiles) (coord: entry.coord, tile: entry.tile),
+         ],
+       );
 
   final List<BrushDab> sourceDabs;
   final Uint8List? strokePixels;

@@ -10,12 +10,14 @@ import '../models/canvas_viewport.dart';
 import '../models/canvas_size.dart';
 import '../models/cut.dart';
 import '../models/cut_edges.dart';
+import '../models/cut_id.dart';
 import '../models/inbetween_mark.dart';
 import '../models/layer.dart';
 import '../models/rows_as_printed.dart';
 import '../models/sheet_paper.dart';
 import '../models/sheet_sources.dart';
 import '../models/timesheet_document.dart';
+import '../services/cut_piece_slot.dart';
 import 'brush/brush_canvas_panel.dart'
     show BrushCanvasPanel, CanvasTransportBand;
 import 'brush/sheet_canvas_panel.dart';
@@ -23,6 +25,7 @@ import 'canvas/picture_up_view.dart' show PaperViews;
 import 'text/app_strings.dart';
 import 'brush/brush_edit_cache_invalidation_sink.dart';
 import 'brush/brush_tool_state.dart';
+import '../services/last_stroke_slot.dart';
 import 'brush/temporary_tool.dart' show ToolHoldMemory;
 import 'brush/canvas_book.dart';
 import 'brush/canvas_stage.dart' show StandsOnTheStage;
@@ -61,6 +64,10 @@ class TimesheetTabHost extends StatefulWidget {
     this.brushToolState,
     this.colorBackground,
     this.toolHold,
+    this.lastStroke,
+    this.eyedropper,
+    this.cutPieceSlot,
+    this.hands,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
     this.dataSheet = false,
@@ -102,6 +109,18 @@ class TimesheetTabHost extends StatefulWidget {
 
   /// Pass-through — see [SheetCanvasPanel.toolHold].
   final ToolHoldMemory? toolHold;
+
+  /// Pass-through — see [SheetCanvasPanel.lastStroke].
+  final LastStrokeSlot? lastStroke;
+
+  /// Pass-through — see [SheetCanvasPanel.eyedropper].
+  final SheetEyedropper? eyedropper;
+
+  /// Pass-through — see [SheetCanvasPanel.cutPieceSlot].
+  final CutPieceSlot? cutPieceSlot;
+
+  /// Pass-through — see [SheetCanvasPanel.hands].
+  final SheetHands? hands;
 
   /// The sheet's brush switch (브러시 허용, owned above the tab group): off
   /// protects the sheet from stray pen marks AND turns taps into
@@ -498,6 +517,11 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
     );
   }
 
+  /// The cut whose sheet it is now.
+  CutId? _cutShown() => _resolveLayouts(widget.session) == null
+      ? null
+      : _documentCut!.id;
+
   /// The ink of every page of the sheet as it stands now.
   Iterable<BrushFrameKey> _inkShown() {
     final layout = _resolveLayouts(widget.session);
@@ -662,10 +686,21 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
               child: SheetPlayheadFollow(
                 session: session,
                 book: book,
-                pageOf: () =>
-                    (_resolvePlayheadFrame(session) ~/ document.pageFrameCount)
-                        .clamp(0, document.pages.length - 1),
-                child: SheetCanvasPanel(
+                standOf: () {
+                  final frame = _resolvePlayheadFrame(session);
+                  return (
+                    page: (frame ~/ document.pageFrameCount).clamp(
+                      0,
+                      document.pages.length - 1,
+                    ),
+                    place: TimesheetPlayheadPainter.rowOf(
+                      document,
+                      layout,
+                      frame,
+                    ),
+                  );
+                },
+                builder: (book) => SheetCanvasPanel(
                   cacheInvalidationSink: _cacheInvalidationSink,
                   sheetSize: layout.documentSize,
                   paperScale: layout.paperScale,
@@ -693,11 +728,17 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                           session: session,
                           ink: inkController,
                           shows: _inkShown,
+                          of: _cutShown,
                           turned: _printedNews,
                         ),
                   brushToolState: widget.brushToolState,
                   colorBackground: widget.colorBackground,
                   toolHold: widget.toolHold,
+                  lastStroke: widget.lastStroke,
+                  eyedropper: widget.eyedropper,
+                  cutPieceSlot: widget.cutPieceSlot,
+                  hands: widget.hands,
+                  historyManager: widget.session.historyManager,
                   strokeHold: _strokeHold,
                   content: (context, views) => ListenableBuilder(
                     listenable: _printedNews,

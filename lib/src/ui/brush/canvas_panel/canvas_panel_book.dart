@@ -11,8 +11,8 @@ part of '../brush_canvas_panel.dart';
 /// paper's end ([BrushCanvasPanel.viewLimit]) is exactly where that count
 /// goes wrong — see [pageReadAt].
 ///
-/// A collaborator of `_BrushCanvasPanelState` like the others: three fields
-/// and four members of its own, reaching the panel through `_state`.
+/// A collaborator of `_BrushCanvasPanelState` like the others, reaching the
+/// panel through `_state`.
 class _CanvasPanelBook {
   _CanvasPanelBook(this._state);
 
@@ -33,19 +33,88 @@ class _CanvasPanelBook {
   /// while the panel still holds the last one).
   bool _turning = false;
 
-  /// Hears [BrushCanvasPanel.book]'s reader — the one the widget holds now.
-  void bind() {
-    final reading = _state.widget.book?.reading;
-    if (identical(reading, _listened)) {
-      return;
+  /// What this panel hears the places of, as [_listened] the turns.
+  BookPlaceFollowed? _followed;
+
+  /// Hears [BrushCanvasPanel.book]'s reader and what it is followed along —
+  /// the ones the widget holds now.
+  void bind() => _hear(_state.widget.book);
+
+  void unbind() => _hear(null);
+
+  void _hear(CanvasBook? book) {
+    final reading = book?.reading;
+    if (!identical(reading, _listened)) {
+      _listened?.removeListener(_turned);
+      _listened = reading?..addListener(_turned);
     }
-    _listened?.removeListener(_turned);
-    _listened = reading?..addListener(_turned);
+    final followed = book?.followed;
+    if (!identical(followed, _followed)) {
+      _followed?.removeListener(_bringIntoSight);
+      _followed = followed?..addListener(_bringIntoSight);
+    }
   }
 
-  void unbind() {
-    _listened?.removeListener(_turned);
-    _listened = null;
+  /// The place the book is followed to ([CanvasBook.followed]), brought into
+  /// the window where it is out of it: its top stands at the window's top —
+  /// the page law of a playing run ([pageScrollOffset], F-110), the one the
+  /// timeline's frames turn by. Across, where a place may be wider than the
+  /// window ever is, one partly seen is in sight.
+  ///
+  /// 🗣️F-779 (유저 2027-01-01): 「콘티용지패널에서 재생하면 지금 화면밖으로
+  /// 헤드 나갔는데도 스크롤 안바뀌니까 그런경우 알아서 스크롤 바뀌게한다
+  /// 던가」. ↩️A page was all it turned by.
+  ///
+  /// A view nobody has framed shows the whole page read, and stays so.
+  void _bringIntoSight() {
+    final book = _state.widget.book;
+    final viewport = _state._viewportState;
+    final place = _followed?.place;
+    if (book == null ||
+        place == null ||
+        place.page >= book.pages.length ||
+        !_state.mounted ||
+        viewport._standsFitted) {
+      return;
+    }
+    final page = book.pages.pageRect(place.page);
+    final view = viewport._viewport;
+    final from = view.canvasToViewport(
+      CanvasPoint(
+        x: page.left + place.part.left * page.width,
+        y: page.top + place.part.top * page.height,
+      ),
+    );
+    final to = view.canvasToViewport(
+      CanvasPoint(
+        x: page.left + place.part.right * page.width,
+        y: page.top + place.part.bottom * page.height,
+      ),
+    );
+    final window = viewport._resolvedVisibleRect();
+    final down =
+        pageScrollOffset(
+          (offset: window.top, viewport: window.height),
+          (start: from.y, extent: to.y - from.y, margin: 0),
+        ) -
+        window.top;
+    final across = from.x < window.right && to.x > window.left
+        ? 0.0
+        : from.x - window.left;
+    if (down == 0 && across == 0) {
+      return;
+    }
+    _turning = true;
+    viewport.setViewport(view.translated(dx: -across, dy: -down));
+    _turning = false;
+    _readOn(book, place.page);
+  }
+
+  /// The reader is on [page] — the panel's own word, no turn.
+  void _readOn(CanvasBook book, int page) {
+    _following = true;
+    book.reading.value = page;
+    _following = false;
   }
 
   /// Someone else moved the reader's page — a turn: the view goes to it,
@@ -114,12 +183,7 @@ class _CanvasPanelBook {
       top: math.min(first.y, last.y),
       bottom: math.max(first.y, last.y),
     );
-    if (next == book.reading.value) {
-      return;
-    }
-    _following = true;
-    book.reading.value = next;
-    _following = false;
+    _readOn(book, next);
   }
 
   /// The page Fit frames — the reader's — or null for a canvas without a

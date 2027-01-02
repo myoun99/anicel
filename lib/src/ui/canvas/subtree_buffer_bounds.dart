@@ -100,6 +100,7 @@ Covered subtreeCovered<T>(
     CompositeReadsRows(node: final of) => covers(of),
     // Made opaque, it is there where it was clear.
     CompositeOpaque(:final of) => _whole(covers(of).stands),
+    CompositePassing(:final children) ||
     CompositeBackdropBlend(:final children) => _union(children.map(covers)),
     // A cel of several layers, whole in its own space, lying as a row does.
     CompositeGroup(

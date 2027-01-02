@@ -31,6 +31,12 @@ final class _APicture implements StandingPicture {
 
   @override
   CanvasViewport standingFor(CanvasViewport now) => at ?? (asked = now);
+
+  @override
+  Object? get heldBeneath => null;
+
+  @override
+  bool get isDrawnToBeBeneath => false;
 }
 
 /// 🚨★★★WHAT THE PANEL LAYS OVER ITS CANVAS IS LAID THROUGH THE VIEW ITS

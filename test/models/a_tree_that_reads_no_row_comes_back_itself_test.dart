@@ -74,6 +74,22 @@ void main() {
     );
   }
 
+  /// [below] with a folder over it that is mixed with it, and holds it.
+  List<CompositeNode<String>> mixedOver(List<CompositeNode<String>> below) =>
+      frozenList([
+        CompositePassing<String>(
+          members: frozenList([
+            CompositeAdjustment<String>(
+              children: below,
+              effects: [blur],
+              mix: 1,
+            ),
+          ]),
+          opacity: 0.5,
+          without: below,
+        ),
+      ]);
+
   List<CompositeNode<String>> lay(List<CompositeNode<String>> nodes) =>
       withTheRowsTheyRead(
         nodes,
@@ -85,6 +101,21 @@ void main() {
     final tree = everyKind().nodes;
 
     expect(lay(tree), same(tree));
+    final mixed = mixedOver(tree);
+    expect(lay(mixed), same(mixed));
+  });
+
+  test('a row read below a folder that is mixed is read in it and without it',
+      () {
+    final tree = everyKind(reader: 'reader');
+    final mixed = lay(mixedOver(tree.nodes)).single as CompositePassing<String>;
+    final below =
+        (mixed.members.single as CompositeAdjustment<String>).children;
+    expect(mixed.opacity, 0.5);
+    for (final list in [below, mixed.without!]) {
+      expect(list.first, same(tree.nodes.first));
+      expect(list.last, isNot(same(tree.nodes.last)));
+    }
   });
 
   test('a row read deep in the tree lays anew only the nodes above it', () {

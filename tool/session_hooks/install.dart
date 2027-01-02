@@ -10,7 +10,7 @@
 //       [--home <http://host:4321>] [--dry]
 //
 // ⛔Not `dart run`, which builds the GPU engine's hook once more in the
-// checkout (guard_dart_run.sh says why, and refuses it).
+// checkout (guard_commands.sh says why, and refuses it).
 //
 //   --board       this machine's BOARD FOLDER: a local folder for the flags
 //                 and the two exes — and, on the machine that holds the
@@ -65,6 +65,23 @@ typedef MachineSetup = ({
 String settingsPathOf(MachineSetup setup) =>
     '${setup.repo}/.claude/settings.local.json';
 
+/// Where an install leaves what it was made from, in the board folder:
+/// session_letters.sh holds it against this file, and says of a machine
+/// whose settings are older than the repository.
+const kInstalledRecord = '.hooks-installed';
+
+/// The record of an install for [setup] by the file at [source]: the command
+/// that does it again, then the file's own text.
+String installedRecord(MachineSetup setup, String source) => [
+  [
+    'dart "${setup.repo}/tool/session_hooks/install.dart"',
+    '--board "${setup.board}"',
+    '--memory "${setup.memory}"',
+    if (setup.home case final home?) '--home "$home"',
+  ].join(' '),
+  File(source).readAsStringSync(),
+].join('\n');
+
 /// The address every tool is handed as 「the board」 on this machine.
 ///
 /// ⚠️On the machine that holds it too: a session's record goes through the
@@ -114,26 +131,25 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
         'timeout': 10,
       },
   ];
+  // The table of what never runs as a command, in front of both shells and
+  // of the one tool it refuses whole. No filter: a filter of Claude Code's
+  // is one program's name, and this is a dozen — the script says yes with
+  // what the shell has of its own.
+  final commands = {
+    'type': 'command',
+    'command': run('guard_commands.sh'),
+    'timeout': 10,
+  };
   return {
     'PreToolUse': [
       {
+        'matcher': 'AskUserQuestion',
+        'hooks': [commands],
+      },
+      {
         'matcher': 'Bash',
         'hooks': [
-          {
-            'type': 'command',
-            'command': run('guard_git_add.sh'),
-            'if': 'Bash(git *)',
-            'timeout': 10,
-          },
-          // ⚠️The filter is best-effort: Claude Code matches it against
-          // each command it can split out and runs the hook anyway on input
-          // it cannot — the script reads the shell itself and decides.
-          {
-            'type': 'command',
-            'command': run('guard_bare_cd.sh'),
-            'if': 'Bash(cd *)',
-            'timeout': 10,
-          },
+          commands,
           // A `*` on both sides: cargo behind its full path, or a
           // `NAME=value` in front, is still in the subcommand. And upper
           // case: a cargo run through "$CARGO" names it no other way
@@ -145,13 +161,6 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
               'if': 'Bash(*$name*)',
               'timeout': 10,
             },
-          // The same on both sides: dart behind the SDK's full path.
-          {
-            'type': 'command',
-            'command': run('guard_dart_run.sh'),
-            'if': 'Bash(*dart*)',
-            'timeout': 10,
-          },
           // No filter: the app is started by a path, a variable or
           // `flutter run`, and most calls name this checkout's path anyway.
           // The script ends at once on a call that names none of them.
@@ -165,6 +174,7 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
       {
         'matcher': 'PowerShell',
         'hooks': [
+          commands,
           ...appLaunch,
           {
             'type': 'command',
@@ -191,11 +201,6 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
     'UserPromptSubmit': [
       {
         'hooks': [
-          {
-            'type': 'command',
-            'command': run('autorun_arm.sh', [setup.board]),
-            'timeout': 10,
-          },
           // What other sessions left for this one — at the start of a turn
           // here, and at its end below. Asked of the SERVER on every
           // machine: taking a letter marks it read, and the server is the
@@ -224,6 +229,17 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
           },
         ],
       },
+      // A summary keeps what was done and loses how it is done here.
+      {
+        'matcher': 'compact',
+        'hooks': [
+          {
+            'type': 'command',
+            'command': run('after_compact.sh', [setup.board]),
+            'timeout': 10,
+          },
+        ],
+      },
     ],
     'Stop': [
       {
@@ -236,10 +252,29 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
           },
           {
             'type': 'command',
-            'command': run('autorun_gate.sh', [setup.board]),
-            'timeout': 15,
-            'statusMessage': '자율진행 확인',
+            'command': run('next_card.sh', [
+              setup.board,
+              boardAddressOf(setup),
+            ]),
+            'timeout': 10,
+            'statusMessage': '다음 카드 확인',
           },
+          {
+            'type': 'command',
+            'command': run('korean_last.sh'),
+            'timeout': 10,
+          },
+          // The control tower's own watch is watched from here, on the
+          // machine it runs on.
+          if (setup.home == null)
+            {
+              'type': 'command',
+              'command': run('promises_watched.sh', [
+                setup.board,
+                setup.memory,
+              ]),
+              'timeout': 10,
+            },
           {
             'type': 'command',
             'command': run('guard_memory_conflicts.sh', [setup.memory]),
@@ -428,6 +463,12 @@ void main(List<String> args) {
   for (final entry in given.entries) {
     git(['config', '--local', entry.key, entry.value]);
   }
+
+  File(
+    '${setup.board}/$kInstalledRecord',
+  ).writeAsStringSync(
+    installedRecord(setup, Platform.script.toFilePath()),
+  );
 
   stdout.writeln('install: ${file.path}');
   stdout.writeln('  이 기계      ${name.isEmpty ? '보드를 가진 기계' : name}');

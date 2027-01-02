@@ -762,7 +762,10 @@ class ExposureEdgeDrag implements EditorDragSession {
       syncs: _cutSyncs,
       afters: [for (final edit in edits) edit.after],
     );
-    _result = (edits: edits, resize: resize);
+    _result = (
+      edits: _roles.controllers.timelineController.leavingTogether(edits),
+      resize: resize,
+    );
     _roles.dragPreview.value = _bulkPreview(resize, previews, globals);
   }
 

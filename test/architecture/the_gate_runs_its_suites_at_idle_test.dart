@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../tool/process_tree.dart' show runAtIdle;
+import '../../tool/process_tree.dart' show classFor, runAtIdle;
 
 /// 🗣️유저 2026-09-24 「PC 굳히지 말 것」: every suite `affected_tests` and
 /// `test_queue` launch runs at Idle, however the tool itself was launched.
@@ -20,9 +20,16 @@ import '../../tool/process_tree.dart' show runAtIdle;
 /// (`tests_do_not_race_the_code_test`). What the asking does is pinned here
 /// on the test's own process, and where each asks is read off its source.
 void main() {
-  test('a process that asks runs at Idle from then on', () {
-    // Off Idle first: this suite is run at Idle already, and a call that
-    // asks for nothing would pass.
+  test('a process that asks runs at the class it is due from then on', () {
+    // Off that class first: this suite is run at it already, and a call
+    // that asks for nothing would pass. ↩️It expected Idle, whoever ran it:
+    // under a land, which runs its gates one class up, that was red by
+    // itself (2027-01-01). Which class is due when is pinned in
+    // `a_whole_run_says_why_and_a_big_one_is_bundled_test`.
+    const idle = 0x40;
+    const belowNormal = 0x4000;
+    final due = classFor(Platform.environment);
+    final other = due == idle ? belowNormal : idle;
     final kernel32 = DynamicLibrary.open('kernel32.dll');
     final classOf = kernel32
         .lookupFunction<Uint32 Function(IntPtr), int Function(int)>(
@@ -31,11 +38,11 @@ void main() {
     kernel32
         .lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>(
           'SetPriorityClass',
-        )(-1, 0x4000);
-    expect(classOf(-1), 0x4000, reason: 'below Normal');
+        )(-1, other);
+    expect(classOf(-1), other, reason: 'off the class it is due');
 
     expect(runAtIdle(), isTrue);
-    expect(classOf(-1), 0x40, reason: 'IDLE_PRIORITY_CLASS');
+    expect(classOf(-1), due, reason: 'the class it is due');
   }, testOn: 'windows');
 
   for (final (tool, first, why) in [

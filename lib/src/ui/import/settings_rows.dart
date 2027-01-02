@@ -1,6 +1,7 @@
 import '../../models/layer_effect.dart' show EffectKind;
 import '../../services/brush_preset_file_service.dart';
 import '../../services/brush_tip_library_service.dart';
+import '../../services/cel_layer_preset_library.dart';
 import '../../services/color_palette_file_service.dart';
 import '../../services/fx_preset_library.dart';
 import '../../services/layer_color_preset_library.dart';
@@ -9,6 +10,7 @@ import '../../services/persistence/app_accent_settings_store.dart';
 import '../../services/persistence/app_camera_look_settings_store.dart';
 import '../../services/persistence/app_camera_path_settings_store.dart';
 import '../../services/persistence/app_canvas_scrollbar_settings_store.dart';
+import '../../services/persistence/app_clip_import_settings_store.dart';
 import '../../services/persistence/app_export_settings_store.dart';
 import '../../services/persistence/app_frame_count_settings_store.dart';
 import '../../services/persistence/app_frame_grid_settings_store.dart';
@@ -62,6 +64,9 @@ enum SettingsReader {
 
   /// The layer colour presets this device keeps (`LayerColorPresetLibrary`).
   layerColorPresets,
+
+  /// The inner layer presets this device keeps (`CelLayerPresetLibrary`).
+  celLayerPresets,
 
   /// The ways of moving this device keeps (`MotionPresetLibrary`).
   motionPresets,
@@ -242,6 +247,12 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
     (s) => s.settingsRowSheetLaying,
   ),
   _one(
+    'clip_import_settings.json',
+    AppClipImportSettingsStore.version,
+    SettingsReader.appSettings,
+    (s) => s.clipOpenTitle,
+  ),
+  _one(
     'layer_color_settings.json',
     AppLayerColorSettingsStore.version,
     SettingsReader.appSettings,
@@ -327,6 +338,12 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
     LayerColorPresetLibrary.version,
     SettingsReader.layerColorPresets,
     (s) => s.layerColorPresetsTitle,
+  ),
+  _one(
+    'inner_layer_presets.json',
+    CelLayerPresetLibrary.version,
+    SettingsReader.celLayerPresets,
+    (s) => s.innerLayerPresetsTitle,
   ),
   _one(
     'motion_presets.json',

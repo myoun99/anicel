@@ -5,7 +5,7 @@ import 'export_job.dart';
 import 'export_preset_rail.dart' show ExportPresetRail;
 import '../text/app_strings.dart';
 import '../input/control_press_claim.dart';
-import '../theme/app_theme.dart' show AppCursors, AppShapes;
+import '../theme/app_theme.dart' show AppCursors, AppShapes, AppTypography;
 import '../widgets/empty_state_text.dart';
 
 /// The right drawer: the render queue. EX2 ships the column and its
@@ -191,6 +191,10 @@ class _JobCard extends StatelessWidget {
     final theme = Theme.of(context);
     final accent = theme.colorScheme.primary;
     final running = job.status == ExportJobStatus.running;
+    final note = theme.textTheme.bodySmall!.copyWith(
+      fontSize: 9.5,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     return ControlPressClaim(
       onPressed: enabled && onRestore != null ? () => onRestore!(job) : null,
       child: InkWell(
@@ -228,10 +232,7 @@ class _JobCard extends StatelessWidget {
                   ),
                   Text(
                     _statusLabel,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 9.5,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                    style: note,
                   ),
                   if (onRemove != null)
                     _removeButton(theme, removable: enabled),
@@ -245,14 +246,8 @@ class _JobCard extends StatelessWidget {
                 maxLines: 1,
                 // One line's height whatever it says: an empty line and one
                 // in a fallback face stood a pixel apart.
-                strutStyle: const StrutStyle(
-                  fontSize: 9.5,
-                  forceStrutHeight: true,
-                ),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 9.5,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+                strutStyle: AppTypography.oneLineOf(note),
+                style: note,
               ),
               const SizedBox(height: 3),
               _bar,

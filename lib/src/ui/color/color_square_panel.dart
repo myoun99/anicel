@@ -199,26 +199,34 @@ class _ColorSquarePainter extends CustomPainter with RepaintOnProps {
 
     // The square: the hue at full strength, white laid over it from the
     // left and black from below — HSV's square, s across and v up.
-    canvas.drawRect(
-      square,
-      Paint()..color = HSVColor.fromAHSV(1, hsv.hue, 1, 1).toColor(),
-    );
-    canvas.drawRect(
-      square,
+    //
+    // 🚨ITS EDGE IS DRAWN ONCE, by the hue's rectangle: the two over it are
+    // laid past it, on what is there already. ↩️Each drew the edge for
+    // itself, and where one fell between two pixels the hue was left in it
+    // by the share the others did not cover — a line of the picked colour
+    // round the square (F-757, 유저 2027-01-01).
+    final past = square.inflate(2);
+    void lay(LinearGradient gradient) => canvas.drawRect(
+      past,
       Paint()
-        ..shader = const LinearGradient(
-          colors: [Colors.white, Color(0x00FFFFFF)],
-        ).createShader(square),
+        ..blendMode = BlendMode.srcATop
+        ..shader = gradient.createShader(square),
     );
-    canvas.drawRect(
-      square,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x00000000), Colors.black],
-        ).createShader(square),
+    canvas
+      ..saveLayer(past, Paint())
+      ..drawRect(
+        square,
+        Paint()..color = HSVColor.fromAHSV(1, hsv.hue, 1, 1).toColor(),
+      );
+    lay(const LinearGradient(colors: [Colors.white, Color(0x00FFFFFF)]));
+    lay(
+      const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0x00000000), Colors.black],
+      ),
     );
+    canvas.restore();
 
     // The strip: the hues left to right, the ring's sweep laid flat.
     final strip = geometry.strip;

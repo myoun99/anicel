@@ -19,6 +19,7 @@ import '../../models/import/import_warning.dart'
         layerEffectsNotApplied,
         lensBlurAsHardAndWhite,
         maskModeAsItOpens,
+        passThroughNotApplied,
         trackMatteNotApplied,
         vignetteAsCircle;
 import '../../models/layer.dart';
@@ -38,6 +39,7 @@ import '../../services/cut_frame_composite_plan.dart'
         ClipPlaced,
         chainWornBy,
         clipTargetOf,
+        folderIsolates,
         folderNeedsCompositeBuffer,
         layerColorShownBy,
         layerOwnPlacementAt,
@@ -61,7 +63,7 @@ import 'export_plan.dart' show claimedOutputName, sanitizeExportFileComponent;
 /// shown a cel at a time by Time Remap hold keys where the row's blocks say
 /// — 🗣️유저 2026-07-25 「일반적으로 타임리맵」, a layer a block turned down.
 /// A folder that passes its rows through is a null they are parented to;
-/// one the app composites as one picture ([folderNeedsCompositeBuffer]) is
+/// one the app composites in a buffer ([folderNeedsCompositeBuffer]) is
 /// a comp of its own, and an adjustment row an adjustment layer. Q2
 /// 「날것으로 — 이펙트 없이」 and Q5 「앱 계산은 앱 것 — AE 탭은 가장 가까운
 /// AE 이펙트로」: a cel is its drawing alone, and an effect AE has a kin of
@@ -144,6 +146,7 @@ List<ImportWarning> aeLeftOutOf(List<AeComp> comps) => {
         AeLeftOut.effect => layerEffectsNotApplied(row),
         AeLeftOut.clipping => clippingNotApplied(row),
         AeLeftOut.matte => trackMatteNotApplied(row),
+        AeLeftOut.passing => passThroughNotApplied(row),
       },
     for (final layer in comp.layers)
       for (final nearer in [
@@ -648,9 +651,9 @@ class _CanvasLaying {
     for (final row in cut.layers) ?trackMatteOf(cut.layers, row)?.row,
   };
 
-  /// Whether [folder] is a picture of its own — the app composites it as
-  /// one at any frame of the comp, or it is seen as a matte alone, read as
-  /// one picture: only a layer can be another's.
+  /// Whether [folder] is a comp of its own — the app composites it in a
+  /// buffer at any frame of this one, or it is seen as a matte alone, read
+  /// as one picture: only a layer can be another's.
   bool _isolated(Layer folder) => _isolates.putIfAbsent(
     folder.id,
     () =>
@@ -663,6 +666,24 @@ class _CanvasLaying {
           ),
         ),
   );
+
+  /// Whether [folder], a comp of its own, passes through in the app a row
+  /// that blends with what lies below it, or an adjustment — at less than
+  /// its whole strength (`CompositePassing`) —, which the comp keeps in.
+  bool _keepsInWhatItPasses(Layer folder) =>
+      cut.layers.rowVisible(folder) &&
+      Iterable<int>.generate(frames).any(
+        (frame) =>
+            !folderIsolates(cut: cut, folder: folder, frameIndex: frame),
+      ) &&
+      cut.layers.any(
+        (row) =>
+            _homeOf(row) == folder.id &&
+            _onInItsComp(row) &&
+            (row.kind.filtersBelow
+                ? _adjustmentLayer(row).effects.isNotEmpty
+                : row.blendMode.needsItsBackdrop),
+      );
 
   /// The folders between [row] and the comp it is laid in, nearest first:
   /// the ones that pass it through, up to the first that does not — or to
@@ -717,6 +738,9 @@ class _CanvasLaying {
         if (_isolated(row)) {
           final inner = stack(row.id);
           if (inner.layers.isNotEmpty) {
+            if (_keepsInWhatItPasses(row)) {
+              leftOut.add((row: row.name, what: AeLeftOut.passing));
+            }
             final comp = _part(row.name, inner);
             shown.add((row, (nulls) => _folderLayer(row, comp, nulls)));
           }

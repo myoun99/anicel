@@ -234,7 +234,8 @@ fn normal(sets: std::ops::Range<usize>) -> Vec<Step> {
 // a row in multiply, a buffer closed in screen, a clip's scope opened on
 // the one under it, whatever closes it, a matte that cuts what moves. A
 // folder closed in normal is, whatever blends in it and whatever a matte
-// cuts in it, and a row closed where it is.
+// cuts in it, and a row closed where it is — and a folder mixed with what
+// lies below where every part of it is, and is not where one blends in it.
 #[test]
 fn what_reads_what_is_under_it_is_walked_over_what_moves() {
     let folder = |mode| {
@@ -257,6 +258,11 @@ fn what_reads_what_is_under_it_is_walked_over_what_moves() {
     let cut = [vec![Step::Open], normal(1..2), matte.clone(), vec![close]].concat();
     dragged_under(&[cut, normal(3..10)].concat(), "a row a matte cuts");
     dragged_under(&[matte, normal(3..10)].concat(), "a matte that cuts what moves");
+    let mixed = |held: Vec<Step>| [vec![Step::OpenCopy], held, vec![Step::CloseMixed { share: 40000 }]].concat();
+    dragged_under(&mixed(normal(1..10)), "a passing folder of rows in normal, and it alone");
+    dragged_under(&[mixed([normal(1..2), folder(NORMAL)].concat()), normal(5..10)].concat(), "one of a folder in normal");
+    dragged_under(&[mixed([normal(1..2), folder(SCREEN)].concat()), normal(5..10)].concat(), "one of a folder in screen");
+    dragged_under(&[mixed(vec![row(1, (0, 0), 30000, MULTIPLY)]), normal(2..10)].concat(), "one of a row in multiply");
 }
 
 // What stands still changes — a row over what moves, then one under it, is

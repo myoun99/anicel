@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/flutter_room.dart' show FlutterRun;
+import '../../tool/process_tree.dart' show freeDiskGb, freeMemoryMb;
 import '../../tool/test_queue.dart';
 import '../../tool/test_seconds.dart' show kUntimedFileMs;
 import '../helpers/project_scratch_folder.dart';
@@ -57,6 +58,8 @@ void main() {
     int waited = 0,
     bool old = false,
     bool first = false,
+    bool last = false,
+    bool analyzes = false,
   }) => (
     name: askedAs(who, waited),
     suites: null,
@@ -66,6 +69,8 @@ void main() {
     since: null,
     takesWhatIsLeft: !old,
     first: first,
+    last: last,
+    analyzes: analyzes,
   );
   Standing runningAt(
     String who,
@@ -74,6 +79,8 @@ void main() {
     int? work,
     int? longest,
     bool first = false,
+    bool last = false,
+    bool analyzes = false,
   }) => (
     name: askedAs(who, 0),
     suites: suites,
@@ -83,12 +90,15 @@ void main() {
     since: null,
     takesWhatIsLeft: true,
     first: first,
+    last: last,
+    analyzes: analyzes,
   );
   int? decide(
     String mine,
     List<Standing> line, {
     int? asked,
     int machine = kMachineSuites,
+    int analyses = 1,
   }) => suitesToRun(
     [
       for (final s in line)
@@ -98,6 +108,7 @@ void main() {
     asked: asked,
     now: t0,
     machine: machine,
+    analyses: analyses,
   );
   List<String> turnOrder(List<Standing> line) => [
     for (final s in waitingInTurn(line, t0)) whoOf(s.name),
@@ -150,6 +161,120 @@ void main() {
         said.writeAsStringSync(none);
         expect(machineSuitesOf(line), kMachineSuites, reason: none);
       }
+    });
+
+    test('🚨what a run outside the line holds is taken off the line\'s — and '
+        'is the line\'s again once it puts it down', () async {
+      // 관제 2027-01-02: a land\'s ten stood on top of the line\'s eighteen.
+      final line = Directory.systemTemp.createTempSync('queue_beside');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      File('${line.path}/$kSuitesFile').writeAsStringSync('18');
+      await outsideTheLine('gates', beside: line, (turn) async {
+        expect(machineSuitesOf(line), 18, reason: 'it holds nothing yet');
+        expect(await turn.take(files: 325), 10);
+        expect(machineSuitesOf(line), 8);
+        expect(heldTickets(line, mine: '', ended: runHasEnded), isEmpty);
+        turn.putDown();
+        expect(machineSuitesOf(line), 18, reason: 'between its batches');
+        expect(await turn.take(files: 2), 2);
+        expect(machineSuitesOf(line), 16);
+        // ⛔The line never stands still for one.
+        File('${line.path}/$kSuitesFile').writeAsStringSync('2');
+        expect(machineSuitesOf(line), 1);
+        File('${line.path}/$kSuitesFile').writeAsStringSync('18');
+      });
+      expect(machineSuitesOf(line), 18);
+      expect(
+        line.listSync().where((e) => e.path.contains(kBeside)),
+        isEmpty,
+      );
+      expect(
+        File('tool/affected_tests.dart').readAsStringSync(),
+        matches(
+          RegExp(
+            r'outsideTheLine\([^;]*beside: queueFolder\(Platform\.environment\)',
+          ),
+        ),
+        reason: 'the run a land starts says it',
+      );
+    });
+
+    test('⛔one that was killed outside the line holds nothing of it', () {
+      final line = Directory.systemTemp.createTempSync('queue_gone');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      final note = File('${line.path}/${ticketName(1, 1)}$kBeside')
+        ..writeAsStringSync('1\n');
+      File('${note.path}.json').writeAsStringSync(
+        '{"state":"running","suites":6,"what":"gates"}',
+      );
+      expect(suitesBeside(line), 6, reason: 'not locked yet, maybe');
+      note.setLastModifiedSync(DateTime(2027));
+      expect(machineSuitesOf(line), kMachineSuites);
+      expect(note.existsSync(), isFalse);
+    });
+
+    test('🚨a flutter test that says only its files is the record\'s to run '
+        '— its greens are kept, and none that is green is run again', () {
+      List<String>? named(String command) => namedForTheRecord(
+        command.split(' '),
+        testsIn: (word) => word == 'test/ui' ? ['test/ui/b_test.dart'] : null,
+      );
+      expect(named('flutter test test/a_test.dart'), ['test/a_test.dart']);
+      expect(
+        named(
+          'timeout 900 flutter test --no-pub -r expanded -j 2 '
+          './test/a_test.dart test/ui test/a_test.dart',
+        ),
+        ['test/a_test.dart', 'test/ui/b_test.dart'],
+      );
+      for (final typed in [
+        'flutter test',
+        'flutter test --no-pub',
+        'flutter test test/a_test.dart --plain-name one',
+        'flutter test --name one test/a_test.dart',
+        'flutter test --enable-impeller test/a_test.dart',
+        'flutter test -t gpu test/a_test.dart',
+        'flutter test --tags gpu test/a_test.dart',
+        'flutter test --exclude-tags gpu test/a_test.dart',
+        'flutter test --tags=gpu test/a_test.dart',
+        'flutter test --timeout 2x test/a_test.dart',
+        'flutter test --dart-define=A=1 test/a_test.dart',
+        'flutter test tool/bake_dxil_test.dart',
+        'flutter test test/../packages/x/test/a_test.dart',
+        'flutter test test/helpers/poll_until.dart',
+        'flutter test test/a_test.dart test/nowhere',
+        'bash x.sh flutter test test/a_test.dart',
+        'flutter analyze',
+      ]) {
+        expect(named(typed), isNull, reason: typed);
+      }
+      // ⛔No word of it goes unsaid (관제 2027-01-02): how many at once is
+      // asked on, and a time limit that is not kept is named.
+      for (final asked in ['-j 2', '-j2', '--concurrency=2']) {
+        expect(
+          askedOfTheRecord(
+            'timeout 9 flutter test $asked test/a_test.dart'.split(' '),
+            'l.txt',
+          ),
+          ['--files-from', 'l.txt', '--concurrency', '2'],
+        );
+      }
+      final plain = 'flutter test test/a_test.dart'.split(' ');
+      expect(askedOfTheRecord(plain, 'l.txt'), ['--files-from', 'l.txt']);
+      expect(
+        askedOfTheRecord(plain, 'l.txt', suites: 3),
+        ['--files-from', 'l.txt', '--concurrency', '3'],
+      );
+      expect(handedOver(plain, ['a']), isNot(contains('timeout')));
+      expect(
+        handedOver(['timeout', '15m', ...plain], ['a']),
+        contains('timeout of 900 s is not kept'),
+      );
+      // What reads a run's own words has it as typed.
+      expect(
+        File('tool/named_mutants.dart').readAsStringSync(),
+        contains("environment: {kAsTyped: '1'}"),
+      );
     });
 
     test('a run alone in the line takes the machine — or what it asked for',
@@ -255,6 +380,8 @@ void main() {
         since: ago(10),
         takesWhatIsLeft: true,
         first: false,
+        last: false,
+        analyzes: false,
       );
       expect(turnOrder([old, waiting('new', waited: 100)]), ['new', 'old']);
       expect(turnOrder([waiting('new', waited: 5), old]), ['old', 'new']);
@@ -410,6 +537,81 @@ void main() {
       ];
       expect(decide('wide', both), 6);
       expect(decide('b', both), 3);
+    });
+
+    test('🚨one analysis at a time, and the runs behind the one that waits '
+        'take what stands free', () {
+      // 관제 2027-01-01: six at once, a land among them.
+      final runs = runningAt('runs', 1, files: 1, analyzes: true);
+      final waits = waiting('waits', files: 1, waited: 900, analyzes: true);
+      expect(decide('waits', [runs, waits]), isNull);
+      expect(decide('a', [runs, waits, waiting('a')]), 9);
+      expect(
+        decide('waits', [waits, waiting('later', files: 1, analyzes: true)]),
+        1,
+      );
+      expect(
+        decide('later', [waits, waiting('later', files: 1, analyzes: true)]),
+        isNull,
+        reason: 'the first of two takes it, though nine stand free',
+      );
+    });
+
+    test('🆕and a second beside it where the memory holds it, the third not',
+        () {
+      // 관제 2027-01-02: a bundle's stood behind three, 9.8 GB free.
+      final runs = runningAt('runs', 1, files: 1, analyzes: true);
+      final next = waiting('next', files: 1, waited: 900, analyzes: true);
+      final third = waiting('third', files: 1, analyzes: true);
+      int? of(String mine, List<Standing> line) =>
+          decide(mine, line, analyses: 2);
+      expect(of('next', [runs, next, third]), 1);
+      expect(of('third', [runs, next, third]), isNull);
+      expect(of('third', [next, third]), 1, reason: 'neither runs yet');
+      expect(
+        of('third', [runs, runningAt('also', 1, files: 1, analyzes: true), third]),
+        isNull,
+      );
+    });
+
+    test('🆕the check nobody asked for takes what nobody wants: nothing '
+        'while another waits, and never the last places beside one', () {
+      // 관제 2027-01-01: asked at the head, it held six suites that evening
+      // while every session's tests stood behind it.
+      final check = waiting('check', work: 120000, waited: 90000, last: true);
+      expect(decide('check', [check]), kMachineSuites, reason: 'the night');
+      expect(
+        decide('check', [check, runningAt('a', 3)]),
+        kMachineSuites - 3 - kLeftForWhoComes,
+      );
+      expect(decide('check', [check, runningAt('a', 9)]), isNull);
+      expect(decide('check', [check, waiting('a', files: 1)]), isNull);
+      expect(decide('check', [check, waiting('a')], asked: 4), isNull);
+      expect(turnOrder([check, waiting('a', waited: 1)]), ['a', 'check']);
+    });
+
+    test('🆕what lands next, then a lane\'s run, then the check — however long '
+        'each has waited', () {
+      // 관제 2026-12-30, card a-stacks-run-and-the-wide-check-wear-one-flag.
+      expect(
+        turnOrder([
+          waiting('check', waited: 90000, last: true),
+          waiting('a lane', waited: 9000),
+          waiting('what lands next', waited: 1, first: true),
+        ]),
+        ['what lands next', 'a lane', 'check'],
+      );
+    });
+
+    test('🚨and no run is halved for it, nor waits for more than it holds',
+        () {
+      final holds = runningAt('check', 6, work: 120000, last: true);
+      expect(decide('a', [waiting('a'), holds]), kMachineSuites - 6);
+      expect(
+        decide('a', [waiting('a'), waiting('check', last: true)]),
+        kMachineSuites,
+      );
+      expect(decide('a', [waiting('a'), waiting('b'), holds], machine: 18), 9);
     });
 
     test('on a machine of one suite two runs take turns at it', () {
@@ -581,12 +783,40 @@ void main() {
       expect(askedSuites(['flutter', 'test', '-j12', '--no-pub']), 12);
       expect(askedSuites(['flutter', 'test', '--concurrency=20']), 20);
       expect(askedSuites(['flutter', 'test', '--concurrency', '3']), 3);
-      expect(askedSuites(['bash', 'x.sh', '-j', '9']), isNull);
     });
 
-    test('a flutter test says how many test files it names — none for the '
-        'whole suite or a folder', () {
-      bool isFolder(String word) => word == 'test/tool';
+    test('🚨what the line can read nothing of says how many it fills, or is '
+        'refused', () {
+      const script = ['timeout', '9', 'bash', 'x.sh', '-j', '9'];
+      expect(askedSuites(script), isNull);
+      expect(sizeRefusal(script, null), contains('suites <how many>'));
+      final said = suitesSaid(['timeout', '9', 'suites', '2', ...script.skip(2)]);
+      expect(said.command, script);
+      expect(said.suites, 2);
+      expect(sizeRefusal(said.command, said.suites), isNull);
+      expect(suitesSaid(['suites', '3', 'bash', 'x.sh']).suites, 3);
+      for (final none in [
+        ['suites', '0', 'bash', 'x.sh'],
+        ['suites', 'bash', 'x.sh'],
+      ]) {
+        expect(suitesSaid(none).suites, isNull, reason: '$none');
+        expect(sizeRefusal(suitesSaid(none).command, null), isNotNull);
+      }
+      for (final read in [
+        ['flutter', 'test', 'a_test.dart'],
+        ['bash', 'wrap.sh', 'flutter', 'test', '-j', '2'],
+        ['timeout', '9', 'flutter', 'analyze'],
+        ['dart', 'analyze', 'lib'],
+      ]) {
+        expect(sizeRefusal(read, null), isNull, reason: '$read');
+      }
+    });
+
+    test('a flutter test says how many test files it names, a folder by '
+        'what lies in it — none for the whole suite', () {
+      List<String>? testsIn(String word) => word == 'test/tool'
+          ? [r'test/tool\c_test.dart', 'test/tool/d_test.dart']
+          : null;
       expect(
         filesAsked(['flutter', 'test', 'a_test.dart', 'b_test.dart']),
         2,
@@ -594,22 +824,53 @@ void main() {
       expect(
         filesAsked(
           ['timeout', '300', 'flutter', 'test', '-r', 'expanded', 'a_test.dart'],
-          isFolder: isFolder,
+          testsIn: testsIn,
         ),
         1,
       );
-      expect(filesAsked(['flutter', 'test'], isFolder: isFolder), isNull);
+      expect(filesAsked(['flutter', 'test'], testsIn: testsIn), isNull);
       expect(
         filesAsked(
           ['flutter', 'test', 'test/tool', 'a_test.dart'],
-          isFolder: isFolder,
+          testsIn: testsIn,
         ),
-        isNull,
+        3,
       );
       expect(filesAsked(['dart', 'run', 'x.dart']), isNull);
       // A batch of affected_tests: its files, or the whole suite.
-      expect(filesNamed(['--exclude-tags', 'gc'], isFolder: isFolder), isNull);
+      expect(filesNamed(['--exclude-tags', 'gc'], testsIn: testsIn), isNull);
       expect(filesNamed(const []), isNull);
+      // What an option takes is no folder, though one of its name stands.
+      for (final option in ['--name', '--plain-name', '-t', '-x']) {
+        expect(
+          filesNamed([option, 'test/tool', 'a_test.dart'], testsIn: testsIn),
+          ['a_test.dart'],
+          reason: option,
+        );
+      }
+
+      final command = ['flutter', 'test', './test/tool'];
+      const known = {'test/tool/c_test.dart': 4000, 'test/tool/d_test.dart': 9000};
+      List<String>? named(String word) => testsIn(word.substring(2));
+      expect(workAsked(command, known, testsIn: named), 13);
+      expect(longestAsked(command, known, testsIn: named), 9);
+    });
+
+    test('a folder is read as it lies: the test files at every level under '
+        'it, and nothing else', () {
+      expect(testFilesIn('test/no_such_folder'), isNull);
+      // A path Windows throws at, not one it says is not there.
+      expect(testFilesIn('^(?!.*by the engine)'), isNull);
+      final here = testFilesIn('test/tool')!;
+      expect(
+        here.map((path) => path.replaceAll(r'\', '/')),
+        contains('test/tool/a_test_run_waits_its_turn_in_the_machines_line_test.dart'),
+      );
+      // Helpers and tests in one folder.
+      expect(File('test/helpers/temp_dir.dart').existsSync(), isTrue);
+      final beside = testFilesIn('test/helpers')!;
+      expect(beside, isNotEmpty);
+      expect(beside.where((path) => !path.endsWith('_test.dart')), isEmpty);
     });
 
     test('a flutter test says the work of the files it names, by this '
@@ -617,7 +878,7 @@ void main() {
       final known = {'test/a_test.dart': 3000, 'test/b_test.dart': 7000};
       expect(
         workAsked(
-          ['flutter', 'test', 'test/a_test.dart', r'test\b_test.dart'],
+          ['flutter', 'test', './test/a_test.dart', r'test\b_test.dart'],
           known,
         ),
         10,
@@ -652,6 +913,7 @@ void main() {
         ['dart', 'analyze'],
         ['flutter', 'analyze', '--no-pub'],
         ['timeout', '900', 'flutter', 'analyze'],
+        [r'C:\flutter\bin\flutter.bat', 'analyze'],
       ]) {
         expect(filesAsked(command), 1, reason: '$command');
         expect(workAsked(command, const {}), kAnalysisWork);
@@ -948,6 +1210,12 @@ void main() {
         runTempHome(machine, windows: true).path,
         r'C:\Users\me\.anicel-temp',
       );
+      // 관제 2027-01-01: the main PC's C: fills, and its D: has room.
+      expect(
+        runTempHome(machine, windows: true, said: 'D:/anicel-temp\n').path,
+        r'D:\anicel-temp',
+        reason: "what the machine's own file says",
+      );
       final system = Directory.systemTemp.path;
       expect(runTempHome(machine, windows: false).path, system);
       expect(runTempHome(const {}, windows: true).path, system);
@@ -1043,6 +1311,8 @@ void main() {
         since: null,
         takesWhatIsLeft: true,
         first: false,
+        last: false,
+        analyzes: false,
       ));
       // A tool from before says nothing of how it takes: all or nothing.
       expect(standingOf(line, 'b.ticket'), (
@@ -1054,6 +1324,8 @@ void main() {
         since: t0,
         takesWhatIsLeft: false,
         first: false,
+        last: false,
+        analyzes: false,
       ));
       expect(standingOf(line, 'c.ticket').suites, isNull);
       expect(standingOf(line, 'd.ticket'), (
@@ -1065,7 +1337,14 @@ void main() {
         since: null,
         takesWhatIsLeft: false,
         first: false,
+        last: false,
+        analyzes: false,
       ));
+      ticket(
+        'f.ticket',
+        told: {'state': 'waiting', 'what': 'timeout 9 flutter analyze'},
+      );
+      expect(standingOf(line, 'f.ticket').analyzes, isTrue);
       ticket('e.ticket', told: {'state': 'waiting', 'first': true});
       expect(standingOf(line, 'e.ticket').first, isTrue);
     });
@@ -1454,6 +1733,82 @@ void main() {
       expect((await told(first: false)).first, isFalse);
     });
 
+    test('🆕one that stands last waits for the machine to have some to spare, '
+        'and takes no more', () async {
+      final spares = [0, 0, 3];
+      await standInLine(
+        'the check nobody asked for',
+        (turn) async {
+          expect(standingOf(line, tickets().single).last, isTrue);
+          expect(await turn.take(files: 40, work: 44000), 3);
+        },
+        last: true,
+        line: line,
+        spare: () async => spares.removeAt(0),
+        room: () async => true,
+        askAgain: Duration.zero,
+      );
+      expect(spares, isEmpty);
+    });
+
+    test('🚨and a build that waits on it calls it to the head', () async {
+      File('${line.path}/$kHurryFile').writeAsStringSync('');
+      await standInLine(
+        'the check',
+        (turn) async {
+          await turn.take(files: 40, work: 44000);
+          final stands = standingOf(line, tickets().single);
+          expect((stands.first, stands.last), (true, false));
+        },
+        last: true,
+        line: line,
+        spare: () async => fail('asked of one that stands last alone'),
+        room: () async => true,
+      );
+      File('${line.path}/$kHurryFile').deleteSync();
+    });
+
+    test('🆕an analysis is let beside another by what the machine says as it '
+        'asks, and no other run asks', () async {
+      const analysis = 'dart analyze';
+      final says = [1, 1, 2];
+      await standInLine(analysis, line: line, room: () async => true, (
+        first,
+      ) async {
+        expect(await first.take(files: 1), 1);
+        await standInLine(
+          analysis,
+          (second) async => expect(await second.take(files: 1), 1),
+          line: line,
+          room: () async => true,
+          analyses: () => says.length > 1 ? says.removeAt(0) : says.single,
+          lookAgain: Duration.zero,
+        );
+        await standInLine(
+          'timeout 9 flutter test',
+          (run) async => expect(await run.take(files: 1), 1),
+          line: line,
+          room: () async => true,
+          analyses: () => fail('asked of an analysis alone'),
+        );
+      }, analyses: () => 1);
+      expect(says, [2]);
+    });
+
+    test('the analyses side by side are what the memory left holds', () {
+      expect(analysesInMemory(kLeftOfMemory + kMemoryOfAnAnalysis), 2);
+      expect(analysesInMemory(kLeftOfMemory + kMemoryOfAnAnalysis - 1), 1);
+      expect(analysesInMemory(48000), 2, reason: 'never a third');
+      expect(analysesInMemory(null), 1, reason: 'off Windows');
+    });
+
+    test('the memory left is real, and the suites are what it holds', () {
+      expect(suitesInMemory(4800), 0);
+      expect(suitesInMemory(kLeftOfMemory + 3 * kMemoryOfASuite), 3);
+      expect(suitesInMemory(null), kMachineSuites, reason: 'off Windows');
+      expect(freeMemoryMb(), Platform.isWindows ? greaterThan(0) : isNull);
+    });
+
     test('🚨a run that stands first reads ITSELF at the head: it takes what '
         'stands free before a short run that waited longer', () async {
       // The runs of this tool hold back for it; were it to read itself
@@ -1527,6 +1882,44 @@ void main() {
       expect(asked, [true]);
       expect(room, isTrue);
     });
+
+    // 관제 2027-01-01 (the-main-pc-c-drive-keeps-filling-up): each session
+    // had a number of its own to stop at.
+    test('🚨nor is a run started on a drive with less than four GB, and the '
+        'drive is named', () async {
+      var asked = 0;
+      Future<bool> room(double? gb) => machineHasRoom(
+        measure: ({required headroomAlone}) async {
+          asked++;
+          return (
+            taken: 0,
+            freeGb: 9,
+            room: true,
+            runs: const <FlutterRun>[],
+            bashRead: true,
+          );
+        },
+        full: () => driveTooFull(free: (_) => gb),
+      );
+      expect(await room(3.9), isFalse);
+      expect(asked, 0);
+      expect(await room(4), isTrue);
+      expect(await room(null), isTrue, reason: 'off Windows none is read');
+      final said = driveTooFull(free: (_) => 3.94);
+      expect(
+        said,
+        allOf(
+          contains(runTempHome(Platform.environment).path),
+          contains('3.9'),
+        ),
+        reason: "the drive asked is the runs' own",
+      );
+    });
+
+    test('this machine says what its drive has free', () {
+      expect(freeDiskGb(Directory.systemTemp.path), greaterThan(0));
+      expect(freeDiskGb(r'Q:\no such drive'), isNull);
+    }, testOn: 'windows');
 
     test('⛔a machine that could not be measured has no room', () async {
       expect(await machineHasRoom(measure: ({required headroomAlone}) async {
@@ -1676,6 +2069,20 @@ void main() {
       );
       expect(hours['lane-one affected_tests'], closeTo(9 * 1.0, 1e-9));
       expect(hours['lane-two x=y z'], closeTo(9 * 0.5, 1e-9));
+      // And who waited, by its folder.
+      final waits = waitersOf(
+        [
+          '${t0.toIso8601String()}\t9\t2\tx a=9\tlane-one a b | lane-one c',
+          '${t0.add(const Duration(minutes: 30)).toIso8601String()}'
+              '\t9\t1\tx a=9\tlane-two d',
+          '${t0.add(const Duration(minutes: 45)).toIso8601String()}\t9\t0\t\t',
+        ],
+        from: t0,
+        to: t0.add(const Duration(minutes: 90)),
+      );
+      expect(waits.keys, unorderedEquals(['lane-one', 'lane-two']));
+      expect(waits['lane-one'], closeTo(1.0, 1e-9));
+      expect(waits['lane-two'], closeTo(0.25, 1e-9));
       // The named rows count in usageOf as the counts alone did.
       expect(
         usageOf(record, from: t0, to: t0.add(const Duration(minutes: 90)))

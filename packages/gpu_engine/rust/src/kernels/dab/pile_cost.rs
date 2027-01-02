@@ -17,7 +17,8 @@
 
 use super::stroke::Stroke;
 use super::tests::{radial, round, table};
-use super::{Dab, EVENING_ENTRIES, Shape, Sweep, Texture, Turn};
+use super::{Dab, EVENING_ENTRIES, Paper, Shape, Sweep, Texture, Turn};
+use crate::kernels::blend::mode::MULTIPLY;
 use crate::kernels::composite::tests::{Rig, rig};
 use crate::kernels::fold::cost::timed;
 
@@ -180,6 +181,56 @@ fn what_a_tips_side_costs() {
             });
             let [[first, after], [summed_first, summed_after]] = said;
             println!("tip side: {size:>4} px, tip {side:>4} a side, ms | texels: first {first} after {after} | summed: first {summed_first} after {summed_after}");
+        }
+    }
+}
+
+/// What a paper costs a step of a stroke, by how long the stroke is (card
+/// an-imported-brushs-paper-lies-on-the-whole-stroke, 2026-12-31): none, one
+/// each dab meets, and one the whole stroke takes once — a step of a stroke
+/// begun anew every twelve, and of one that has gone over the same line
+/// since it began.
+///
+/// `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_a_paper_over_a_stroke_costs`
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_paper_over_a_stroke_costs() {
+    let Rig { engine, .. } = rig();
+    println!("paper over: {}", engine.adapter.get_info().name);
+    let alphas: Vec<u8> = (0..256 * 256u32).map(|at| (at.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+    let grain = Texture::of_alphas(&alphas, [256; 2]).expect("a paper");
+    for size in [10.0, 48.0, 300.0] {
+        let entries = (size / 2.0 * 16.0) as usize + 32;
+        let edge = size / 2.0 + 0.5;
+        let ramp: Vec<f64> = (0..entries).map(|at| (edge - at as f64 / 16.0).clamp(0.0, 1.0)).collect();
+        let (hard, whole) = (table(&ramp), table(&vec![1.0; entries]));
+        let tip = radial(&hard, &whole, edge, (size / 2.0 - 0.5).max(0.0));
+        let step = (size * 0.05).max(1.0);
+        let a_frame = (FRAMES[1] / step).ceil() as usize;
+        for (paper, over) in [("none", None), ("each dab", Some(None)), ("once", Some(Some(1.0)))] {
+            let paper_of = over.map(|over| Paper { texture: &grain, scale: 1.0, mode: MULTIPLY, over });
+            let density = matches!(over, Some(None)).then_some(1.0);
+            let line: Vec<Vec<Dab>> = (0..LINE)
+                .map(|at| {
+                    (0..a_frame).map(|dab| Dab { flow: 0.1, density, ..round(&tip, centre(at * a_frame + dab, step)) }).collect()
+                })
+                .collect();
+            let (mut young, mut old) = (Stroke::new(engine).expect("a stroke"), Stroke::new(engine).expect("a stroke"));
+            let (mut at, mut on) = (0, 0);
+            let [anew, gone_on] = timed([
+                &mut || {
+                    if at % 12 == 0 {
+                        young.clear(engine);
+                    }
+                    young.pile(engine, &line[at % LINE], paper_of.as_ref(), None).expect("a pile");
+                    at += 1;
+                },
+                &mut || {
+                    old.pile(engine, &line[on % LINE], paper_of.as_ref(), None).expect("a pile");
+                    on += 1;
+                },
+            ]);
+            println!("paper over: {size:>4} px, {paper:<9} ms a step | begun anew {anew:5.3} | {on:>6} steps long {gone_on:5.3}");
         }
     }
 }

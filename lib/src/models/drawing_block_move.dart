@@ -29,16 +29,15 @@ int? _axisEndFor(Layer layer, int? cutFrameCount) =>
 
 /// The resolved result of a whole-block move drag (R10-④b): the affected
 /// layers with the block relocated. Same-layer slides carry only
-/// [sourceAfter]; cross-layer moves also carry the target pair and the
-/// frame ids whose brush drawings must re-key — to the target layer, and
-/// back from it ([returnedFrameIds]).
+/// [sourceAfter]; cross-layer moves also carry the target pair and the cels
+/// whose brush drawings must re-key — to the target layer, and back from it
+/// ([rekeys]).
 class DrawingBlockMovePlan {
   const DrawingBlockMovePlan({
     required this.sourceAfter,
     this.targetBefore,
     this.targetAfter,
-    this.movedFrameIds = const [],
-    this.returnedFrameIds = const [],
+    this.rekeys = const [],
     required this.destinationStartIndex,
   }) : assert(
          (targetBefore == null) == (targetAfter == null),
@@ -51,30 +50,31 @@ class DrawingBlockMovePlan {
   final Layer? targetBefore;
   final Layer? targetAfter;
 
-  /// Frame ids that changed owning layer (empty for same-layer slides).
-  final List<FrameId> movedFrameIds;
-
-  /// Frame ids the landing sent back from the target to the source — the
-  /// blocks it landed on ([LandingSwapsThem], F-384); none for a slide or
-  /// a landing that pushes them.
-  final List<FrameId> returnedFrameIds;
-
-  final int destinationStartIndex;
-
-  bool get isCrossLayer => targetBefore != null;
-
   /// The cels the move carries from one row onto the other ([CelRekey]):
   /// [movedFrameIds] onto the target and [returnedFrameIds] back — none for
   /// a slide along one row. The release re-keys them; until then the drag
   /// shows each in its own row's pixels.
-  List<CelRekey> get rekeys => [
-    if (targetAfter case final target?) ...[
-      for (final frameId in movedFrameIds)
-        (from: sourceAfter.id, to: target.id, frameId: frameId),
-      for (final frameId in returnedFrameIds)
-        (from: target.id, to: sourceAfter.id, frameId: frameId),
-    ],
+  final List<CelRekey> rekeys;
+
+  /// Frame ids that changed owning layer (empty for same-layer slides).
+  List<FrameId> get movedFrameIds => _carriedOff(sourceAfter);
+
+  /// Frame ids the landing sent back from the target to the source — the
+  /// blocks it landed on ([LandingSwapsThem], F-384); none for a slide or
+  /// a landing that pushes them.
+  List<FrameId> get returnedFrameIds => switch (targetAfter) {
+    final target? => _carriedOff(target),
+    null => const [],
+  };
+
+  List<FrameId> _carriedOff(Layer row) => [
+    for (final rekey in rekeys)
+      if (rekey.from == row.id) rekey.frameId,
   ];
+
+  final int destinationStartIndex;
+
+  bool get isCrossLayer => targetBefore != null;
 }
 
 /// Plans moving EVERY drawing block inside [rangeStartIndex,
@@ -106,6 +106,8 @@ class DrawingBlockMovePlan {
 ///   [sourceBank] too (F-136): a 겸용 cut's row showing the cel keeps it
 ///   exactly the way a second block on this row does.
 ///
+/// A cel carried onto another row is called there what [namer] says.
+///
 /// GHOST entries (derived repeat instances) never move and never obstruct:
 /// both timelines are planned ghost-free and the caller re-derives repeats
 /// afterwards (UI-R20 #5: selections COVER ghosts now).
@@ -117,6 +119,7 @@ DrawingBlockMovePlan? planDrawingRangeMove({
   required int frameDelta,
   required CelBankLanes sourceBank,
   required LandingOnBlocks landing,
+  CelNamer? namer,
   int? heldAt,
   int? cutFrameCount,
 }) {
@@ -199,15 +202,20 @@ DrawingBlockMovePlan? planDrawingRangeMove({
     return null;
   }
 
+  // A cel that stays in its bank keeps its name there.
+  final oneBank = sourceBank.rows.contains(target.id);
+  final callsIt = oneBank ? null : namer;
+  final names = celsCalledBy(callsIt, from: source.id, cels: frameIds);
+  final arriving = [for (final block in moved) blockCalled(block, names)];
   final landed = switch (landing) {
     LandingPushesThem() => _landPushing(
       target,
-      moved: moved,
+      moved: arriving,
       frameDelta: frameDelta,
     ),
     LandingSwapsThem(:final bank) => _landSwapping(
       target,
-      moved: moved,
+      moved: arriving,
       frameDelta: frameDelta,
       bank: bank,
     ),
@@ -217,27 +225,41 @@ DrawingBlockMovePlan? planDrawingRangeMove({
   }
   final (:destStart, :timeline, :returned, :returnedBlocks) = landed;
 
-  final returnedIds = {for (final frame in returned) frame.id};
+  final returnedNames = celsCalledBy(
+    callsIt,
+    from: target.id,
+    cels: [for (final frame in returned) frame.id],
+  );
   return DrawingBlockMovePlan(
     sourceAfter: source.copyWith(
-      timeline: timelineTakingBack(sourceTimeline, returnedBlocks),
-      frames: [
-        for (final frame in source.frames)
-          if (!frameIds.contains(frame.id)) frame,
-        ...returned,
-      ],
+      timeline: timelineTakingBack(sourceTimeline, [
+        for (final block in returnedBlocks) blockCalled(block, returnedNames),
+      ]),
+      frames: oneBank
+          ? source.frames
+          : [
+              for (final frame in source.frames)
+                if (!frameIds.contains(frame.id)) frame,
+              ...celsNamed(returned, returnedNames),
+            ],
     ),
     targetBefore: target,
     targetAfter: target.copyWith(
       timeline: timeline,
-      frames: [
-        for (final frame in target.frames)
-          if (!returnedIds.contains(frame.id)) frame,
-        ...movedFrames,
-      ],
+      frames: oneBank
+          ? target.frames
+          : [
+              for (final frame in target.frames)
+                if (!returnedNames.containsKey(frame.id)) frame,
+              ...celsNamed(movedFrames, names),
+            ],
     ),
-    movedFrameIds: [...frameIds],
-    returnedFrameIds: [for (final frame in returned) frame.id],
+    rekeys: [
+      for (final MapEntry(key: cel, value: landsAs) in names.entries)
+        (from: source.id, to: target.id, frameId: cel, landsAs: landsAs),
+      for (final MapEntry(key: cel, value: landsAs) in returnedNames.entries)
+        (from: target.id, to: source.id, frameId: cel, landsAs: landsAs),
+    ],
     destinationStartIndex: destStart,
   );
 }

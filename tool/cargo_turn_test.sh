@@ -30,7 +30,9 @@
 # and run by itself, as CI's keep job runs it, lays the same (the same day) ·
 # a cargo in a folder of the caller's own waits for no turn but that
 # folder's, runs at Idle and out of the window as every other, and keeps
-# its builds and the incremental cache it is given (2026-12-27).
+# its builds and the incremental cache it is given (2026-12-27) · a test is
+# built first, in the same turn, and the build's time is none of the tests'
+# (2027-01-01).
 #
 # ⛔NO CHECK COUNTS SECONDS THE MACHINE DOES NOT KEEP (관제 2026-12-19, card
 # the-cargo-limit-check-counts-seconds-the-machine-does-not-keep): beside
@@ -53,10 +55,11 @@ LANE="$TMP/lane"
 LOG="$TMP/calls"
 mkdir -p "$STAGE/tool" "$TMP/bin"
 cp "$HERE/cargo_turn.sh" "$HERE/build_floor.sh" "$HERE/machine_folder.sh" "$HERE/measure_window.sh" "$HERE/nap.sh" \
-  "$HERE/at_idle.sh" "$STAGE/tool/"
+  "$HERE/at_idle.sh" "$HERE/whole_run.sh" "$STAGE/tool/"
 git -C "$STAGE" init -q
 git -C "$STAGE" -c user.name=t -c user.email=t@t add tool/cargo_turn.sh tool/build_floor.sh \
-  tool/machine_folder.sh tool/measure_window.sh tool/nap.sh tool/at_idle.sh
+  tool/machine_folder.sh tool/measure_window.sh tool/nap.sh tool/at_idle.sh tool/whole_run.sh
+unset LANE_LAND_TURN GITHUB_ACTIONS ANICEL_WHOLE
 # The machine's folder, the run's own: a measurement window open on this
 # machine is not this run's to wait for.
 export LOCALAPPDATA="$TMP/cache"
@@ -68,6 +71,13 @@ git -C "$STAGE" -c user.name=t -c user.email=t@t commit -qm stage
 git -C "$STAGE" worktree add -q "$LANE" 2>/dev/null
 cat > "$TMP/bin/cargo" <<CARGO
 #!/usr/bin/env bash
+# The build a test is asked for first (section 21): written down apart, as
+# every other section reads the runs alone.
+case " \$* " in *" --no-run "*)
+  echo "\$([ -e "$STAGE/.git/cargo-target.turn" ] && echo held || echo free) \$*" >> "$TMP/built"
+  sleep "\${FAKE_BUILD_SECONDS:-0}"
+  exit "\${FAKE_BUILD_EXIT:-0}" ;;
+esac
 echo "start \$\$ \$(date +%s%N) \$CARGO_TARGET_DIR \$*" >> "$LOG"
 echo "incremental \${CARGO_INCREMENTAL-unset}" >> "$TMP/env"
 # The class it runs at, as Windows says it (section 17).
@@ -856,6 +866,101 @@ check "and runs once it closes" "$([ "$(grep -c '^end' "$LOG")" -eq 1 ]; echo $?
 (cd "$LANE" && bash tool/cargo_turn.sh --folder mine test) 2>"$TMP/mine.err"
 check "a folder named by a bare word is refused, and told how (exit 2)" \
   "$([ $? -eq 2 ] && grep -q 'has a / in it' "$TMP/mine.err"; echo $?)"
+
+# 21 (card the-engine-tests-limit-counts-their-build-too, 2027-01-01): a
+# test is two cargos in one turn, the build and then the tests, and the
+# ceiling is each one's.
+: > "$LOG"; rm -f "$TMP/built"
+(cd "$STAGE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh test --release -p media -- a_name) 2>/dev/null
+check "a test is built first, with what it was asked, holding the turn" \
+  "$([ "$(cat "$TMP/built" 2>/dev/null)" = "held test --no-run --release -p media -- a_name" ]; echo $?)"
+check "and then run as it was asked, once" \
+  "$([ "$(grep -c '^start' "$LOG")" -eq 1 ] && grep -q ' test --release -p media -- a_name$' "$LOG"; echo $?)"
+# Each is given two thirds of the ceiling: past it together, inside it alone.
+# A machine too slow for that is given a longer one, of the same shares.
+for limit in 9 30 90; do
+  (cd "$STAGE" && CARGO_TURN_LIMIT="$limit" FAKE_BUILD_SECONDS=$((limit * 2 / 3)) \
+    FAKE_SECONDS=$((limit * 2 / 3)) bash tool/cargo_turn.sh test) 2>/dev/null
+  code=$?
+  [ "$code" -ne 0 ] || break
+done
+check "the build's time is none of the tests' (got $code at $limit s)" \
+  "$([ "$code" -eq 0 ]; echo $?)"
+: > "$LOG"
+(cd "$STAGE" && CARGO_TURN_LIMIT=2 FAKE_BUILD_SECONDS=600 \
+  bash tool/cargo_turn.sh test) 2>"$TMP/built.err"
+code=$?
+check "a build that hangs is ended at the ceiling, and no test is asked" \
+  "$([ "$code" -eq 124 ] && grep -q 'ran past 2 s' "$TMP/built.err" && [ ! -s "$LOG" ]; echo $?)"
+(cd "$STAGE" && FAKE_BUILD_EXIT=101 bash tool/cargo_turn.sh test) 2>/dev/null
+code=$?
+check "nor after one that does not compile, whose code is the run's (got $code)" \
+  "$([ "$code" -eq 101 ] && [ ! -s "$LOG" ] && [ ! -e "$TURN" ]; echo $?)"
+rm -f "$TMP/built"
+for asked in "build --release" "test --no-run" "test --doc"; do
+  # shellcheck disable=SC2086
+  (cd "$STAGE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh $asked) 2>/dev/null
+done
+check "what is no test, builds alone, or is built as it runs has no build before it" \
+  "$([ "$(wc -l < "$TMP/built" | tr -d ' ')" = 1 ] && grep -qx 'held test --no-run' "$TMP/built"; echo $?)"
+
+# 22 (관제 2027-01-01, card bundles-leave-by-the-clock): a landing has its own
+# place — one checkout at one path, laid at the commit it is given once the
+# turn is its, and a target folder nobody else builds in.
+mkdir -p "$STAGE/packages/gpu_engine/rust"
+echo one > "$STAGE/packages/gpu_engine/rust/lib.rs"
+git -C "$STAGE" add packages/gpu_engine/rust/lib.rs 2>/dev/null
+git -C "$STAGE" -c user.name=t -c user.email=t@t commit -qm one
+ONE="$(git -C "$STAGE" rev-parse HEAD)"
+echo two > "$STAGE/packages/gpu_engine/rust/lib.rs"
+git -C "$STAGE" -c user.name=t -c user.email=t@t commit -qam two
+TWO="$(git -C "$STAGE" rev-parse HEAD)"
+landing() { (cd "$STAGE" && bash tool/cargo_turn.sh --landing "$@"); }
+: > "$LOG"
+landing gate "$ONE" check 2>"$TMP/landing.err"; code=$?
+check "a machine that names no place for its landings is told so" \
+  "$([ "$code" -eq 2 ] && grep -q landing_place "$TMP/landing.err" && [ ! -s "$LOG" ]; echo $?)"
+PLACE="$TMP/place"; printf '%s\r\n' "$PLACE" > "$TMP/cache/anicel/landing_place"
+FAKE_SECONDS=0 landing gate "$ONE" check 2>/dev/null
+at="$PLACE/gate/checkout"
+check "the checkout is laid at the commit it is given" \
+  "$([ "$(git -C "$at" rev-parse HEAD)" = "$ONE" ] && [ "$(cat "$at/packages/gpu_engine/rust/lib.rs")" = one ]; echo $?)"
+check "and it builds into a folder of the landing's own" \
+  "$(grep -q " $PLACE/gate/target check" "$LOG"; echo $?)"
+# What a run left there goes, and a file that did not change keeps its time.
+touch -d '2001-01-01' "$at/tool/nap.sh"; echo edited > "$at/packages/gpu_engine/rust/lib.rs"
+# It waits for its own turn and no other, and moves nothing till it is its.
+mkdir -p "$TURN" "$PLACE/gate/target.turn"
+echo "$$" > "$TURN/pid"; echo "$$" > "$PLACE/gate/target.turn/pid"; echo held > "$PLACE/gate/target.turn/what"
+FAKE_SECONDS=0 landing gate "$TWO" check 2>"$TMP/landing.err" &
+waiter=$!
+until_it grep -q waiting "$TMP/landing.err"
+check "while another holds the place it moves nothing" \
+  "$([ "$(git -C "$at" rev-parse HEAD)" = "$ONE" ]; echo $?)"
+rm -rf "$PLACE/gate/target.turn"
+wait "$waiter"; code=$?
+check "it moves there once the turn is its, the lanes' own turn held all the while (got $code)" \
+  "$([ "$code" -eq 0 ] && [ "$(cat "$at/packages/gpu_engine/rust/lib.rs")" = two ] && [ -d "$TURN" ]; echo $?)"
+check "🚨a file the commit did not change keeps its time, which cargo builds again by" \
+  "$([ "$(date -r "$at/tool/nap.sh" +%Y)" = 2001 ]; echo $?)"
+rm -rf "$TURN"
+FAKE_SECONDS=0 landing release "$ONE" check 2>/dev/null
+check "release has a place of its own beside it" \
+  "$([ "$(git -C "$PLACE/release/checkout" rev-parse HEAD)" = "$ONE" ] && [ "$(git -C "$at" rev-parse HEAD)" = "$TWO" ]; echo $?)"
+: > "$LOG"
+landing gate 0123456789012345678901234567890123456789 check 2>/dev/null; code=$?
+landing nightly "$ONE" check 2>/dev/null; code="$code $?"
+check "no such commit, and no such build, run nothing (got $code)" \
+  "$([ "$code" = "2 2" ] && [ ! -s "$LOG" ]; echo $?)"
+
+# 23 (the same day): the whole tests, asked by hand, want a reason.
+: > "$LOG"
+(cd "$STAGE" && bash tool/cargo_turn.sh test --workspace) 2>"$TMP/whole.err"; code=$?
+check "the whole tests without a reason are refused (got $code)" \
+  "$([ "$code" -eq 2 ] && grep -q ANICEL_WHOLE "$TMP/whole.err" && [ ! -s "$LOG" ]; echo $?)"
+(cd "$STAGE" && FAKE_SECONDS=0 ANICEL_WHOLE="section 23" bash tool/cargo_turn.sh test --workspace) 2>/dev/null
+check "and run with one, which is kept" \
+  "$(grep -q '^start' "$LOG" && grep -q 'section 23' "$TMP/cache/anicel/whole_runs.tsv"; echo $?)"
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

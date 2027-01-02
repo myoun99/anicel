@@ -12,6 +12,7 @@ import '../core/mapped_or_same.dart';
 import '../core/signed_memo.dart';
 import 'attached_mode.dart';
 import 'attached_placement.dart';
+import 'cel_rekey.dart' show CelRekey;
 import 'conte_group.dart' show ridesTheConte;
 import 'cut.dart';
 import 'cut_id.dart';
@@ -21,7 +22,11 @@ import 'layer.dart';
 import 'layer_folder.dart';
 
 export 'layer_folder.dart'
-    show attachFolderLevelsAbove, attachGroupBaseOf, attachOrganizerBaseOf;
+    show
+        attachFolderBaseOf,
+        attachFolderLevelsAbove,
+        attachGroupBaseOf,
+        attachOrganizerBaseOf;
 import 'layer_id.dart';
 import 'layer_kind.dart' show LayerKind;
 import '../core/first_unused.dart' show firstUnusedName;
@@ -41,7 +46,15 @@ export 'layer.dart' show isAttachedLayer;
 /// The TIMING standdowns apply to this mode only — a FREE attach row
 /// authors its own timeline like any drawing layer.
 bool isSyncedAttachedLayer(Layer layer) =>
-    isAttachedLayer(layer) && layer.attachedMode == AttachedMode.synced;
+    ridesInAMode(layer) && layer.attachedMode == AttachedMode.synced;
+
+/// Whether [layer] rides its base synced or free: an attach row of cels.
+///
+/// ⛔Never a folder, which may ride one too (F-139) and has no cel to time.
+/// ↩️One let go of on a base with no block rode synced, and was given a cel
+/// for each the base was drawn (01-01).
+bool ridesInAMode(Layer layer) =>
+    isAttachedLayer(layer) && !layer.kind.groupsLayers;
 
 /// Whether [layer]'s blocks move — a block move's source or landing: a
 /// plain drawing-section row. A SYNCED attach row's timing is its base's
@@ -55,10 +68,9 @@ bool layerBlocksMove(Layer layer) =>
     layer.kind != LayerKind.se;
 
 /// Whether pictures can be put on [layer] as frames of its own (유저
-/// 2026-09-11: 「이미지 · 참조 레이어의 프레임 영역 → 받지 않는다」): a row a
-/// dragged block may land on — that law, asked rather than restated, and it
-/// already turns an image row away — minus a reference row, whose cells come
-/// from its file.
+/// 2026-09-11: 「이미지 · 참조 레이어의 프레임 영역 → 받지 않는다」): a row whose
+/// blocks move — that law, asked rather than restated, and it already turns
+/// an image row away — minus a reference row, whose cells come from its file.
 bool layerTakesPlacedFrames(Layer layer) =>
     layerBlocksMove(layer) && layer.mediaReference == null;
 
@@ -393,7 +405,11 @@ Layer _reconciledMirrorRow(
     final shared = _mirrorCelOfGroup(group, baseFrameId);
     final celId =
         shared?.id ??
-        attachedMirrorCelId(group?.mintedUnder ?? layer.id, baseFrameId);
+        _freeMirrorCelId(
+          [layer, ...?group?.others],
+          mintedUnder: group?.mintedUnder ?? layer.id,
+          baseCel: baseFrameId,
+        );
     if (ownFrameIds.add(celId)) {
       (addedFrames ??= []).add(
         shared ?? Frame(id: celId, duration: 1),
@@ -411,6 +427,47 @@ Layer _reconciledMirrorRow(
         : {...layer.baseFrameLinks, ...addedLinks},
   );
 }
+
+/// The id the new mirror of [baseCel] takes in the bank of [rows], a synced
+/// attach row and the uses of it: its mirror's ([attachedMirrorCelId]) — and
+/// where they keep another cel's picture under that one, the mirror of that
+/// in turn.
+///
+/// ⛔The law of `SyncedCelIds`: a new cel takes no id its bank holds. A cel
+/// that left the base by another name has its picture kept here for it
+/// ([mirrorKeepingCelsBy]): the one of its old name, come to the base after
+/// it, showed that picture for its own, and a line drawn on it was drawn on
+/// both (2026-12-31).
+FrameId _freeMirrorCelId(
+  List<Layer> rows, {
+  required LayerId mintedUnder,
+  required FrameId baseCel,
+}) {
+  var id = attachedMirrorCelId(mintedUnder, baseCel);
+  while (rows.any((row) => row.baseFrameLinks.containsValue(id))) {
+    id = attachedMirrorCelId(mintedUnder, id);
+  }
+  return id;
+}
+
+/// [row], where it is a synced attach row, with its picture of each base cel
+/// of [called] kept by the name that cel goes by now — [row] itself where it
+/// has none of one.
+///
+/// 🚨The picture is back the moment the block is (F-276), whatever the cel
+/// is called by then: kept by the name it left under, a cel that had been
+/// named apart on its way ([CelRekey.landsAs]) came home to an empty one
+/// (2026-12-31, the reading of card inner-layers-are-proven-from-every-side).
+Layer mirrorKeepingCelsBy(Layer row, Map<FrameId, FrameId> called) =>
+    called.keys.any(row.baseFrameLinks.containsKey)
+    ? row.copyWith(
+        baseFrameLinks: {
+          for (final MapEntry(key: baseCel, value: cel)
+              in row.baseFrameLinks.entries)
+            called[baseCel] ?? baseCel: cel,
+        },
+      )
+    : row;
 
 /// The cel [group]'s other rows already mirror [baseFrameId] with — the
 /// first of them, in the group's order — or null when none does. A link
@@ -469,26 +526,48 @@ List<AttachedMirrorGiven> attachedMirrorsGiven(
 Iterable<AttachedMirrorGiven> _mirrorsGivenIn(Cut old, Cut cut) sync* {
   final had = {for (final row in old.layers) row.id: row};
   for (final row in cut.layers) {
-    final before = had[row.id];
-    if (before == null ||
-        identical(before.baseFrameLinks, row.baseFrameLinks) ||
-        !isSyncedAttachedLayer(row)) {
-      continue;
-    }
-    for (final MapEntry(key: baseCel, value: cel)
-        in row.baseFrameLinks.entries) {
-      if (before.baseFrameLinks[baseCel] != cel) {
-        yield (
-          cutId: cut.id,
-          rowId: row.id,
-          baseCel: baseCel,
-          cel: cel,
-          celCame: before.frameById(cel) == null,
-        );
-      }
+    if (had[row.id] case final before?) {
+      yield* _mirrorsGivenTo(row, since: before, cutId: cut.id);
     }
   }
 }
+
+/// The links [row], a synced attach row of cut [cutId], holds that it did
+/// not as it was [since].
+Iterable<AttachedMirrorGiven> _mirrorsGivenTo(
+  Layer row, {
+  required Layer since,
+  required CutId cutId,
+}) sync* {
+  if (identical(since.baseFrameLinks, row.baseFrameLinks) ||
+      !isSyncedAttachedLayer(row)) {
+    return;
+  }
+  for (final MapEntry(key: baseCel, value: cel) in row.baseFrameLinks.entries) {
+    if (since.baseFrameLinks[baseCel] != cel) {
+      yield (
+        cutId: cutId,
+        rowId: row.id,
+        baseCel: baseCel,
+        cel: cel,
+        celCame: since.frameById(cel) == null,
+      );
+    }
+  }
+}
+
+/// [row], of cut [cutId], without the links it was given as it was [since],
+/// and without the cels that came with them: what a write of the same step
+/// is laid over. ↩️The empty cels the pass had given the row were read as
+/// what a row linked with it had written: they stayed in the bank, and the
+/// undo left them there (저장 2027-01-01).
+Layer withoutMirrorsGiven(
+  Layer row, {
+  required Layer since,
+  required CutId cutId,
+}) => _withoutLinksGiven(row, [
+  ..._mirrorsGivenTo(row, since: since, cutId: cutId),
+]);
 
 /// [cut] with each link of [given] its row still holds taken off it, and
 /// each cel that came with one where no link of the row is left on it —
@@ -560,13 +639,12 @@ int attachedGroupStartIndex(LayerId baseId, List<Layer> layers) {
   return start;
 }
 
-/// Whether [layer] is a row of [baseId]'s attach group other than the base:
-/// one riding it, or an organizer folder over rows that do — the one test
-/// the group's run ([attachedGroupSlice]) and its members wherever they
-/// stand ([attachedGroupMembers]) are read by.
+/// Whether [layer] is a row of [baseId]'s attach group other than the base
+/// ([attachGroupBaseOf]): one riding it, or a folder of those — the one test
+/// the group's run ([attachedGroupStartIndex], [attachedGroupEndIndex]) and
+/// its members wherever they stand ([attachedGroupMembers]) are read by.
 bool _ofAttachGroup(Layer layer, LayerId baseId, List<Layer> layers) =>
-    layer.attachedToLayerId == baseId ||
-    attachOrganizerBaseOf(layer, layers) == baseId;
+    attachGroupBaseOf(layer, layers) == baseId;
 
 /// The index just past [baseId]'s attach group — base plus its contiguous
 /// attach rows AND their organizer folder rows — in [layers]; insertion
@@ -639,32 +717,17 @@ newAttachedRowBeside(
 /// rides, or itself when it IS the base.
 LayerId attachBaseIdOf(Layer member) => member.attachedToLayerId ?? member.id;
 
-/// [baseId]'s whole attach group in stack order — the base, the
-/// below-placement rows that sit before it, the above-placement rows after
-/// it, and the organizer folder rows on either side.
-///
-/// Resolve to the group's base first ([attachBaseIdOf]), then take the
-/// contiguous run — below-side rows and organizer folder rows included (the
-/// gate scans the same slice).
-///
-/// A missing base answers `layers.length` on both ends, so the slice is
-/// EMPTY rather than silently spanning the whole stack — the contract
-/// [attachedGroupStartIndex] and [attachedGroupEndIndex] already document.
-List<Layer> attachedGroupSlice(LayerId baseId, List<Layer> layers) =>
-    layers.sublist(
-      attachedGroupStartIndex(baseId, layers),
-      attachedGroupEndIndex(baseId, layers),
-    );
-
-/// [baseId]'s attach group WHEREVER ITS ROWS STAND in [layers], in stack
-/// order: the base, the rows riding it and the organizer folders over them
-/// — the [attachedGroupSlice] when none stands apart from the run. Empty
-/// for a missing base, as the slice is.
+/// [baseId]'s whole attach group WHEREVER ITS ROWS STAND in [layers], in
+/// stack order: the base, the rows riding it on either side and the
+/// organizer folders over them. Resolve to the group's base first
+/// ([attachBaseIdOf]). Empty for a missing base.
 ///
 /// What a track's conte structure reads a cut's conte by (F-343): a row
 /// riding the conte is a seat of it wherever it stands — the seats count it
 /// so (`conteGroupOf`) — and the laying gathers the group back into one
 /// run, which nothing else may stand inside (R26 #36, `newRowPlacement`).
+/// And what a verb that takes a group whole takes: a project of 1.0.1 may
+/// hold a drawing's attach row apart from its base.
 List<Layer> attachedGroupMembers(LayerId baseId, List<Layer> layers) {
   if (!layers.any((layer) => layer.id == baseId)) {
     return const [];
@@ -1014,7 +1077,7 @@ AttachedPlacement? _organizerFolderPlacement(
   List<Layer> layers, {
   LayerFolderIndex? folders,
 }) {
-  final baseId = attachOrganizerBaseOf(layer, layers, folders: folders);
+  final baseId = attachFolderBaseOf(layer, layers, folders: folders);
   if (baseId == null) {
     return null;
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/path_names.dart' show fileNameOfPath;
 import '../../core/progress_share.dart' show runShare;
+import '../../models/clip_import_settings.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/project.dart';
 import '../../services/audio/audio_conform_pipeline.dart'
@@ -16,7 +17,9 @@ import '../../services/unread_parts.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/behind_the_wait_window.dart' show openBehindTheWaitWindow;
 import '../dialogs/cloud_wait.dart';
+import '../dialogs/dialog_verb.dart' show showDialogVerb;
 import '../editor_session_manager.dart';
+import '../import/clip_open_window.dart';
 import '../import/import_warnings_notice.dart';
 import '../open_projects.dart';
 import '../session/project_file_door.dart' show readProjectFile;
@@ -90,58 +93,70 @@ final class _Conversion {
   final String noticeKey;
 }
 
-/// The files 「열기」 converts, by extension ([projectOpenExtensions] names
-/// them for the window and the drop).
-final _conversions = <String, _Conversion>{
-  'tvpp': _Conversion(
-    read: (path, wait, onRead) async {
-      final read = await readTvppProject(
-        tvppPath: path,
-        onWaiting: wait.report,
-        isCancelled: wait.isCancelled,
-        onRead: onRead,
-      );
-      if (read == null) {
-        return null;
-      }
-      return (
-        project: read.project,
-        bake: (EditorSessionManager session, _Progress onProgress) =>
-            session.tvppDoor.bake(
-              read,
-              onProgress: onProgress,
-              isCancelled: wait.isCancelled,
-            ),
-      );
-    },
-    notOne: () => AppText.strings.imNotTvpp,
-    noticeKey: 'tvpp-import-warnings-notice',
-  ),
-  'clip': _Conversion(
-    read: (path, wait, onRead) async {
-      final read = await readClipProject(
-        clipPath: path,
-        onWaiting: wait.report,
-        isCancelled: wait.isCancelled,
-        onRead: onRead,
-      );
-      if (read == null) {
-        return null;
-      }
-      return (
-        project: read.project,
-        bake: (EditorSessionManager session, _Progress onProgress) =>
-            session.clipDoor.bake(
-              read,
-              onProgress: onProgress,
-              isCancelled: wait.isCancelled,
-            ),
-      );
-    },
-    notOne: () => AppText.strings.imNotClip,
-    noticeKey: 'clip-import-warnings-notice',
-  ),
-};
+/// The file at [path] by its NAME: a provider document's URI says nothing of
+/// what it is (PICK-7).
+bool _named(String path, String extension) =>
+    ProviderDocuments.nameOf(path).toLowerCase().endsWith('.$extension');
+
+/// How 「열기」 converts the file at [path] — null for one that opens as it is
+/// ([projectOpenExtensions] names them for the window and the drop).
+/// [clipCels] is where the layers inside a CLIP STUDIO file's cels come in.
+_Conversion? _conversionOf(String path, {required ClipCelLayersAs clipCels}) =>
+    switch (path) {
+      _ when _named(path, 'tvpp') => _tvpp,
+      _ when _named(path, 'clip') => _clipWith(clipCels),
+      _ => null,
+    };
+
+final _tvpp = _Conversion(
+  read: (path, wait, onRead) async {
+    final read = await readTvppProject(
+      tvppPath: path,
+      onWaiting: wait.report,
+      isCancelled: wait.isCancelled,
+      onRead: onRead,
+    );
+    if (read == null) {
+      return null;
+    }
+    return (
+      project: read.project,
+      bake: (EditorSessionManager session, _Progress onProgress) =>
+          session.tvppDoor.bake(
+            read,
+            onProgress: onProgress,
+            isCancelled: wait.isCancelled,
+          ),
+    );
+  },
+  notOne: () => AppText.strings.imNotTvpp,
+  noticeKey: 'tvpp-import-warnings-notice',
+);
+
+_Conversion _clipWith(ClipCelLayersAs celLayers) => _Conversion(
+  read: (path, wait, onRead) async {
+    final read = await readClipProject(
+      (path: path, celLayers: celLayers),
+      onWaiting: wait.report,
+      isCancelled: wait.isCancelled,
+      onRead: onRead,
+    );
+    if (read == null) {
+      return null;
+    }
+    return (
+      project: read.project,
+      bake: (EditorSessionManager session, _Progress onProgress) =>
+          session.clipDoor.bake(
+            read,
+            onProgress: onProgress,
+            isCancelled: wait.isCancelled,
+          ),
+    );
+  },
+  notOne: () => AppText.strings.imNotClip,
+  noticeKey: 'clip-import-warnings-notice',
+);
 
 /// A project file read into the session born for it: whether it was read
 /// out of a staged copy, and whether a newer Anicel wrote it.
@@ -160,6 +175,43 @@ final class ProjectOpenDoor {
 
   final OpenProjects projects;
 
+  /// Opens [picks] one after another, each in a tab of its own, as [open]
+  /// opens one. None is read before the person has said how the CLIP STUDIO
+  /// files among them come in, and none opens where they back out of that.
+  Future<void> openAll(BuildContext context, List<ProjectPick> picks) async {
+    if (await _askedOfClips(context, picks) case final clipCels?) {
+      for (final pick in picks) {
+        if (context.mounted) {
+          await _open(context, pick, clipCels);
+        }
+      }
+    }
+  }
+
+  /// Where the layers inside the cels of the CLIP STUDIO files among [picks]
+  /// come in, asked once for them all ([ClipOpenWindow]) and kept as what the
+  /// next is offered — unasked where there is none, and null where the
+  /// person backed out.
+  Future<ClipCelLayersAs?> _askedOfClips(
+    BuildContext context,
+    List<ProjectPick> picks,
+  ) async {
+    final last = ClipImportSettings.settings.value.celLayers;
+    if (!picks.any((pick) => _named(pick.path, 'clip'))) {
+      return last;
+    }
+    final said = await showDialogVerb<ClipCelLayersAs>(
+      context,
+      (_) => ClipOpenWindow(last: last),
+    );
+    if (said != null) {
+      projects.active.appSettings.setClipImportSettings(
+        ClipImportSettings(celLayers: said),
+      );
+    }
+    return said;
+  }
+
   /// Opens [pick] in a tab of its own, from a staged copy if the file will
   /// not read in place, and records it in Recents afterwards.
   ///
@@ -175,19 +227,18 @@ final class ProjectOpenDoor {
   /// as the window's X」. 유저 2026-09-26 (I-7): 「프로젝트 열기로 열면 지금
   /// 프로젝트가 교체되는데 새로 여는걸로」. Opening closes nothing now, so
   /// there is nothing to ask; the question went to the tab's ✕.
-  Future<void> open(
+  Future<void> open(BuildContext context, ProjectPick pick) =>
+      openAll(context, [pick]);
+
+  Future<void> _open(
     BuildContext context,
     ProjectPick pick,
+    ClipCelLayersAs clipCels,
   ) async {
     final path = pick.path;
-    // By NAME: a provider document's URI says nothing of what it is (PICK-7).
-    final name = ProviderDocuments.nameOf(path).toLowerCase();
-    for (final MapEntry(key: extension, value: conversion)
-        in _conversions.entries) {
-      if (name.endsWith('.$extension')) {
-        await _openConverted(context, path, conversion);
-        return;
-      }
+    if (_conversionOf(path, clipCels: clipCels) case final conversion?) {
+      await _openConverted(context, path, conversion);
+      return;
     }
     // A file already open is SHOWN, not opened again: two sessions on one
     // file would be two writers on one archive. A document's session is

@@ -49,6 +49,12 @@ const FOLDED: u32 = 1 << 31;
 /// In the same word: every pixel before the next ones is told by itself, as
 /// far on from the block's first place as the word after this says.
 const BY_PIXEL: u32 = FOLDED + 1;
+/// The words of a pixel told by itself: its place, the ways from there to the
+/// ones beside it, how much of it is drawn from there, of [`WHOLE`], and where
+/// what the rest of it is drawn from is told, from the block's first place on
+/// — 0 where nothing is.
+const ALONE: usize = 8;
+const WHOLE: u32 = 65536;
 /// How much finer than a place the kernel counts between them, and the most
 /// a turn is told: what its product still holds.
 const FINER: f64 = 8.0;

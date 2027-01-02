@@ -155,6 +155,10 @@ final class DabSpec extends Struct {
   @Double()
   external double inner;
   @Double()
+  external double rim;
+  @Double()
+  external double wide;
+  @Double()
   external double density;
   @Double()
   external double across;
@@ -776,6 +780,14 @@ external int planRow(
 
 @Native<Void Function(Pointer<Planned>, Bool)>(symbol: 'gpu_engine_plan_open')
 external void planOpen(Pointer<Planned> plan, bool opaque);
+
+@Native<Void Function(Pointer<Planned>)>(symbol: 'gpu_engine_plan_open_copy')
+external void planOpenCopy(Pointer<Planned> plan);
+
+@Native<Void Function(Pointer<Planned>, Uint32)>(
+  symbol: 'gpu_engine_plan_close_mixed',
+)
+external void planCloseMixed(Pointer<Planned> plan, int share);
 
 @Native<Void Function(Pointer<Planned>, Uint32, Uint32, Int32, Int32)>(
   symbol: 'gpu_engine_plan_close',
@@ -1903,6 +1915,27 @@ external void screenCompose(
     Pointer<Pool>,
     Pointer<Planned>,
     Pointer<Int32>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_composite_run_a_chain')
+external void compositeRunAChain(
+  Pointer<Composite> composite,
+  Pointer<Engine> engine,
+  Pointer<Pool> pool,
+  Pointer<Planned> plan,
+  Pointer<Int32> extent,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> then,
+  int wait,
+);
+
+@Native<
+  Void Function(
+    Pointer<Composite>,
+    Pointer<Engine>,
+    Pointer<Pool>,
+    Pointer<Planned>,
+    Pointer<Int32>,
   )
 >(symbol: 'gpu_engine_composite_run_chains')
 external void compositeRunChains(
@@ -1946,7 +1979,12 @@ external void screenComposeOver(
     Size,
     Pointer<Texture>,
     Pointer<Uint32>,
+    Size,
     Pointer<ShownSheets>,
+    Pointer<Uint32>,
+    Size,
+    Pointer<Float>,
+    Size,
   )
 >(symbol: 'gpu_engine_screen_show_stack')
 external void screenShowStack(
@@ -1959,8 +1997,13 @@ external void screenShowStack(
   Pointer<Double> cameras,
   int cameraCount,
   Pointer<Texture> target,
-  Pointer<Uint32> rect,
+  Pointer<Uint32> rects,
+  int rectCount,
   Pointer<ShownSheets> sheets,
+  Pointer<Uint32> lineWords,
+  int lineWordCount,
+  Pointer<Float> turns,
+  int turnCount,
 );
 
 @Native<Pointer<Export> Function(Pointer<Engine>)>(
@@ -2953,6 +2996,7 @@ external bool pluginReach(
     Uint32,
     Pointer<Int32>,
     Uint32,
+    Pointer<Uint32>,
     Pointer<Int32>,
     Pointer<Uint32>,
     Pointer<Pointer<PluginMade>>,
@@ -2973,6 +3017,7 @@ external bool pluginRenderReadUnwaited(
   int share,
   Pointer<Int32> changed,
   int farBefore,
+  Pointer<Uint32> givenUp,
   Pointer<Int32> rect,
   Pointer<Uint32> far,
   Pointer<Pointer<PluginMade>> out,
@@ -2994,6 +3039,7 @@ external bool pluginRenderReadUnwaited(
     Uint32,
     Pointer<PluginMade>,
     Pointer<Int32>,
+    Pointer<Uint32>,
     Pointer<Int32>,
     Pointer<Pointer<PluginMade>>,
     Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
@@ -3013,6 +3059,7 @@ external bool lensRenderReadUnwaited(
   int mix,
   Pointer<PluginMade> since,
   Pointer<Int32> changed,
+  Pointer<Uint32> givenUp,
   Pointer<Int32> rect,
   Pointer<Pointer<PluginMade>> out,
   Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
@@ -3408,12 +3455,15 @@ external bool strokeHolds(
     Pointer<Engine>,
     Pointer<DabSpec>,
     Size,
+    Size,
     Pointer<DabTexture>,
     Double,
     Uint32,
+    Double,
     Int32,
     Double,
     Pointer<StepSpec>,
+    Size,
     Size,
     Uint32,
     Pointer<Composite>,
@@ -3428,13 +3478,16 @@ external void strokePile(
   Pointer<Engine> engine,
   Pointer<DabSpec> dabs,
   int count,
+  int kept,
   Pointer<DabTexture> paper,
   double paperScale,
   int paperMode,
+  double paperOver,
   int secondMode,
   double secondDensity,
   Pointer<StepSpec> steps,
   int stepCount,
+  int keptSteps,
   int first,
   Pointer<Composite> composite,
   Pointer<Pool> pool,
@@ -3741,6 +3794,7 @@ external int rubGround(
     Pointer<DabSpec>,
     Pointer<Uint32>,
     Size,
+    Size,
     Pointer<DabTexture>,
     Double,
     Uint32,
@@ -3758,6 +3812,7 @@ external void strokeRub(
   Pointer<DabSpec> dabs,
   Pointer<Uint32> radii,
   int count,
+  int kept,
   Pointer<DabTexture> paper,
   double paperScale,
   int paperMode,

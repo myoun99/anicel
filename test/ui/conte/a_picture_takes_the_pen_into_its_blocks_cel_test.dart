@@ -77,12 +77,14 @@ import 'package:anicel/src/ui/media/viewer_render_tier.dart'
 import 'package:anicel/src/ui/sheet/sheet_image_cache.dart'
     show SheetImageLookup;
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart';
 import 'package:anicel/src/ui/sheet/sheet_photos.dart' show SheetPhotosPainter;
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:anicel/src/ui/sheet/unread_sheet_ink.dart';
 import 'package:anicel/src/ui/sheet_painting.dart' show sheetPictureQuality;
 import 'package:anicel/src/ui/timeline/axis_turn.dart'
     show offsetAlong, partAcross;
+import 'package:anicel/src/ui/widgets/cursor_notice.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 import '../../helpers/the_tree_goes_first.dart';
 import '../../helpers/until_the_panel_pictures_land.dart';
@@ -188,7 +190,11 @@ void main() {
 
     /// The layer of the cel the hand stands on, by its number.
     var stoodOn = 1;
-    setUp(() => stoodOn = 1);
+    String? whyNot;
+    setUp(() {
+      stoodOn = 1;
+      whyNot = null;
+    });
 
     /// The name the band of a block not yet written on is written under.
     String bandOf(ContePlacedCell cell) => 'band-${cell.source.startFrame}';
@@ -235,6 +241,7 @@ void main() {
         celKeyOf: (cut, layer, picture) =>
             celKeyOf(cut, layer, picture.cel).atLayer(picture.number),
         pictureStoodOn: (cel) => PictureId.at(cel.id, stoodOn),
+        refusalIn: (cel) => whyNot,
         cameraViewOf: (cut, frame) => (
           pose: pose,
           frameSize: canvas,
@@ -267,6 +274,7 @@ void main() {
                   strokeActive: strokeActive,
                   strokes: strokes,
                   anEditMayBegin: null,
+                  readsOn: null,
                   pictures: cels,
                   pictureWindows: [picture.window],
                   unwrittenInkIdOf: bandOf,
@@ -339,6 +347,23 @@ void main() {
         isTrue,
       );
       expect(store.bakedSurfaceOrNull(first), isNull);
+    });
+
+    testWidgets('🚨a layer that is shut takes no ink, and says why', (
+      tester,
+    ) async {
+      whyNot = 'the layer is hidden';
+      final origin = await pump(
+        tester,
+        CameraPose(center: CanvasPoint(x: 320, y: 180)),
+      );
+      final middle = picture.shown.center;
+      await stroke(tester, origin, [middle, middle + const Offset(12, 0)]);
+      expect(store.bakedSurfaceOrNull(picture.window.key), isNull);
+      expect(history.undoCount, 0);
+      expect(cursorNotices.message, 'the layer is hidden');
+      // The notice goes of itself.
+      await tester.pump(CursorNoticeController.defaultDuration);
     });
 
     // 관제 2026-12-23, the canvas's question asked of a picture: its window
@@ -2286,4 +2311,10 @@ final class _APictureLeftBehind implements StandingPicture {
   @override
   CanvasViewport standingFor(CanvasViewport now) =>
       now.translated(dx: 30, dy: 20);
+
+  @override
+  Object? get heldBeneath => null;
+
+  @override
+  bool get isDrawnToBeBeneath => false;
 }

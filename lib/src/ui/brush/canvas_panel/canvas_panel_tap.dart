@@ -357,7 +357,9 @@ class _CanvasPanelTap {
         // step. That is also what keeps this tool out of the confirm
         // button's state machine.
         final slot = _state.widget.cutPieceSlot;
-        if (slot == null || _state.widget._editableCoordinator == null) {
+        if (slot == null ||
+            (_state.widget._editableCoordinator == null &&
+                _state.widget.contentMarks == null)) {
           return null;
         }
         return (point) =>
@@ -401,10 +403,37 @@ class _CanvasPanelTap {
         _state._holdReadingFor(pointer);
       }
       final color = sample(point);
+      _lateAsked = null;
       if (color != null) {
         pick(color);
+      } else {
+        _pickOnceHere(point, pick);
       }
     };
+  }
+
+  /// The pick waiting for its colours — the last one made.
+  Object? _lateAsked;
+
+  /// Picks at [point] once the colours on their way are here
+  /// ([BrushCanvasPanel.coloursComing]), unless another pick was made
+  /// meanwhile.
+  void _pickOnceHere(CanvasPoint point, ValueChanged<int> pick) {
+    final coming = _state.widget.coloursComing?.call();
+    if (coming == null) {
+      return;
+    }
+    final asked = _lateAsked = Object();
+    unawaited(
+      coming.then((_) {
+        final color = _state.mounted && identical(_lateAsked, asked)
+            ? _state._colourAt?.call(point)
+            : null;
+        if (color != null) {
+          pick(color);
+        }
+      }),
+    );
   }
 
   /// The held [piece] centred on [onCanvas] — a point on the CANVAS — as
@@ -584,21 +613,14 @@ class _StampTrail {
   void press(CutPiece? piece, CanvasPoint point, {required bool shift}) {
     final line = _state._shiftLine..heldNow(shift);
     final pressed = line.onTheLine(point);
-    // Pressed on the canvas, landed on the row's own artwork where the
-    // row shows the press (a-marquee-on-a-posed-row) — the piece is the
-    // row's pure pixels, so it lands in the row's own coordinates.
-    final onTheRow = _state._selectionSeat.pointOnTheRow(pressed);
-    final coordinator = _state.widget.coordinator;
-    // Laid on the cel as it stands — where its picture reads.
-    if (piece == null ||
-        onTheRow == null ||
-        coordinator == null ||
-        !_state._anEditMayBegin()) {
+    final ground = piece == null
+        ? null
+        : _state.widget.contentMarks == null
+        ? _StampsOnTheCel.pressedAt(_tap, pressed)
+        : _StampsOnTheContent.pressedAt(_state, pressed);
+    if (piece == null || ground == null) {
       return;
     }
-    final standing = coordinator.frameStore.canonicalKeyOf(
-      coordinator.activeFrameKey,
-    );
     // A press is also the start of a possible drag, and the drag
     // measures its spacing from the stamp the press lays.
     final drag = _StampDrag(
@@ -610,14 +632,11 @@ class _StampTrail {
       ),
       piece: piece,
       opacity: _state._brush.cutStampOpacity,
-      stamp: _state._stampLaying([]),
-      ground: _state._pieceGround(coordinator),
-      standing: standing,
-      pressed: coordinator.currentSurfaceOf(standing),
-      lastCenter: onTheRow,
+      ground: ground,
+      lastCenter: ground.onTheRow(pressed)!,
     );
     _drag = drag;
-    _lay(drag, [pressed]);
+    ground.lay(drag, [pressed]);
   }
 
   /// The hand at [point], [shift] held now: what the lock lays from the
@@ -649,46 +668,12 @@ class _StampTrail {
   /// rebuilt.
   void leave() => _land(goingAway: true);
 
-  /// The trail, landed as ONE step through the piece door
-  /// ([_BrushCanvasPanelState._landStamp]) on the ground its press read —
-  /// one landing per cel, every stamp in it — and the drag over.
-  ///
-  /// 🚨ON MORE THAN ONE CEL, BEHIND THE APP'S WAIT WINDOW (F-551 · F-566 ·
-  /// F-615 — [takeBehindTheWaitWindow]): the other cels of a range take the
-  /// whole trail here, a cel at a time, the window's percent theirs. 🔬Taken
-  /// at once, the lift held the UI for 16.6 s at a 1% spacing over eight
-  /// cels of S5_BA, 3.4 s at 5% (Surface, 2026-11-19).
+  /// The trail, landed as ONE step ([_StampGround.land]) — and the drag
+  /// over.
   void _land({required bool goingAway}) {
     final drag = _drag;
     _drag = null;
-    final coordinator = _state.widget.coordinator;
-    if (drag == null || coordinator == null || drag.stamp.laid.isEmpty) {
-      return;
-    }
-    // The cel you stand on lands as it shows, its undo the picture the
-    // press found there; the others take every stamp now. ⚠️Anything else
-    // written on that cel since the press undoes with the trail — a key
-    // held down in a drag is the drag's ([CanvasDragInFlight]).
-    final pressed = _state._landStamp(
-      drag.stamp,
-      ground: drag.ground,
-      shown: (cel: drag.standing, before: drag.pressed),
-      rebuild: !goingAway,
-    );
-    if (goingAway) {
-      pressed.step();
-      return;
-    }
-    unawaited(
-      takeBehindTheWaitWindow(
-        _state.context,
-        pressed,
-        window: AppWaitWindow.working(
-          editorActionLabel(EditorActionIds.toolCutStamp),
-        ),
-        blocks: drag.ground.cels,
-      ),
-    );
+    drag?.ground.land(goingAway: goingAway);
   }
 
   /// The drag's stamps along [points], on the canvas, each the stamp's
@@ -706,7 +691,7 @@ class _StampTrail {
     for (final point in points) {
       // The trail is laid on the row's own artwork, as the press was, so the
       // spacing is a share of the piece's own size in its own pixels.
-      final to = _state._selectionSeat.pointOnTheRow(point);
+      final to = drag.ground.onTheRow(point);
       if (to == null) {
         break;
       }
@@ -718,80 +703,75 @@ class _StampTrail {
       );
       for (final centre in along) {
         // Back on the canvas, where the other rows of a range read it from.
-        centres.add(_state._selectionSeat.pointOnTheCanvas(centre));
+        centres.add(drag.ground.onTheCanvas(centre));
       }
       if (along.isNotEmpty) {
         drag.lastCenter = along.last;
       }
     }
-    _lay(drag, centres);
-  }
-
-  /// The held piece laid at each of [centres] — points on the CANVAS, which
-  /// every row the trail lands on takes on its own artwork, where that row
-  /// shows it ([_CanvasPanelTap.pieceCentredOn]): kept for the lift, and
-  /// shown on the cel you stand on now.
-  void _lay(_StampDrag drag, List<CanvasPoint> centres) {
-    if (centres.isEmpty) {
-      return;
-    }
-    final laid = [
-      for (final centre in centres)
-        _tap.pieceCentredOn(drag.piece, centre, opacity: drag.opacity),
-    ];
-    drag.stamp.laid.addAll(laid);
-    _show(drag, laid);
-  }
-
-  /// What one move [laid], written on the cel you stand on as the lift will
-  /// land it there — the same door, asked for that cel alone
-  /// ([pieceLandings]) — and raw: the lift's step is what records it.
-  void _show(_StampDrag drag, List<PieceOnTheRow> laid) {
-    final coordinator = _state.widget.coordinator;
-    if (coordinator == null) {
-      return;
-    }
-    final shown = pieceLandings(
-      coordinator: coordinator,
-      ground: drag.ground.on(
-        drag.standing,
-        coordinator.frameStore.canonicalKeyOf,
-      ),
-      stamp: PieceStamp.along(
-        laid: laid,
-        blend: drag.stamp.blend,
-        description: drag.stamp.description,
-      ),
-      cacheInvalidationSink: _state.widget.cacheInvalidationSink,
-    )[drag.standing];
-    if (shown != null) {
-      _state._rebuild(shown.landing.execute);
+    if (centres.isNotEmpty) {
+      drag.ground.lay(drag, centres);
     }
   }
 }
 
-/// A stamp's drag in flight ([_StampTrail._drag]): all of it read at the
-/// press — the piece, its opacity and blend, the ground it lands on, the
-/// cel you stand on and the picture that cel held — so that what the lift
-/// lands is what the hand was shown.
-class _StampDrag {
-  _StampDrag({
-    required this.lock,
-    required this.piece,
-    required this.opacity,
+/// What a stamp's drag lands on, read at its press.
+abstract interface class _StampGround {
+  /// [point] of the canvas on the artwork the spacing is measured on — the
+  /// row's, or the cel's under the press.
+  CanvasPoint? onTheRow(CanvasPoint point);
+
+  /// [onTheRow]'s way back.
+  CanvasPoint onTheCanvas(CanvasPoint point);
+
+  /// [drag]'s piece laid at each of [centres], on the canvas — one at the
+  /// least —, and shown.
+  void lay(_StampDrag drag, List<CanvasPoint> centres);
+
+  /// What was laid, landed as one step — at once, the panel [goingAway].
+  void land({required bool goingAway});
+}
+
+/// THE CELS OF THE CUT YOU STAND ON under a stamp's drag: every cel the
+/// ladder names takes the trail through the piece door.
+final class _StampsOnTheCel implements _StampGround {
+  _StampsOnTheCel._(
+    this._tap, {
     required this.stamp,
     required this.ground,
     required this.standing,
     required this.pressed,
-    required this.lastCenter,
   });
 
-  /// The path's lock (I-121).
-  final StrokeLock lock;
+  /// The ground under a press at [pressed], on the canvas — landed on the
+  /// row's own artwork where the row shows the press
+  /// (a-marquee-on-a-posed-row): the piece is the row's pure pixels, so it
+  /// lands in the row's own coordinates. None where the row shows none of
+  /// it, or no edit may begin.
+  static _StampsOnTheCel? pressedAt(_CanvasPanelTap tap, CanvasPoint pressed) {
+    final state = tap._state;
+    final coordinator = state.widget.coordinator;
+    // Laid on the cel as it stands — where its picture reads.
+    if (coordinator == null ||
+        state._selectionSeat.pointOnTheRow(pressed) == null ||
+        !state._anEditMayBegin()) {
+      return null;
+    }
+    final standing = coordinator.frameStore.canonicalKeyOf(
+      coordinator.activeFrameKey,
+    );
+    return _StampsOnTheCel._(
+      tap,
+      stamp: state._stampLaying([]),
+      ground: state._pieceGround(coordinator),
+      standing: standing,
+      pressed: coordinator.currentSurfaceOf(standing),
+    );
+  }
 
-  final CutPiece piece;
+  final _CanvasPanelTap _tap;
 
-  final double opacity;
+  _BrushCanvasPanelState get _state => _tap._state;
 
   /// Every stamp laid so far, press first ([PieceStamp.laid]).
   final PieceStamp stamp;
@@ -802,9 +782,205 @@ class _StampDrag {
   final BrushFrameKey standing;
 
   /// The picture [standing] held at the press — what an undo of the trail
-  /// puts back there ([_StampTrail._land]).
+  /// puts back there ([land]).
   final BitmapSurface pressed;
 
-  /// Where the last stamp was laid, on the standing row's own artwork.
+  @override
+  CanvasPoint? onTheRow(CanvasPoint point) =>
+      _state._selectionSeat.pointOnTheRow(point);
+
+  @override
+  CanvasPoint onTheCanvas(CanvasPoint point) =>
+      _state._selectionSeat.pointOnTheCanvas(point);
+
+  /// Through the piece door ([_BrushCanvasPanelState._landStamp]) on the
+  /// ground its press read — one landing per cel, every stamp in it.
+  ///
+  /// 🚨ON MORE THAN ONE CEL, BEHIND THE APP'S WAIT WINDOW (F-551 · F-566 ·
+  /// F-615 — [takeBehindTheWaitWindow]): the other cels of a range take the
+  /// whole trail here, a cel at a time, the window's percent theirs. 🔬Taken
+  /// at once, the lift held the UI for 16.6 s at a 1% spacing over eight
+  /// cels of S5_BA, 3.4 s at 5% (Surface, 2026-11-19).
+  @override
+  void land({required bool goingAway}) {
+    if (_state.widget.coordinator == null || stamp.laid.isEmpty) {
+      return;
+    }
+    // The cel you stand on lands as it shows, its undo the picture the
+    // press found there; the others take every stamp now. ⚠️Anything else
+    // written on that cel since the press undoes with the trail — a key
+    // held down in a drag is the drag's ([CanvasDragInFlight]).
+    final landing = _state._landStamp(
+      stamp,
+      ground: ground,
+      shown: (cel: standing, before: pressed),
+      rebuild: !goingAway,
+    );
+    if (goingAway) {
+      landing.step();
+      return;
+    }
+    unawaited(
+      takeBehindTheWaitWindow(
+        _state.context,
+        landing,
+        window: AppWaitWindow.working(
+          editorActionLabel(EditorActionIds.toolCutStamp),
+        ),
+        blocks: ground.cels,
+      ),
+    );
+  }
+
+  /// The held piece laid at each of [centres] — points on the CANVAS, which
+  /// every row the trail lands on takes on its own artwork, where that row
+  /// shows it ([_CanvasPanelTap.pieceCentredOn]): kept for the lift, and
+  /// shown on the cel you stand on now.
+  @override
+  void lay(_StampDrag drag, List<CanvasPoint> centres) {
+    final laid = [
+      for (final centre in centres)
+        _tap.pieceCentredOn(drag.piece, centre, opacity: drag.opacity),
+    ];
+    stamp.laid.addAll(laid);
+    _show(laid);
+  }
+
+  /// What one move [laid], written on the cel you stand on as the lift will
+  /// land it there — the same door, asked for that cel alone
+  /// ([pieceLandings]) — and raw: the lift's step is what records it.
+  void _show(List<PieceOnTheRow> laid) {
+    final coordinator = _state.widget.coordinator;
+    if (coordinator == null) {
+      return;
+    }
+    final shown = pieceLandings(
+      coordinator: coordinator,
+      ground: ground.on(
+        standing,
+        coordinator.frameStore.canonicalKeyOf,
+      ),
+      stamp: PieceStamp.along(
+        laid: laid,
+        blend: stamp.blend,
+        description: stamp.description,
+      ),
+      cacheInvalidationSink: _state.widget.cacheInvalidationSink,
+    )[standing];
+    if (shown != null) {
+      _state._rebuild(shown.landing.execute);
+    }
+  }
+}
+
+/// CONTENT THAT IS NOT ONE CEL under a stamp's drag — a sheet: each view the
+/// piece comes to takes its own part, as a shape's drag has it
+/// ([ContentMarks.targetsAt]). A move's stamps land as they are laid, in the
+/// one step the drag has open.
+final class _StampsOnTheContent implements _StampGround {
+  _StampsOnTheContent._(
+    this._state,
+    this._seats,
+    this._onTheRow,
+    this._onTheCanvas,
+  ) : _refuse = _state._refusalsUnder(_state._onTheScreen),
+      _step = _state.widget.historyManager?.gestures.open('Stamp');
+
+  /// The ground under a press at [pressed], on the panel's canvas — none
+  /// where nothing there takes a mark.
+  static _StampsOnTheContent? pressedAt(
+    _BrushCanvasPanelState state,
+    CanvasPoint pressed,
+  ) {
+    final seats = state._seatsAt(
+      pressed,
+      pressed: true,
+      onTheScreen: state._onTheScreen,
+    );
+    if (seats.isEmpty || seats.first.onTheCel(pressed) == null) {
+      return null;
+    }
+    final onTheRow = GuideTransform.of(
+      (point) => seats.first.onTheCel(point) ?? point,
+    );
+    final back = onTheRow.back;
+    return back == null
+        ? null
+        : _StampsOnTheContent._(state, seats, onTheRow, back);
+  }
+
+  final _BrushCanvasPanelState _state;
+  final List<_ShapeSeat> _seats;
+  final GuideTransform _onTheRow;
+  final GuideTransform _onTheCanvas;
+  final _Refusals? _refuse;
+  final HistoryLine? _step;
+
+  @override
+  CanvasPoint? onTheRow(CanvasPoint point) => _onTheRow.apply(point);
+
+  @override
+  CanvasPoint onTheCanvas(CanvasPoint point) => _onTheCanvas.apply(point);
+
+  @override
+  void lay(_StampDrag drag, List<CanvasPoint> centres) {
+    for (final seat in _seats) {
+      final area = _state._stampsIn(seat, centres, (
+        piece: drag.piece,
+        opacity: drag.opacity,
+        blend: _state._brush.cutStampBlendMode,
+      ));
+      if (area != null) {
+        seat.show.land(area);
+      }
+    }
+    for (final centre in centres) {
+      _refuse?.call(_outlineAt(centre, drag.piece), inside: true);
+    }
+  }
+
+  /// [piece]'s box centred on [centre], on the panel's canvas.
+  List<CanvasPoint> _outlineAt(CanvasPoint centre, CutPiece piece) {
+    final at = _onTheRow.apply(centre);
+    final across = piece.stampWidth / 2;
+    final down = piece.stampHeight / 2;
+    return [
+      for (final (x, y) in [
+        (-across, -down),
+        (across, -down),
+        (across, down),
+        (-across, down),
+        (-across, -down),
+      ])
+        _onTheCanvas.apply(CanvasPoint(x: at.x + x, y: at.y + y)),
+    ];
+  }
+
+  @override
+  void land({required bool goingAway}) => _step?.close();
+}
+
+/// A stamp's drag in flight ([_StampTrail._drag]): all of it read at the
+/// press — the piece, its opacity, and what it lands on — so that what the
+/// lift lands is what the hand was shown.
+class _StampDrag {
+  _StampDrag({
+    required this.lock,
+    required this.piece,
+    required this.opacity,
+    required this.ground,
+    required this.lastCenter,
+  });
+
+  /// The path's lock (I-121).
+  final StrokeLock lock;
+
+  final CutPiece piece;
+
+  final double opacity;
+
+  final _StampGround ground;
+
+  /// Where the last stamp was laid, on the artwork the ground measures on.
   CanvasPoint lastCenter;
 }

@@ -1,3 +1,5 @@
+import '../../models/attached_layer_resolve.dart'
+    show attachedLayersOf, mirrorKeepingCelsBy;
 import '../../models/cel_layers.dart' show CelLayers;
 import '../../models/cel_pictures.dart';
 import '../timeline/timeline_drag_preview.dart' show BlockMoveDragPreview;
@@ -11,6 +13,9 @@ import '../../services/command.dart';
 import '../../services/commands/move_cel_pictures_command.dart';
 import '../../services/commands/rekey_brush_frames_command.dart';
 import '../../services/commands/update_layer_timeline_command.dart';
+import '../../services/commands/link_mirror.dart' show linkMirrorTargets;
+import '../../services/project_lookup.dart'
+    show cutHoldingTheWriteOf, requireCut;
 import 'session_roles.dart';
 import 'pixel_editing.dart';
 import 'render_caches.dart';
@@ -44,7 +49,7 @@ class BlockMoveCommands {
   /// rewrite, the target row's rewrite when the move crossed rows, and the
   /// brush-frame rekey that carries the cels across with it. (The multi-row
   /// rigid move is a different shape: SE row pairs, instruction and camera
-  /// riders — its cels cross by [celRekeyCommand] all the same.)
+  /// riders — its cels cross by [celCarryCommands] all the same.)
   ///
   /// ↩️It took the undo LABEL: the drawing-block drag and the frame-range
   /// drag both landed exactly this way and differed in that and nothing
@@ -71,7 +76,7 @@ class BlockMoveCommands {
         ),
     ];
     if (plan.rekeys.isNotEmpty) {
-      commands.add(celRekeyCommand(_project.requireActiveCut, plan.rekeys));
+      commands.addAll(celCarryCommands(_project.requireActiveCut, plan.rekeys));
     }
     // Never empty: the source row's rewrite is always the first.
     return oneStepOf('Move frame range', commands)!;
@@ -80,8 +85,41 @@ class BlockMoveCommands {
   /// The brush-frame rekey that carries [rekeys]' cels onto the rows they
   /// land on in [cut] — every move that carries cels across lands its
   /// pixels by it, from the list its drag showed them by
-  /// ([BlockMoveDragPreview.rekeys]).
-  RekeyBrushFramesCommand celRekeyCommand(Cut cut, List<CelRekey> rekeys) =>
+  /// ([BlockMoveDragPreview.rekeys]) — and what the synced rows riding the
+  /// ones they leave keep of them, in every cut with a use of those
+  /// ([mirrorKeepingCelsBy]). After the rows are written: a row still
+  /// showing the cel would have its link given again.
+  List<Command> celCarryCommands(Cut cut, List<CelRekey> rekeys) {
+    final called = <LayerId, Map<FrameId, FrameId>>{};
+    for (final (:from, to: _, :frameId, :landsAs) in rekeys) {
+      if (landsAs != frameId) {
+        (called[from] ??= {})[frameId] = landsAs;
+      }
+    }
+    final project = _project.repository.requireProject();
+    return [
+      _celRekeyCommand(cut, rekeys),
+      for (final MapEntry(key: base, value: names) in called.entries)
+        for (final use in linkMirrorTargets(
+          project,
+          cutId: cut.id,
+          layerId: base,
+        ))
+          for (final row in attachedLayersOf(
+            use.layerId,
+            requireCut(project, use.cutId).layers,
+          ))
+            if (mirrorKeepingCelsBy(row, names) case final kept
+                when !identical(kept, row))
+              UpdateLayerTimelineCommand(
+                repository: _project.repository,
+                before: row,
+                after: kept,
+              ),
+    ];
+  }
+
+  RekeyBrushFramesCommand _celRekeyCommand(Cut cut, List<CelRekey> rekeys) =>
       RekeyBrushFramesCommand(
         store: _renderCaches.brushFrameStore,
         pairs: [
@@ -92,17 +130,23 @@ class BlockMoveCommands {
             ))
               (
                 _project.brushFrameKeyForCut(cut, rekey.from, picture),
-                _project.brushFrameKeyForCut(cut, rekey.to, picture),
+                _project.brushFrameKeyForCut(
+                  cut,
+                  rekey.to,
+                  picture.of(rekey.landsAs),
+                ),
               ),
         ],
       );
 
   /// The brush-frame rekey that carries [crossings]' cels into the cuts
   /// they join (I-73-cross-cut-sweep ②) — from the list the drag showed
-  /// them by ([BlockMoveDragPreview.cutCrossings]).
+  /// them by ([BlockMoveDragPreview.cutCrossings]) — each onto the paper of
+  /// the cut it joins.
   RekeyBrushFramesCommand cutCrossingCommand(List<CelCutCrossing> crossings) =>
       RekeyBrushFramesCommand(
         store: _renderCaches.brushFrameStore,
+        paperOf: (cel) => _project.cutById(cel.cutId)?.canvasSize,
         pairs: [
           for (final crossing in crossings)
             if ((
@@ -121,17 +165,24 @@ class BlockMoveCommands {
         ],
       );
 
-  /// What hangs [moves]' pictures in the cels of [cut] they go to, the cels
-  /// staying (F-330) — from the list its drag showed them by
+  /// What hangs [moves]' pictures in the cels they go to, the cels staying
+  /// (F-330) — from the list its drag showed them by
   /// ([BlockMoveDragPreview.picturesMoved]) — with the layers each cel holds
-  /// them in ([_layersMoved]). Null while no canvas has built the editing
+  /// them in ([_layersMoved]). Null where they are no trade
+  /// ([everyCelGivesOnce]), and while no canvas has built the editing
   /// coordinator, the one door a picture is written through.
-  Command? pictureMoveCommand(
-    Cut cut,
-    List<CelPictureMove> moves,
-  ) {
+  ///
+  /// 🚨Every cut's of the step at once: a cel two linked cuts both show is
+  /// one, and written a cut each its pictures traded, and traded back.
+  Command? pictureMoveCommand(List<CelPictureMove> moves) {
     final coordinator = _pixelEditing.coordinator;
-    if (coordinator == null) {
+    final links = _project.repository.requireProject().linkRegistry;
+    if (coordinator == null ||
+        !everyCelGivesOnce(
+          moves,
+          bankOf: (row) =>
+              links.groupOf(cutId: _cutOf(row).id, layerId: row)?.id ?? row,
+        )) {
       return null;
     }
     final pictures = MoveCelPicturesCommand(
@@ -139,13 +190,17 @@ class BlockMoveCommands {
       moves: [
         for (final move in moves)
           for (final picture in picturesOfCelOn(
-            cut.layers.byId(move.fromRow),
+            _cutOf(move.fromRow).layers.byId(move.fromRow),
             move.fromCel,
           ))
             (
-              _project.brushFrameKeyForCut(cut, move.fromRow, picture),
               _project.brushFrameKeyForCut(
-                cut,
+                _cutOf(move.fromRow),
+                move.fromRow,
+                picture,
+              ),
+              _project.brushFrameKeyForCut(
+                _cutOf(move.toRow),
                 move.toRow,
                 picture.of(move.toCel),
               ),
@@ -155,32 +210,37 @@ class BlockMoveCommands {
     );
     return oneStepOf(pictures.description, [
       pictures,
-      ..._layersMoved(cut, moves),
+      ..._layersMoved(moves),
     ]);
   }
 
-  /// The write of each row of [cut] whose cels hold other layers once
-  /// [moves]' pictures hang in them — none where every cel holds one plain
-  /// layer.
-  Iterable<Command> _layersMoved(Cut cut, List<CelPictureMove> moves) sync* {
+  /// The cut [row] stands in, stood in or not.
+  Cut _cutOf(LayerId row) => cutHoldingTheWriteOf(
+    _project.repository.requireProject(),
+    row,
+    standing: _project.activeCutOrNull?.id,
+  )!;
+
+  /// The write of each row whose cels hold other layers once [moves]'
+  /// pictures hang in them — none where every cel holds one plain layer.
+  Iterable<Command> _layersMoved(List<CelPictureMove> moves) sync* {
     final hung = <LayerId, Map<FrameId, CelLayers>>{};
     for (final (:fromRow, :fromCel, :toRow, :toCel) in moves) {
-      if (cut.layers.byId(fromRow)?.frameById(fromCel) case final from?) {
+      if (_cutOf(fromRow).layers.byId(fromRow)?.frameById(fromCel)
+          case final from?) {
         (hung[toRow] ??= {})[toCel] = from.layers;
       }
     }
     for (final MapEntry(key: row, value: layers) in hung.entries) {
-      final before = cut.layers.byId(row);
-      if (before == null) {
-        continue;
-      }
-      final after = rowWithLayersHung(before, layers);
-      if (!identical(after, before)) {
-        yield UpdateLayerTimelineCommand(
-          repository: _project.repository,
-          before: before,
-          after: after,
+      if (_cutOf(row).layers.byId(row) case final before?) {
+        final step = _project.standingCelLayers.hangingStepOf(
+          _project.repository,
+          before,
+          layers,
         );
+        if (step != null) {
+          yield step;
+        }
       }
     }
   }

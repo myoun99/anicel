@@ -3,6 +3,8 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/conte_key.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -125,6 +127,77 @@ void main() {
           'against 1 and excluded the genuine sibling — asymmetrically',
     );
     expect(linkedCutSiblings(project, cutId: _cut2), [_cut1]);
+  });
+
+  group('of four cuts, the second with a row of each of the first and the '
+      'third', () {
+    Cut cut(CutId id, Map<String, String> celOfRow) => Cut(
+      id: id,
+      name: id.value,
+      duration: 8,
+      canvasSize: const CanvasSize(width: 640, height: 360),
+      layers: [
+        for (final MapEntry(key: row, value: cel) in celOfRow.entries)
+          Layer(
+            id: LayerId(row),
+            name: row,
+            frames: [Frame(id: FrameId(cel), duration: 1)],
+          ),
+      ],
+    );
+    const cut3 = CutId('cut-3');
+    const cut4 = CutId('cut-4');
+    LayerLinkMember row(CutId cut, String id) =>
+        LayerLinkMember(trackId: _track, cutId: cut, layerId: LayerId(id));
+    final project = Project(
+      id: const ProjectId('project'),
+      name: 'Project',
+      createdAt: DateTime(2020),
+      tracks: [
+        Track(
+          id: _track,
+          name: 'V1',
+          cuts: [
+            cut(_cut1, {'a': 'cel', 'a-again': 'cel', 'b': 'beside'}),
+            cut(_cut2, {'a-2': 'cel', 'c-2': 'beside there'}),
+            cut(cut3, {'c-3': 'beside there', 'd': 'elsewhere'}),
+            cut(cut4, {'e': 'apart'}),
+          ],
+        ),
+      ],
+      linkRegistry: LayerLinkRegistry(
+        groups: [
+          LayerLinkGroup(
+            id: 'a',
+            members: [
+              row(_cut1, 'a'),
+              row(_cut1, 'a-again'),
+              row(_cut2, 'a-2'),
+            ],
+          ),
+          LayerLinkGroup(
+            id: 'c',
+            members: [row(_cut2, 'c-2'), row(cut3, 'c-3')],
+          ),
+        ],
+      ),
+    );
+
+    test('🎯the names beside a row are those of the other rows of every cut '
+        'its cels are in — and none of its own, by whatever use of it', () {
+      expect(
+        celNamesBeside(project, cutId: _cut1, layerId: const LayerId('a')),
+        {const FrameId('beside'), const FrameId('beside there')},
+      );
+    });
+
+    test('🎯one paper lies under every cut joined by one with a row of '
+        'both, itself first', () {
+      expect(cutsOnOnePaper(project, cutId: _cut1), [_cut1, _cut2, cut3]);
+      expect(cutsOnOnePaper(project, cutId: _cut2), [_cut2, _cut1, cut3]);
+      expect(cutsOnOnePaper(project, cutId: cut3), [cut3, _cut2, _cut1]);
+      expect(cutsOnOnePaper(project, cutId: cut4), [cut4]);
+    });
   });
 
   test('a layer outside any group stands alone even when groups exist', () {

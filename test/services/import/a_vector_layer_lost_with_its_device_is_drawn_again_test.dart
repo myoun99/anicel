@@ -24,7 +24,7 @@ import 'clip_test_builder.dart';
 /// their copy (`ClipLayerLandsAgain`), and the device that goes then takes
 /// them. Each reads as itself all the same once the app stands on another
 /// engine: the layer's strokes drawn again from the file's bodies and
-/// landed through its mask, byte for byte what it was.
+/// landed through its alpha and mask, byte for byte what it was.
 ///
 /// On the app's own engine, which each test loses: the one after it finds
 /// the next.
@@ -32,14 +32,15 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const side = 128;
 
-  /// A canvas three tiles across and two down.
-  final canvas = (
+  /// A canvas three tiles across and two down, its layer at [alpha].
+  ClipCelTarget canvas({double alpha = 1}) => (
     left: 0,
     top: 0,
     wall: const CanvasSize(
       width: 384,
       height: 256,
     ).pasteboardAt(PasteboardReach.none),
+    alpha: alpha,
     tileSize: side,
   );
 
@@ -123,12 +124,16 @@ void main() {
     }
   }
 
-  test('a layer is drawn again as it landed', () async {
-    await expectDrawnAgain(canvas);
+  test('a layer at its whole alpha is drawn again as it landed', () async {
+    await expectDrawnAgain(canvas());
+  });
+
+  test('a fainter layer is drawn again as faint', () async {
+    await expectDrawnAgain(canvas(alpha: 0.45));
   });
 
   test('a layer under its mask is drawn again under it', () async {
-    await expectDrawnAgain(canvas, mask: hidingTheLeft());
+    await expectDrawnAgain(canvas(alpha: 0.7), mask: hidingTheLeft());
   });
 
   // F-627 (🗣️유저 2026-12-01 「RAM에 남는 그림 항목? 아직 뭐가 있는지
@@ -139,7 +144,7 @@ void main() {
     final tiles = (await clipVectorTiles(
       bodies,
       (x: 4, y: -2),
-      canvas,
+      canvas(),
       mask: mask,
     )).tiles.values;
     final record = EngineTileLedger.instance.madeBy(

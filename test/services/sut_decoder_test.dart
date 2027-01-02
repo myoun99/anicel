@@ -9,18 +9,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_anti_alias.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/brush_correction.dart';
+import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_flow_by_spacing.dart';
 import 'package:anicel/src/models/brush_in_and_out.dart';
 import 'package:anicel/src/models/brush_input_source.dart';
+import 'package:anicel/src/models/brush_paper_levels.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_texture_mode.dart';
+import 'package:anicel/src/models/brush_tip_falloff.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_order.dart';
+import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
+import 'package:anicel/src/models/brush_tip_shape.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/separable_blend_mode.dart';
 import 'package:anicel/src/services/brush_import_result.dart';
 import 'package:anicel/src/services/sut/sut_decoder.dart';
 import 'package:sqlite3/sqlite3.dart';
+import '../helpers/a_dab_laid_alone.dart';
 import '../helpers/project_scratch_folder.dart';
 import '../helpers/temp_dir.dart';
 import 'import/clip_test_builder.dart';
@@ -214,11 +222,18 @@ void main() {
     int intervalEffectorRandomMinimum = 0,
     int rotationEffector = 0x03,
     int rotationRandomScale = 100,
-    int useSpray = 1,
+    int useSpray = 0,
+    double spraySize = 200.0,
+    int sprayBias = 0,
+    int spraySizeEffectorFlags = 0x00,
+    int spraySizeEffectorMinimum = 0,
+    double rotation = 200.0,
+    double? rotationInSpray,
     int rotationEffectorInSpray = 0x03,
     int rotationRandomInSpray = 100,
     double dualSize = 30.0,
     int dualFlow = 100,
+    int? dualAdjustsFlow,
     int syncDualBrushSize = 0,
     int compositeMode = 0,
     int useWaterColor = 0,
@@ -252,9 +267,11 @@ void main() {
     double? dualInterval,
     int? dualThickness,
     double? dualRotation,
+    double? dualRotationInSpray,
     int? dualUseSpray,
     double? dualSpraySize,
     int? dualSprayDensity,
+    int? dualSprayBias,
     // Gouache card Q9: 絵の具量's and 絵の具濃度's own 影響元.
     int mixColorEffectorFlags = 0x00,
     int mixColorEffectorMinimum = 0,
@@ -307,7 +324,13 @@ void main() {
         BrushAdjustFlowByInterval INTEGER, TextureCompositeMode INTEGER,
         BrushBlendPatternByDarken INTEGER, DualBlendPatternByDarken INTEGER,
         DualBlendPatternByDarken2 INTEGER,
-        TextureDensityEffector BLOB,
+        TextureDensityEffector BLOB, BrushSpraySizeEffector BLOB,
+        BrushSprayBias INTEGER, DualSprayBias INTEGER,
+        BrushVerticalThicknes INTEGER DEFAULT 1,
+        DualVerticalThicknes INTEGER DEFAULT 1,
+        BrushRotationInSpray REAL, DualRotationInSpray REAL,
+        TextureStressDensity INTEGER, TextureForPlot INTEGER,
+        DualAdjustFlowByInterval INTEGER,
         BrushUseIn INTEGER, BrushUseOut INTEGER, BrushInLength REAL,
         BrushOutLength REAL, BrushInLengthUnit INTEGER,
         BrushOutLengthUnit INTEGER, BrushInOutType INTEGER,
@@ -329,7 +352,7 @@ void main() {
     );
     database.execute(
       'INSERT INTO Variant(VariantID, Opacity, BrushSize, BrushFlow, '
-      'BrushHardness, BrushInterval, BrushThickness, BrushRotation, '
+      'BrushHardness, BrushInterval, BrushThickness, '
       'BrushUsePatternImage, BrushPatternImageArray, BrushSizeEffector, '
       'BrushOpacityEffector, BrushFlowEffector, BrushUseSpray, '
       'BrushSpraySize, BrushSprayDensity, TextureImage, TextureScale2, '
@@ -348,11 +371,14 @@ void main() {
       'DualBrushCompositeMode, DualInterval, DualThickness, DualRotation, '
       'DualUseSpray, DualSpraySize, DualSprayDensity, '
       'BrushMixColorEffector, BrushMixAlphaEffector, '
-      'TextureCompositeMode, TextureDensityEffector) '
-      'VALUES (9, 80, 50.0, 60, 70, 15.0, 40, 200.0, 1, ?, ?, ?, ?, '
-      '?, 200.0, 4, ?, 182.0, 90, 1, -40, 30, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '
+      'TextureCompositeMode, TextureDensityEffector, '
+      'BrushSpraySizeEffector, BrushSprayBias, DualSprayBias, '
+      'BrushRotation, BrushRotationInSpray, DualRotationInSpray, '
+      'DualAdjustFlowByInterval) '
+      'VALUES (9, 80, 50.0, 60, 70, 15.0, 40, 1, ?, ?, ?, ?, '
+      '?, ?, 4, ?, 182.0, 90, 1, -40, 30, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '
       '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '
-      '?, ?, ?, ?, ?, ?)',
+      '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         tipArray ?? patternArray(catalogPath),
         sizeEffector ??
@@ -369,6 +395,7 @@ void main() {
           randomMinimumPercent: flowEffectorRandomMinimum,
         ),
         useSpray,
+        spraySize,
         if (texturePng == null && textureMaterial == null)
           null
         else
@@ -433,6 +460,16 @@ void main() {
           textureDensityEffectorFlags,
           minimumPercent: textureDensityEffectorMinimum,
         ),
+        effector(
+          spraySizeEffectorFlags,
+          minimumPercent: spraySizeEffectorMinimum,
+        ),
+        sprayBias,
+        dualSprayBias,
+        rotation,
+        rotationInSpray,
+        dualRotationInSpray,
+        dualAdjustsFlow,
       ],
     );
     // Round brush without pattern data.
@@ -543,7 +580,7 @@ void main() {
     expect(s.hardness, closeTo(0.7, 1e-9));
     expect(s.spacing, closeTo(0.15, 1e-9));
     expect(s.roundness, closeTo(0.4, 1e-9));
-    expect(s.angleDegrees, closeTo(20.0, 1e-9)); // 200 normalized into 0-180
+    expect(s.angleDegrees, closeTo(160.0, 1e-9)); // 200 clockwise
     // BB-3 curve mapping: size effector 0x10 with minimum 59% becomes the
     // line (0, 0.59)-(1, 1); the flow effector's 0x30 now lands on its OWN
     // flow channel (it used to be OR-merged into opacity); the opacity
@@ -551,9 +588,9 @@ void main() {
     expect(s.sizePressureCurve, BrushPressureCurve.linearFrom(0.59));
     expect(s.opacityPressureCurve, isNull);
     expect(s.flowPressureCurve, BrushPressureCurve.identity());
-    // Spray maps to scatter: 200% spray size -> radius ratio 1.0.
-    expect(s.scatterRadiusRatio, closeTo(1.0, 1e-9));
-    expect(s.scatterCount, 4);
+    expect(s.scatterRadiusRatio, 0, reason: 'its 散布 is off');
+    expect(s.scatterCount, 1);
+    expect(s.scatterBias, isNull);
     // Paper texture joins its own material; scale 182% and density 90%.
     expect(s.textureMaskSource, isNotNull);
     expect(s.textureMaskSource!.size, 8);
@@ -565,6 +602,7 @@ void main() {
     expect(s.textureInvert, isTrue);
     expect(s.textureBrightness, closeTo(-0.4, 1e-9));
     expect(s.textureContrast, closeTo(0.3, 1e-9));
+    expect(s.textureLevels, BrushPaperLevels.shifted);
     expect(s.textureMask, isNot(same(s.textureMaskSource)));
 
     // The larger PNG is the tip (the 2x2 one is a thumbnail); 6x4 pads to
@@ -581,6 +619,77 @@ void main() {
     expect(round.settings.size, 8.0);
     expect(round.settings.hardness, closeTo(0.9, 1e-9));
     expect(round.settings.sizePressureCurve, isNull);
+  });
+
+  test('the whole stroke takes the paper once, unless 描点ごとに適用 is '
+      'on', () async {
+    Future<bool> onStroke(int? stored, {bool paper = true}) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        texturePng: paper ? await blackPng(8, 8) : null,
+      );
+      sqlite3.open(path)
+        ..execute('UPDATE Variant SET TextureForPlot = ?', [stored])
+        ..close();
+      return (await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      )).presets.first.settings.textureOnStroke;
+    }
+
+    expect(await onStroke(0), isTrue);
+    expect(await onStroke(null), isTrue);
+    expect(await onStroke(1), isFalse);
+    expect(await onStroke(0, paper: false), isFalse);
+  });
+
+  test('its stamps stand a pixel apart at the least, as much less as they '
+      'are flat, a spray\'s too', () async {
+    for (final (sprays, thickness, gap) in [
+      (0, 100, 1.0),
+      (0, 60, 0.6),
+      (0, 30, 0.5),
+      (1, 100, 1.0),
+      (1, 60, 0.6),
+      (1, 10, 0.5),
+    ]) {
+      final path = await buildFixture(tipPng: await blackPng(4, 4));
+      sqlite3.open(path)
+        ..execute(
+          'UPDATE Variant SET BrushUseSpray = ?, BrushThickness = ?',
+          [sprays, thickness],
+        )
+        ..close();
+      final s = (await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      )).presets.first.settings;
+      expect(
+        s.shape.leastStampGap,
+        gap,
+        reason: 'sprays $sprays, $thickness thick',
+      );
+    }
+  });
+
+  test('濃度強調 spreads the paper, and only where it is on', () async {
+    for (final (stored, levels) in [
+      (1, BrushPaperLevels.stressed),
+      (0, BrushPaperLevels.shifted),
+    ]) {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        texturePng: await blackPng(8, 8),
+      );
+      sqlite3.open(path)
+        ..execute('UPDATE Variant SET TextureStressDensity = ?', [stored])
+        ..close();
+      final s = (await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      )).presets.first.settings;
+      expect(s.textureLevels, levels, reason: '$stored');
+    }
   });
 
   // Board an-imported-pencil-drops-its-second-brush (2026-10-25): Clip
@@ -740,7 +849,7 @@ void main() {
         ...lengths,
         'BrushUseIn': 1,
         'BrushUseOut': 1,
-        'BrushInOutTarget': target({112: (1, 0), 1001: (1, 40)}),
+        'BrushInOutTarget': target({1001: (1, 0), 1021: (1, 40)}),
       });
       expect(
         inAndOut,
@@ -749,6 +858,7 @@ void main() {
           outLength: 35,
           sizeMinimum: 0,
           flowMinimum: 0.4,
+          rounded: true,
         ),
       );
       expect(warnings, isEmpty);
@@ -764,7 +874,12 @@ void main() {
       });
       expect(
         inAndOut,
-        const BrushInAndOut(outLength: 35, sizeMinimum: 1, flowMinimum: 1),
+        const BrushInAndOut(
+          outLength: 35,
+          sizeMinimum: 1,
+          flowMinimum: 1,
+          rounded: true,
+        ),
       );
     });
 
@@ -774,7 +889,7 @@ void main() {
         ...lengths,
         'BrushUseIn': 0,
         'BrushUseOut': 0,
-        'BrushInOutTarget': target({1021: (1, 0)}),
+        'BrushInOutTarget': target({1041: (1, 0)}),
       });
       expect(off, BrushInAndOut.none);
       expect(warnings, isEmpty);
@@ -792,7 +907,7 @@ void main() {
           ...columns,
           'BrushUseIn': 1,
           'BrushUseOut': 1,
-          'BrushInOutTarget': target({112: (1, 0)}),
+          'BrushInOutTarget': target({1001: (1, 0)}),
         });
         expect(inAndOut, BrushInAndOut.none, reason: '$columns');
         expect(warnings, hasLength(1), reason: '$columns');
@@ -804,15 +919,18 @@ void main() {
         ...lengths,
         'BrushUseIn': 1,
         'BrushUseOut': 0,
-        'BrushInOutTarget': target({112: (1, 10), 1021: (1, 0)}),
+        'BrushInOutTarget': target({1001: (1, 10), 1041: (1, 0)}),
       });
-      expect(inAndOut, const BrushInAndOut(inLength: 20, sizeMinimum: 0.1));
-      expect(warnings.single, contains('1021'));
+      expect(
+        inAndOut,
+        const BrushInAndOut(inLength: 20, sizeMinimum: 0.1, rounded: true),
+      );
+      expect(warnings.single, contains('1041'));
     });
   });
 
   group('🗣️BrushAdjustFlowByInterval (Q3)', () {
-    Future<bool> adjustsFlow(int? stored) async {
+    Future<BrushFlowBySpacing> flowBy(int? stored) async {
       final path = await buildFixture(tipPng: await blackPng(4, 4));
       sqlite3.open(path)
         ..execute('UPDATE Variant SET BrushAdjustFlowByInterval = ?', [stored])
@@ -821,16 +939,435 @@ void main() {
         File(path).readAsBytesSync(),
         sourceName: 'fixture',
       );
-      return result.presets.first.settings.adjustsFlowBySpacing;
+      return result.presets.first.settings.flowBySpacing;
     }
 
     test('0 lays each stamp whole', () async {
-      expect(await adjustsFlow(0), isFalse);
+      expect(await flowBy(0), BrushFlowBySpacing.whole);
     });
 
-    test('1 lays its share, as a file without the column does', () async {
-      expect(await adjustsFlow(1), isTrue);
-      expect(await adjustsFlow(null), isTrue);
+    test('1 scales it, as a file without the column does', () async {
+      expect(await flowBy(1), BrushFlowBySpacing.scaled);
+      expect(await flowBy(null), BrushFlowBySpacing.scaled);
+    });
+  });
+
+  // Card an-imported-brushs-automatic-gap-is-read-as-its-percent.
+  group('📏a gap of 広い, 普通 or 狭い is worked out, not the percent left in '
+      'the file', () {
+    Future<BrushSettings> read(
+      Map<String, num?> columns, {
+      bool dual = false,
+    }) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        dualPng: dual ? await blackPng(10, 10) : null,
+      );
+      final database = sqlite3.open(path)
+        ..execute('ALTER TABLE Variant ADD COLUMN BrushAutoIntervalType')
+        ..execute('ALTER TABLE Variant ADD COLUMN DualAutoIntervalType')
+        ..execute('ALTER TABLE Variant ADD COLUMN DualHardness');
+      for (final MapEntry(key: column, :value) in columns.entries) {
+        database.execute('UPDATE Variant SET $column = ?', [value]);
+      }
+      database.close();
+      final result = await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      );
+      return result.presets.first.settings;
+    }
+
+    test('a plain nib\'s, as measured in Clip Studio: by its hardness and '
+        'its thickness', () async {
+      for (final (type, hardness, thickness, percent) in [
+        (1, 100, 100, 12.0),
+        (2, 100, 100, 8.0),
+        (3, 100, 100, 4.0),
+        (1, 95, 100, 13.5),
+        (1, 60, 100, 24.0),
+        (2, 60, 100, 16.0),
+        (1, 30, 100, 33.0),
+        (1, 1, 100, 36.0),
+        (2, 1, 100, 24.0),
+        (3, 1, 100, 12.0),
+        (1, 100, 50, 6.0),
+        (1, 100, 10, 1.2),
+      ]) {
+        final settings = await read({
+          'BrushUsePatternImage': 0,
+          'BrushAutoIntervalType': type,
+          'BrushInterval': 20,
+          'BrushHardness': hardness,
+          'BrushThickness': thickness,
+        });
+        expect(
+          settings.spacing,
+          closeTo(percent / 100, 1e-9),
+          reason: 'type $type, hardness $hardness, thickness $thickness',
+        );
+      }
+    });
+
+    test('a picture\'s, whatever hardness the file holds', () async {
+      for (final hardness in [1, 81, 100]) {
+        final settings = await read({
+          'BrushUsePatternImage': 1,
+          'BrushAutoIntervalType': 3,
+          'BrushInterval': 20,
+          'BrushHardness': hardness,
+          'BrushThickness': 100,
+        });
+        expect(settings.spacing, closeTo(0.04, 1e-9), reason: '$hardness');
+      }
+    });
+
+    test('固定 is the percent, as a file without the column is', () async {
+      for (final type in [0, null]) {
+        final settings = await read({
+          'BrushAutoIntervalType': type,
+          'BrushInterval': 20,
+          'BrushThickness': 50,
+        });
+        // Of the size alone, however thin the nib.
+        expect(settings.spacing, closeTo(0.2, 1e-9), reason: '$type');
+      }
+    });
+
+    test('the second tip\'s is its own', () async {
+      final settings = await read({
+        'BrushAutoIntervalType': 0,
+        'BrushInterval': 20,
+        'DualAutoIntervalType': 2,
+        'DualInterval': 10,
+      }, dual: true);
+      expect(settings.spacing, closeTo(0.2, 1e-9));
+      expect(settings.shape.dualSpacing, closeTo(0.08, 1e-9));
+    });
+  });
+
+  test('what a brush has on that this app has not is named as it comes in, '
+      'its second tip\'s where it has one', () async {
+    const columns = [
+      ('BrushUseWaterEdge', '水彩境界'),
+      ('BrushRibbon', 'リボン'),
+      ('BrushContinuousPlot', '連続吹き付け'),
+      ('BrushChangePatternColor', 'ブラシ先端の色の変化'),
+      ('BrushChangeStrokeColor', 'ストロークの色の変化'),
+      ('BrushPatternReverseHorizontal', 'ブラシ先端の反転'),
+      ('BrushPatternReverseVertical', 'ブラシ先端の反転'),
+      ('BrushSprayUseFixedPoint', '散布の固定位置'),
+      ('DualTextureImage', '2番目のブラシの紙質'),
+      ('DualRibbon', '2番目のブラシのリボン'),
+    ];
+    Future<List<String>> told(String? asked, {required bool dual}) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        dualPng: dual ? await blackPng(10, 10) : null,
+        useSpray: 1,
+        sizeEffectorFlags: 0x00,
+      );
+      final database = sqlite3.open(path);
+      for (final (column, _) in columns) {
+        database.execute('ALTER TABLE Variant ADD COLUMN $column');
+        if (column != 'DualTextureImage') {
+          database.execute('UPDATE Variant SET $column = 0');
+        }
+      }
+      if (asked != null) {
+        database.execute('UPDATE Variant SET $asked = 1 WHERE VariantID = 9');
+      }
+      database.close();
+      return noted(
+        await decodeSutBrushFile(
+          File(path).readAsBytesSync(),
+          sourceName: 'fixture',
+        ),
+      );
+    }
+
+    expect(await told(null, dual: true), isEmpty);
+    for (final (column, name) in columns) {
+      expect((await told(column, dual: true)).single, contains(' $name,'));
+      if (column.startsWith('Dual')) {
+        expect(await told(column, dual: false), isEmpty, reason: column);
+      }
+    }
+  });
+
+  test('…nor the way it mixes, or what throws its spray: named where it '
+      'mixes, and where it sprays', () async {
+    Future<List<String>> told({
+      int mixes = 0,
+      int? way,
+      int? mode,
+      int sprays = 0,
+      int sizeBy = 0x00,
+      int particleBy = 0x00,
+    }) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        useWaterColor: mixes,
+        useSpray: sprays,
+        sizeEffectorFlags: sizeBy,
+        sizeEffectorMinimum: 0,
+        spraySizeEffectorFlags: particleBy,
+      );
+      sqlite3.open(path)
+        ..execute('ALTER TABLE Variant ADD COLUMN BrushWaterColor INTEGER')
+        ..execute(
+          'ALTER TABLE Variant ADD COLUMN BrushColorMixingMode INTEGER',
+        )
+        ..execute(
+          'UPDATE Variant SET BrushWaterColor = ?, BrushColorMixingMode = ?',
+          [way, mode],
+        )
+        ..close();
+      return noted(
+        await decodeSutBrushFile(
+          File(path).readAsBytesSync(),
+          sourceName: 'fixture',
+        ),
+      );
+    }
+
+    expect((await told(mixes: 1, way: 1)).single, contains(' にじみ,'));
+    expect((await told(mixes: 1, mode: 3)).single, contains(' 混色モード,'));
+    for (final (sizeBy, particleBy) in [(0x10, 0x00), (0x00, 0x10)]) {
+      expect(
+        (await told(
+          sprays: 1,
+          sizeBy: sizeBy,
+          particleBy: particleBy,
+        )).single,
+        contains(' 散布の広がりの影響元,'),
+      );
+    }
+
+    expect(await told(way: 1, mode: 3), isEmpty, reason: 'it does not mix');
+    expect(await told(mixes: 1, way: 0, mode: 0), isEmpty);
+    expect(
+      await told(mixes: 1, way: 2),
+      isEmpty,
+      reason: '色重ね lays all but what 色混ぜ does',
+    );
+    expect(await told(sizeBy: 0x10), isEmpty, reason: 'it does not spray');
+    expect(
+      await told(sprays: 1, sizeBy: 0x10, particleBy: 0x10),
+      isEmpty,
+      reason: 'the spread goes with the particle, as it does here',
+    );
+  });
+
+  // Card every-column-of-a-clip-studio-brush-is-measured-or-guessed,
+  // 2026-12-31: each saved and stamped in Clip Studio.
+  group('🔬the way a tip lies is Clip Studio\'s', () {
+    Future<BrushSettings> read(
+      Map<String, num?> columns, {
+      Uint8List? tip,
+      bool dual = false,
+    }) async {
+      final path = await buildFixture(
+        tipPng: tip ?? await blackPng(4, 4),
+        dualPng: dual ? await blackPng(10, 10) : null,
+      );
+      final database = sqlite3.open(path)
+        ..execute('ALTER TABLE Variant ADD COLUMN DualRotationEffector');
+      for (final MapEntry(key: column, :value) in columns.entries) {
+        database.execute('UPDATE Variant SET $column = ?', [value]);
+      }
+      database.close();
+      final result = await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      );
+      return result.presets.first.settings;
+    }
+
+    test('a flat nib stands upright, or lies level by its column, and its '
+        'angle runs clockwise', () async {
+      for (final (vertical, degrees, ours) in [
+        (1, 0, 0.0),
+        (1, 45, 315.0),
+        (1, 30, 330.0),
+        (0, 0, 90.0),
+        (0, 45, 45.0),
+        (null, 0, 90.0),
+      ]) {
+        final settings = await read({
+          'BrushUsePatternImage': 0,
+          'BrushThickness': 25,
+          'BrushVerticalThicknes': vertical,
+          'BrushRotation': degrees,
+        });
+        expect(
+          (settings.angleDegrees, settings.roundness),
+          (ours, 0.25),
+          reason: '$vertical at $degrees',
+        );
+      }
+    });
+
+    /// Twenty across, its upper half black.
+    Future<Uint8List> blackAbove() async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawRect(
+        const ui.Rect.fromLTWH(0, 0, 20, 10),
+        ui.Paint()..color = const ui.Color(0xFF000000),
+      );
+      final image = await recorder.endRecording().toImage(20, 20);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return data!.buffer.asUint8List();
+    }
+
+    test('🚨a picture is squeezed from its sides standing as it stood, '
+        'laid as the pen lays it', () async {
+      for (final (thickness, vertical, across, down) in [
+        (100, 0, 40, 20),
+        (50, 0, 20, 20),
+        (50, 1, 40, 10),
+      ]) {
+        final settings = await read({
+          'BrushSize': 40,
+          'BrushThickness': thickness,
+          'BrushVerticalThicknes': vertical,
+          'BrushRotation': 0,
+          'BrushRotationEffector': 3,
+        }, tip: await blackAbove());
+        final laid = dabsLaidAlone([
+          BrushDab(
+            center: CanvasPoint(x: 100, y: 100),
+            color: 0xFF000000,
+            size: 40,
+            opacity: 1,
+            flow: 1,
+            hardness: 1,
+            tipShape: BrushTipShape.round,
+            pressure: 1,
+            sequence: 0,
+            roundness: settings.roundness,
+            angleDegrees: settings.angleDegrees,
+            tipMask: settings.tipMask,
+          ),
+        ]);
+        final inked = [
+          for (final MapEntry(key: at, value: alpha) in laid.entries)
+            if (alpha > 0.5) at,
+        ];
+        final columns = {for (final (x, _) in inked) x};
+        final rows = {for (final (_, y) in inked) y};
+        final reason = '$thickness, $vertical';
+        expect(columns.length, closeTo(across, 2), reason: reason);
+        expect(rows.length, closeTo(down, 2), reason: reason);
+        expect(rows.every((y) => y <= 101), isTrue, reason: '$reason: above');
+      }
+    });
+
+    test('squeezed by the pen alone it is on its side too, and one squeezed '
+        'by nothing is as it was drawn', () async {
+      final path = await buildFixture(
+        tipPng: await blackAbove(),
+        thicknessEffectorFlags: 0x10,
+      );
+      sqlite3.open(path)
+        ..execute(
+          'UPDATE Variant SET BrushThickness = 100, BrushRotation = 0, '
+          'BrushVerticalThicknes = 0',
+        )
+        ..close();
+      final pressed = (await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      )).presets.first.settings;
+      expect(pressed.angleDegrees, 90);
+      final whole = await read({
+        'BrushThickness': 100,
+        'BrushVerticalThicknes': 0,
+        'BrushRotation': 270,
+      }, tip: await blackAbove());
+      expect(whole.angleDegrees, 90, reason: 'a whole turn is kept');
+      expect(whole.tipMask, isNot(pressed.tipMask));
+      expect(whole.tipMask!.turnedAQuarter, pressed.tipMask);
+    });
+
+    test('so is the second tip\'s picture, by its own columns', () async {
+      Future<BrushSettings> squeezed(int vertical) async {
+        final path = await buildFixture(
+          tipPng: await blackPng(4, 4),
+          dualPng: await blackAbove(),
+          dualThickness: 50,
+        );
+        sqlite3.open(path)
+          ..execute('UPDATE Variant SET DualVerticalThicknes = ?', [vertical])
+          ..close();
+        return (await decodeSutBrushFile(
+          File(path).readAsBytesSync(),
+          sourceName: 'fixture',
+        )).presets.first.settings;
+      }
+
+      final (upright, across) = (await squeezed(1), await squeezed(0));
+      expect((upright.dualAngleDegrees, across.dualAngleDegrees), (0, 90));
+      expect(across.dualMask, isNot(upright.dualMask));
+      expect(across.dualMask, upright.dualMask!.turnedAQuarter);
+    });
+
+    test('a picture its array names twice is turned once', () async {
+      const catalog = '.:36:43:fixture-tip-catalog';
+      final path = await buildFixture(
+        tipPng: await blackAbove(),
+        tipArray: patternArrayOf([entryOf(catalog), entryOf(catalog)]),
+      );
+      sqlite3.open(path)
+        ..execute('UPDATE Variant SET BrushVerticalThicknes = 0')
+        ..close();
+      final tips = (await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      )).presets.first.settings.tips;
+      expect(tips, hasLength(2));
+      expect(identical(tips.first, tips.last), isTrue);
+    });
+
+    test('the second tip lies by its own columns', () async {
+      final settings = await read({
+        'BrushThickness': 100,
+        'BrushRotation': 0,
+        'DualThickness': 50,
+        'DualVerticalThicknes': 1,
+        'DualRotation': 30,
+        'DualRotationEffector': 67,
+      }, dual: true);
+      expect((settings.angleDegrees, settings.dualAngleDegrees), (0, 330));
+      expect(settings.rotationMode, BrushTipRotationMode.fixed);
+      expect(
+        settings.shape.dualRotationMode,
+        BrushTipRotationMode.direction,
+      );
+    });
+
+    test('向き goes by the line, the pen\'s lean or its turn, thrown at '
+        'random or not', () async {
+      for (final (stored, base) in [
+        (3, BrushTipRotationMode.fixed),
+        (19, BrushTipRotationMode.penTilt),
+        (35, BrushTipRotationMode.penTwist),
+        (67, BrushTipRotationMode.direction),
+      ]) {
+        for (final random in [0, 0x80]) {
+          final settings = await read({
+            'BrushRotationEffector': stored | random,
+            'BrushRotationRandomScale': 50,
+          });
+          expect(settings.rotationMode, base, reason: '$stored | $random');
+          expect(
+            settings.angleJitter,
+            random == 0 ? 0 : 0.5,
+            reason: '$stored | $random',
+          );
+        }
+      }
     });
   });
 
@@ -1265,7 +1802,6 @@ void main() {
       rotationRandomScale: 45,
       // The PLAIN rotation pair is what this asserts, and the plain pair is
       // what a brush without spray uses — see the two spray tests below.
-      useSpray: 0,
     );
     final s = (await decodeSutBrushFile(
       File(path).readAsBytesSync(),
@@ -1297,7 +1833,6 @@ void main() {
       tipPng: await blackPng(4, 4),
       rotationEffector: 0x13, // pressure, no random
       rotationRandomScale: 100,
-      useSpray: 0,
     );
     final s = (await decodeSutBrushFile(
       File(path).readAsBytesSync(),
@@ -1320,6 +1855,7 @@ void main() {
       rotationRandomScale: 100,
       rotationEffectorInSpray: 0x81, // random
       rotationRandomInSpray: 69,
+      useSpray: 1,
     );
     final s = (await decodeSutBrushFile(
       File(path).readAsBytesSync(),
@@ -1342,6 +1878,7 @@ void main() {
       rotationRandomScale: 100,
       rotationEffectorInSpray: 0x81,
       rotationRandomInSpray: 0,
+      useSpray: 1,
     );
     final s = (await decodeSutBrushFile(
       File(path).readAsBytesSync(),
@@ -1351,20 +1888,108 @@ void main() {
     expect(s.angleJitter, 0.0);
   });
 
+  // 🔬검증/메인PC 2026-12-31, card
+  // every-column-of-a-clip-studio-brush-is-measured-or-guessed, drawn: a
+  // brush at 60 whose particles are at 0 lays them at 0, and at 30 at 30;
+  // by 散布全体の向き at 60 and at 90. ↩️A particle was turned by the brush's.
+  test('🚨a spray\'s particles are turned by 粒子の向き, clockwise, and by the '
+      'brush\'s too where they go by the whole spread', () async {
+    Future<(double, BrushTipRotationMode, String)> turned(
+      double? particle, {
+      int by = 0x03,
+      int brushBy = 0x03,
+      int sprays = 1,
+    }) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        useSpray: sprays,
+        sizeEffectorFlags: 0x00,
+        rotation: 60,
+        rotationEffector: brushBy,
+        rotationInSpray: particle,
+        rotationEffectorInSpray: by,
+      );
+      final result = await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      );
+      final s = result.presets.first.settings;
+      return (s.angleDegrees, s.rotationMode, noted(result).join());
+    }
+
+    const still = BrushTipRotationMode.fixed;
+    const along = BrushTipRotationMode.direction;
+    expect(await turned(0), (0.0, still, ''));
+    expect(await turned(null), (0.0, still, ''));
+    expect(await turned(30), (330.0, still, ''));
+    expect(await turned(30, by: 0x43), (330.0, along, ''));
+    expect(await turned(0, by: 0x103), (300.0, still, ''));
+    expect(await turned(30, by: 0x103), (270.0, still, ''));
+    expect(
+      await turned(30, by: 0x103, brushBy: 0x43),
+      (270.0, along, ''),
+      reason: 'the spread turns by what turns the brush',
+    );
+    expect(await turned(30, sprays: 0), (300.0, still, ''));
+    // By the spread's middle no brush of ours turns its stamps.
+    final (_, _, told) = await turned(0, by: 0x203);
+    expect(told, contains(' 散布中心に集中,'));
+    expect((await turned(0, by: 0x203, sprays: 0)).$3, '');
+  });
+
+  test('🚨a spray lays 粒子サイズ over its size, not its size by it — where '
+      'its bias has them, by its own 影響元', () async {
+    Future<BrushSettings> sprayed(double particle, {int bias = 0}) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        useSpray: 1,
+        spraySize: particle,
+        sprayBias: bias,
+        // The spread's own, which nothing here has a place for.
+        sizeEffectorFlags: 0x20,
+        spraySizeEffectorFlags: 0x10,
+        spraySizeEffectorMinimum: 56,
+      );
+      return (await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      )).presets.first.settings;
+    }
+
+    final s = await sprayed(10, bias: -50);
+    expect(s.size, 10);
+    expect(s.scatterRadiusRatio * s.size, closeTo(25, 1e-9));
+    expect(s.scatterCount, 4);
+    expect(s.scatterBias, closeTo(-0.5, 1e-9));
+    expect(s.spacing, closeTo(0.15, 1e-9), reason: 'of the particle');
+    expect(s.sizePressureCurve, BrushPressureCurve.linearFrom(0.56));
+    expect(
+      s.shape.curveFor(BrushPressureTarget.size, BrushInputSource.tilt),
+      isNull,
+    );
+
+    final fine = await sprayed(1);
+    expect(fine.scatterRadiusRatio, closeTo(25, 1e-9), reason: 'past ten');
+    expect(fine.scatterBias, 0, reason: 'evenly over it');
+    // A file that says no particle of any size.
+    expect((await sprayed(0)).size, 50);
+  });
+
   test('🚨the second tip\'s way along the path reads its `Dual` columns as '
       'the first tip\'s `Brush` ones are read', () async {
     // 鉛筆's own: `DualInterval` 10, `DualThickness` 60 — and a spray, read
-    // as the first tip's 散布 is: size a percentage of the tip, density the
-    // count.
+    // as the first tip's 散布 is.
     final path = await buildFixture(
       tipPng: await blackPng(4, 4),
       dualPng: await blackPng(10, 10),
       dualInterval: 40.0,
       dualThickness: 60,
-      dualRotation: 210.0,
+      dualRotation: 90,
+      dualRotationInSpray: 210,
       dualUseSpray: 1,
-      dualSpraySize: 150.0,
+      dualSpraySize: 20.0,
       dualSprayDensity: 3,
+      dualSprayBias: 50,
     );
     final s = (await decodeSutBrushFile(
       File(path).readAsBytesSync(),
@@ -1373,9 +1998,12 @@ void main() {
 
     expect(s.dualSpacing, closeTo(0.4, 1e-9));
     expect(s.dualRoundness, closeTo(0.6, 1e-9));
-    expect(s.dualAngleDegrees, closeTo(30, 1e-9), reason: 'an ellipse half');
+    expect(s.dualAngleDegrees, closeTo(150, 1e-9)); // 210 clockwise
+    // `DualSize` 30: thrown over it, a stamp of 20 to the first tip's 50.
+    expect(s.dualMaskScale, closeTo(0.4, 1e-9));
     expect(s.dualScatterRadiusRatio, closeTo(0.75, 1e-9));
     expect(s.dualScatterCount, 3);
+    expect(s.dualScatterBias, closeTo(0.5, 1e-9));
     // The first tip's columns are the first tip's alone.
     expect(s.spacing, closeTo(0.15, 1e-9));
     expect(s.roundness, closeTo(0.4, 1e-9));
@@ -1461,8 +2089,11 @@ void main() {
 
     expect(s.dualMask, isNotNull);
     expect(s.dualMask!.size, 10);
-    // Synced: DualSize is a percentage of the brush size.
-    expect(s.dualMaskScale, closeTo(2.5, 1e-9));
+    // 🔬DualSize is in pixels synced or not: 50 drew 50 across under a
+    // brush of 200 (검증/메인PC 2026-12-31, card
+    // every-column-of-a-clip-studio-brush-is-measured-or-guessed). ↩️It was
+    // read as a percentage of the brush's.
+    expect(s.dualMaskScale, closeTo(5, 1e-9));
   });
 
   // 유저 2026-10-25 (board an-imported-pencil-drops-its-second-brush Q2):
@@ -1505,11 +2136,11 @@ void main() {
     expect(s.dualCompositeMode, SeparableBlendMode.darken);
   });
 
-  test('🚨the dual tip arrives at the DENSITY its file gives it', () async {
-    // Nobody read this before, from either importer, so every dual brush
-    // landed at 1.0 — the unconditional multiply `dualDensity` was added to
-    // replace. `ウェット水彩`, the one brush of twenty in the user's files
-    // with a dual tip, stores `DualFlow = 30`.
+  // 🔬검증/메인PC 2026-12-31, card
+  // every-column-of-a-clip-studio-brush-is-measured-or-guessed: one stamp of
+  // the second tip at 30 lays 76 of 255. ↩️It was how hard the whole second
+  // stroke bit (`dualDensity`).
+  test('🚨the dual tip\'s stamps lay the FLOW its file gives them', () async {
     final path = await buildFixture(
       tipPng: await blackPng(4, 4),
       dualPng: await blackPng(10, 10),
@@ -1518,19 +2149,56 @@ void main() {
       // is 30 too, so a first draft of this test passed with the decoder
       // reading `DualSize` — the mutation is what said so.
       dualSize: 80.0,
-      syncDualBrushSize: 1,
     );
     final s = (await decodeSutBrushFile(
       File(path).readAsBytesSync(),
       sourceName: 'fixture',
     )).presets.first.settings;
 
-    expect(s.dualDensity, closeTo(0.3, 1e-9));
-    expect(s.dualMaskScale, closeTo(0.8, 1e-9), reason: 'not the same column');
+    expect(s.dualFlow, closeTo(0.3, 1e-9));
+    expect(s.dualDensity, 1, reason: 'the stroke of them bites whole');
+    expect(s.dualMaskScale, closeTo(1.6, 1e-9), reason: 'not the same column');
   });
 
-  test('⛔a brush with NO dual tip keeps the full density its file stores '
-      'anyway', () async {
+  test('its stamps are thinned by their gap, or not, by a column of its '
+      'own', () async {
+    for (final (stored, by) in [
+      (0, BrushFlowBySpacing.whole),
+      (1, BrushFlowBySpacing.scaled),
+      (null, BrushFlowBySpacing.scaled),
+    ]) {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        dualPng: await blackPng(10, 10),
+        dualAdjustsFlow: stored,
+      );
+      sqlite3.open(path)
+        ..execute(
+          'UPDATE Variant SET BrushAdjustFlowByInterval = ?',
+          [if (stored == 0) 1 else 0],
+        )
+        ..close();
+      final s = (await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      )).presets.first.settings;
+      expect(s.dualFlowBySpacing, by, reason: '$stored');
+    }
+  });
+
+  test('its round nib softens by Clip Studio\'s own curve', () async {
+    final path = await buildFixture(tipPng: await blackPng(4, 4));
+    final presets = (await decodeSutBrushFile(
+      File(path).readAsBytesSync(),
+      sourceName: 'fixture',
+    )).presets;
+    expect(
+      presets.map((preset) => preset.settings.falloff),
+      everyElement(BrushTipFalloff.soft),
+    );
+  });
+
+  test('⛔a brush with NO dual tip keeps the flow its file stores out', () async {
     // The same trap `DualSize` has: Clip Studio parks the dual knobs on
     // brushes that never enabled a second tip, so reading them ungated would
     // fade a brush that has nothing to fade.
@@ -1544,7 +2212,8 @@ void main() {
     )).presets.first.settings;
 
     expect(s.dualMask, isNull, reason: 'fixture premise: no dual tip');
-    expect(s.dualDensity, 1.0);
+    expect(s.dualFlow, 1.0);
+    expect(s.dualFlowBySpacing, BrushFlowBySpacing.evened);
   });
 
   test('unsynced dual size divides against the brush size', () async {

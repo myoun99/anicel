@@ -42,6 +42,27 @@ Layer rowWithLayersHung(Layer row, Map<FrameId, CelLayers> hung) {
   return identical(frames, row.frames) ? row : row.copyWith(frames: frames);
 }
 
+/// [row] naming the cels the rows of [family] name too — the rows linked
+/// with it, which keep theirs in one bank with its own — after its own: the
+/// row a write of the bank, or a merge of it into another
+/// (`resolveLayerMerge`), is worked out on.
+///
+/// ⚠️They are its own but for a row riding a base, which names the mirrors
+/// of the cels its own cut has shown. ↩️The cut picked to be linked to
+/// another handed on the cels of its rows, and a drawing on the row riding
+/// the conte in a cut linked with it was gone (12-31, 1.0.1 too).
+Layer rowNamingItsFamilysCels(Layer row, Iterable<Layer> family) {
+  final own = {for (final cel in row.frames) cel.id};
+  final others = {
+    for (final other in family)
+      for (final cel in other.frames)
+        if (!own.contains(cel.id)) cel.id: cel,
+  };
+  return others.isEmpty
+      ? row
+      : row.copyWith(frames: [...row.frames, ...others.values]);
+}
+
 /// [cut] with its row [row] so ([rowWithLayersHung]).
 Cut cutWithLayersHung(Cut cut, LayerId row, Map<FrameId, CelLayers> hung) =>
     cut.copyWith(

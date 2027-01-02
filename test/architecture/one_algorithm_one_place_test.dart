@@ -1761,8 +1761,38 @@ final _bodies = cloneBodies('lib');
 /// `near_clones.dart --top 400` on the lane over its base (`ada0806092`):
 /// one gone, none added — `_checkerShader | _checkerPaint`: the ants' tile
 /// is the third repeated so, and the three are one `RepeatedTile`.
+///
+/// 171 → 170 (2026-12-31, a-cels-layers-are-kept-as-a-preset). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`5f78e99636`):
+/// one gone, none added — `rowPoseSpace | rowWearsBaseComposite`: a third
+/// asked which cut holds a row's write, and the three ask one
+/// `cutHoldingTheWriteOf`.
+///
+/// 170 → 169 (2027-01-01, a-linked-cel-trades-once). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`9bb1c31d14`):
+/// one gone, none added — `celBankLanesOf | attachedMirrorGroupOf`: the
+/// bank names the rows linked with its own, and not their lanes alone.
+///
+/// 169 → 168 (2027-01-01, a-cel-shown-beside-stays-in-its-bank). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`eb58271b67`):
+/// one gone, none added — `linkedBeyondItsSync | linkMirrorTargets`: the
+/// first answers a row linked with none before it asks its sync's.
+///
+/// 168 → 166 (2026-12-31, a-sheet-takes-every-tool). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`6182df069f`): two gone, none added.
+/// `_landTraced | _showTraced`: what an outline becomes on a cel is worked
+/// out once for both (`_tracedOn`), and what is left of each lands it or
+/// shows it. `_SheetInkLayerState.didChangeDependencies` beside
+/// `_LayerRowDragTargetState`'s: a third widget followed what stands over
+/// it, and the three are one `followed`. (`_landedOn | _landedOnceTold`
+/// moved file and is the pair it was.)
+///
+/// 166 → 165 (2027-01-02, a-linked-cuts-movie-bakes). 🔬
+/// `near_clones.dart --top 1000` on the lane over its base (`0a48660785`):
+/// one gone, none added — `_blockMoveLattice | _onionSweepLayers`: the
+/// lattice asks whose blocks change rows, and not whose move.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 171;
+  const ceiling = 165;
 
   test(
     'near-miss copies across bodies do not grow past their count',

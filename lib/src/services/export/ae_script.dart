@@ -90,6 +90,11 @@ enum AeLeftOut {
   /// Its track matte, whose row the comp it is laid in has no layer of: the
   /// layer is laid whole.
   matte,
+
+  /// That it passes through what blends in it, a folder at less than its
+  /// whole strength: a comp's layers blend within the comp, and After Effects
+  /// has no layer that is mixed with what lies below it.
+  passing,
 }
 
 /// Layer [layer] shown through [by], a layer of the same comp: by its alpha

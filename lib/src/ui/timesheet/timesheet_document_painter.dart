@@ -386,6 +386,42 @@ class TimesheetDocumentLayout {
     TimesheetHeaderField.time || TimesheetHeaderField.sheet => null,
   };
 
+  /// A length in the sheet's 秒+コマ notation, spaced ('2 + 6') like the
+  /// reference forms; the model label stays compact for row labels.
+  String lengthLabel(int frames) =>
+      document.frameLabel(frames).replaceAll('+', ' + ');
+
+  /// Where page [pageIndex] prints the cut's length, set in [face], and the
+  /// box it stands in — what is pressed to set it (F-780). Null where the
+  /// header shows no length. An XDTS sheet's numbers fill the room its form
+  /// gives them ([_XdtsCountsPass]).
+  ({Rect words, Rect box})? lengthPrintedOn(
+    int pageIndex, {
+    required TextStyle face,
+  }) {
+    final box = headerFieldBoxes(
+      pageIndex,
+    ).where((box) => box.field == TimesheetHeaderField.time).firstOrNull;
+    if (box == null) {
+      return null;
+    }
+    final words = _form is _XdtsSheetForm
+        ? box.value
+        : SheetLinePlace.of(
+            sheetLine(
+              lengthLabel(document.playbackFrameCount),
+              TimesheetDocumentPainter.wordsStyle(
+                face,
+                fontSize: TimesheetDocumentPainter.headerValueSize,
+                bold: true,
+              ),
+            ).size,
+            box.value,
+            SheetTextForm.centredLine,
+          ).rect;
+    return (words: words, box: box.rect);
+  }
+
   /// The memo band rect of a page ([_SheetForm.memoBand]).
   Rect memoBandRect(int pageIndex) =>
       _form.memoBand.shift(formRect(pageIndex).topLeft);
@@ -944,6 +980,13 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
   /// 「애매한 회색」 is exactly how an unasked-for tint reads.
   static const Color _paper = Color(0xFFFFFFFF);
   static const Color _ink = Color(0xFF33322F);
+
+  /// The red of its two lines — the cut's end, and the one that closes an SE
+  /// entry. The paper's own, whatever the app wears: the sheet printed is
+  /// the sheet of the cut. ↩️They were drawn in the app's warning red, so
+  /// the one cut printed another red from a light screen than from a dark
+  /// one. The value is the one 1.0.1 printed from a dark screen.
+  static const Color red = Color(0xFFC95C5C);
   static const Color _gridLight = Color(0xFFCFC9BF);
   static const Color _gridMedium = Color(0xFFA9A296);
   static const Color _gridBold = Color(0xFF6E6759);
@@ -1308,7 +1351,7 @@ class TimesheetPlayheadPainter extends SheetPlayheadPainter {
     super.effectiveRatio,
     super.repaint,
   }) : super(
-         placeOf: () => [?_rowOf(document, layout, resolvePlayheadFrame())],
+         placeOf: () => [?rowOf(document, layout, resolvePlayheadFrame())],
          paper: layout.documentSize,
          facts: ByIdentity(document),
        );
@@ -1321,7 +1364,7 @@ class TimesheetPlayheadPainter extends SheetPlayheadPainter {
   final int? Function() resolvePlayheadFrame;
 
   /// The row [frame] prints on, across its half — none past the sheet.
-  static Rect? _rowOf(
+  static Rect? rowOf(
     TimesheetDocument document,
     TimesheetDocumentLayout layout,
     int? frame,

@@ -64,6 +64,7 @@ class BrushDabPlan {
     required this.textureDensity,
     required this.textureMode,
     required this.textureScale,
+    required this.textureOnStroke,
     required this.sweep,
     required this.stamps,
     required this.evening,
@@ -142,6 +143,9 @@ class BrushDabPlan {
   /// Canvas pixels a texel of the paper — see [BrushDab.textureScale].
   final double textureScale;
 
+  /// Whether the stroke takes the paper once — see [BrushDab.textureOnStroke].
+  final bool textureOnStroke;
+
   /// The stretch the dab sweeps ([BrushDab.sweep]), and how many stamps the
   /// engine lays for it ([stampsLaidFor]).
   final BrushDabSweep? sweep;
@@ -170,8 +174,7 @@ class BrushDabPlan {
     if (region == null) {
       return null;
     }
-    final sourceArgb = dab.color;
-    final sourceA = argbAlpha(sourceArgb);
+    final sourceA = argbAlpha(dab.color);
     if (sourceA == 0 || dab.opacity == 0.0 || dab.flow == 0.0) {
       return null;
     }
@@ -196,9 +199,9 @@ class BrushDabPlan {
       tileXEnd: tiles.lastX,
       tileYStart: tiles.firstY,
       tileYEnd: tiles.lastY,
-      sourceR: argbRed(sourceArgb),
-      sourceG: argbGreen(sourceArgb),
-      sourceB: argbBlue(sourceArgb),
+      sourceR: argbRed(dab.color),
+      sourceG: argbGreen(dab.color),
+      sourceB: argbBlue(dab.color),
       sourceAlphaNorm: sourceA / 255.0,
       centerX: dab.center.x,
       centerY: dab.center.y,
@@ -216,6 +219,7 @@ class BrushDabPlan {
       textureDensity: dab.textureDensity,
       textureMode: dab.textureMode,
       textureScale: dab.textureScale,
+      textureOnStroke: dab.textureOnStroke,
       sweep: dab.sweep,
       stamps: stamps,
       evening: eveningTableOf(dab, stamps: stamps),
@@ -269,6 +273,10 @@ int stampsLaidFor(BrushDab dab, BrushDabTipGeometry tip) {
 /// under — across its narrow axis, and a pixel at the least, which is what
 /// shows it.
 double _slopeOf(BrushDabTipGeometry tip) {
+  if (tip.ramp > 0) {
+    // As wide on that axis as on the other.
+    return math.max(1.0, math.min(tip.ramp, tip.minorRadius));
+  }
   final narrow = tip.minorRadius / tip.radius;
   final profile = tip.profile;
   final mask = tip.tipMask;

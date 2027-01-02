@@ -89,6 +89,24 @@ List<ClipCelText> clipCelTextsOf(
   return out;
 }
 
+/// [text] with every letter of it [alpha] as strong: one baked fainter, where
+/// no row and no place in a cel says how strong it shows
+/// (`ClipCelBake.alpha`).
+ClipCelText clipCelTextAt(ClipCelText text, double alpha) => (
+  content: text.content.copyWith(
+    spans: [
+      for (final CelTextSpan(text: said, :style) in text.content.spans)
+        CelTextSpan(
+          text: said,
+          style: style.copyWith(color: _faded(style.color, alpha)),
+        ),
+    ],
+  ),
+  picture: text.picture,
+  left: text.left,
+  top: text.top,
+);
+
 /// The picture of [setting]'s text among [pictures] — taken out of
 /// [pictures], so two texts of one size each have their own, in the file's
 /// order.
@@ -672,6 +690,10 @@ Iterable<int> _lettersOf(int start, int length, int count) sync* {
     yield i;
   }
 }
+
+/// [argb]'s colour, [alpha] of opaque.
+int _faded(int argb, double alpha) =>
+    ((0xFF * alpha).round().clamp(0, 0xFF) << 24) | (argb & 0xFFFFFF);
 
 /// [rgb], opaque.
 int _whole(int rgb) => 0xFF000000 | (rgb & 0xFFFFFF);

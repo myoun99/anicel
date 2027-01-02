@@ -141,6 +141,85 @@ void main() {
     });
   });
 
+  group('🚨the n-th use of a link in one cut is the n-th in every other', () {
+    LayerLinkRegistry linked(List<List<LayerLinkMember>> groups) =>
+        LayerLinkRegistry(
+          groups: [
+            for (final (at, members) in groups.indexed)
+              LayerLinkGroup(id: 'g$at', members: members),
+          ],
+        );
+
+    /// Each row of [cut] in the cut [there].
+    Map<String, String?> selves(
+      LayerLinkRegistry links,
+      String cut,
+      List<String> rows,
+      String there,
+    ) => {
+      for (final row in rows)
+        row: links
+            .counterpartIn(
+              cutId: CutId(cut),
+              layerId: LayerId(row),
+              targetCutId: CutId(there),
+            )
+            ?.value,
+    };
+
+    test('whichever of the pairs is joined first', () {
+      final making = LinksInTheMaking(
+        linked([
+          [member('c1', 'a'), member('c1', 'b')],
+        ]),
+      );
+      for (final row in ['b', 'a']) {
+        making.join(
+          origin: member('c1', row),
+          joiner: member('c2', '${row}2'),
+          plannedGroupId: null,
+        );
+      }
+      expect(selves(making.links, 'c1', ['a', 'b'], 'c2'), {
+        'a': 'a2',
+        'b': 'b2',
+      });
+      expect(making.links.groups.single.canonical, member('c1', 'a'));
+    });
+
+    test('and in the cuts that came linked with either', () {
+      final making = LinksInTheMaking(
+        linked([
+          [
+            for (final cut in ['1', '3']) ...[
+              member('c$cut', 'a$cut'),
+              member('c$cut', 'b$cut'),
+            ],
+          ],
+          [
+            for (final cut in ['2', '4']) ...[
+              member('c$cut', 'b$cut'),
+              member('c$cut', 'a$cut'),
+            ],
+          ],
+        ]),
+      );
+      for (final row in ['b', 'a']) {
+        making.join(
+          origin: member('c1', '${row}1'),
+          joiner: member('c2', '${row}2'),
+          plannedGroupId: null,
+        );
+      }
+      for (final cut in ['2', '3', '4']) {
+        expect(selves(making.links, 'c1', ['a1', 'b1'], 'c$cut'), {
+          'a1': 'a$cut',
+          'b1': 'b$cut',
+        }, reason: 'c$cut');
+      }
+    });
+  });
+
   test('no planned id for an unlinked origin is a programming error', () {
     expect(
       () => linkGroupsJoined(

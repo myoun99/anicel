@@ -926,13 +926,20 @@ class GpuEngine {
   /// Ends with how the wait went ([GpuWaited]) — null where the engine
   /// kept no word of it — for whoever reads why a frame took as long as it
   /// did (`ScreenTexture`'s finish).
-  Future<GpuWaited?> done() {
+  Future<GpuWaited?> done() =>
+      _toldOnce((told, wait) => rust.doneThen(_engine, told, wait));
+
+  /// What [hands] hands the engine, ended by a thread of the engine's
+  /// telling `told` of the wait it is handed ([_waits]).
+  Future<GpuWaited?> _toldOnce(
+    void Function(
+      Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+      int wait,
+    )
+    hands,
+  ) {
     final ended = Completer<GpuWaited?>();
-    rust.doneThen(
-      _engine,
-      _waits.told,
-      _waits.kept((ended: ended, engine: this)),
-    );
+    hands(_waits.told, _waits.kept((ended: ended, engine: this)));
     return ended.future;
   }
 
@@ -1292,7 +1299,12 @@ class GpuSurface implements _OfAnEngine {
   /// How many times the system's compositor reads it still, seen beneath the
   /// app's window ([GpuUnder.show]): none where that is a copy of it, and
   /// none of what Flutter reads ([SharedTexture.unread]).
-  int get unreadBeneath => rust.surfaceUnread(_surface);
+  int get unreadBeneath =>
+      debugUnreadBeneath?.call(this) ?? rust.surfaceUnread(_surface);
+
+  /// Stands in for the compositor's word in a test: only a tablet's tells.
+  @visibleForTesting
+  static int Function(GpuSurface surface)? debugUnreadBeneath;
 
   /// Fills the target with the pattern for [seed] and waits for the GPU;
   /// returns the submit-to-done time.
@@ -1921,13 +1933,16 @@ final class GpuDabTexture implements Finalizable {
 
 /// A round tip's two tables and how they are read
 /// (rust/src/kernels/dab/mod.rs `RoundProfile`) — each made the engine's
-/// once, as [GpuDab.evening] is.
+/// once, as [GpuDab.evening] is — and a flat one's ramp, `wide` pixels in
+/// from `rim`, 0 for none.
 typedef GpuRoundTip = ({
   Float64List coverage,
   Float64List pile,
   double scale,
   double reach,
   double inner,
+  double rim,
+  double wide,
   int rowLength,
 });
 
@@ -2115,6 +2130,7 @@ typedef GpuMixing = ({
   GpuComposite composite,
   GpuPool pool,
   List<GpuMixStep> steps,
+  int kept,
   int first,
   List<GpuTile?> Function(List<({int column, int row})> ground) under,
 });
@@ -2480,6 +2496,8 @@ Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
       ..scale = round?.scale ?? 0
       ..reach = round?.reach ?? 0
       ..inner = round?.inner ?? 0
+      ..rim = round?.rim ?? 0
+      ..wide = round?.wide ?? 0
       ..density = dab.density ?? 0
       ..across = dab.across
       ..down = dab.down
@@ -2569,7 +2587,8 @@ class GpuStroke {
   int get bytes => rust.strokeBytes(_stroke);
 
   /// Piles [dabs], in their order, over [paper] — at [paperScale] px a
-  /// texel, met by [paperMode] — with a second tip shown by
+  /// texel, met by [paperMode], each dab at its own density, or once by the
+  /// whole stroke at [paperOver] of it — with a second tip shown by
   /// [secondMode] at [secondDensity] where the stroke has one. Hands the
   /// work to the engine's thread, waiting for none of it
   /// (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_pile`, has why): a
@@ -2580,11 +2599,18 @@ class GpuStroke {
   /// their order, the stroke's reservoir carried from the pile before —
   /// and each dab that names a step ([GpuDab.mixStep]) lays the colour
   /// that step resolved ([mixed] reads them back).
+  ///
+  /// The first [kept] of [dabs] stay — all, where none says —, and of
+  /// [mixing]'s steps the first [GpuMixing.kept]: the rest are shown till the
+  /// next pile, which takes them back whatever it lays, none too
+  /// (rust/src/kernels/dab/mod.rs, `Ahead`).
   void pile(
     List<GpuDab> dabs, {
+    int? kept,
     GpuDabTexture? paper,
     double paperScale = 1,
     int paperMode = 0,
+    double? paperOver,
     int? secondMode,
     double secondDensity = 1,
     GpuMixing? mixing,
@@ -2597,13 +2623,16 @@ class GpuStroke {
       _engine._engine,
       _specsOf(arena, dabs),
       dabs.length,
+      kept ?? dabs.length,
       paper?._texture ?? nullptr,
       paperScale,
       paperMode,
+      paperOver ?? -1,
       secondMode ?? -1,
       secondDensity,
       ground?.steps ?? nullptr,
       mixing?.steps.length ?? 0,
+      mixing?.kept ?? 0,
       mixing?.first ?? 0,
       composite == null ? nullptr : _engine._its(composite)._composite,
       pool == null ? nullptr : _engine._its(pool)._pool,
@@ -2666,12 +2695,14 @@ class GpuStroke {
   /// work to the engine's thread, waiting for none of it
   /// (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_rub`, has why): a rub
   /// that fails is told by what reads the stroke next — [landBlur],
-  /// [landBlurOnItsWay].
+  /// [landBlurOnItsWay]. The first [kept] of [rubs] stay, as of a [pile]'s
+  /// dabs.
   void rub(
     GpuBlurs blurs,
     GpuComposite composite,
     GpuPool pool,
     List<GpuRub> rubs, {
+    int? kept,
     required List<GpuTile?> Function(List<({int column, int row})> read)
     under,
     GpuDabTexture? paper,
@@ -2705,6 +2736,7 @@ class GpuStroke {
       specs,
       radii,
       rubs.length,
+      kept ?? rubs.length,
       paper?._texture ?? nullptr,
       paperScale,
       paperMode,
@@ -4593,6 +4625,10 @@ class GpuPlan implements _OfAnEngine, Finalizable {
   /// made whole: a clip's scope whose rows blend with the base.
   void open({bool opaque = false}) => rust.planOpen(_plan, opaque);
 
+  /// Opens a buffer holding the one under it as it is — a passing folder's,
+  /// whose rows blend with what lies below it ([closeMixed]).
+  void openCopy() => rust.planOpenCopy(_plan);
+
   /// Closes the open buffer onto the one under it at [opacity] in [mode],
   /// through effect chain [chain] if any — an adjustment's mix its last op
   /// ([chainMix]) — then colour matrix [matrix] if any.
@@ -4652,6 +4688,11 @@ class GpuPlan implements _OfAnEngine, Finalizable {
   /// at what that leaves of whole.
   void closeMatte({required bool luminance, required bool inverted}) =>
       rust.planCloseMatte(_plan, luminance, inverted);
+
+  /// Closes the open buffer in place of the one under it at [share] of
+  /// 65535: what is left is that much of what closes and the rest of what
+  /// lay there — no fade, no one laid over the other.
+  void closeMixed(int share) => rust.planCloseMixed(_plan, share);
 
   /// Lays [colour] — straight RGBA8, A<<24|B<<16|G<<8|R — over the canvas
   /// pixels [[left], [top], [right], [bottom]) in normal.
@@ -5045,12 +5086,16 @@ class GpuComposite implements _OfAnEngine {
   /// [since] what a run of the same lens over the same picture made, and
   /// the tiles changed under it since: it puts again only what its iris
   /// reaches from them, over what that made (the engine's `LensSince`).
+  ///
+  /// Once it is [givenUp] no more of it goes to the device, and it is told
+  /// as one that failed.
   Future<GpuPluginMade> lensRendered(
     GpuChainRead read,
     (int, int, int, int) picture,
     GpuLens lens, {
     int mix = 65535,
     GpuLensSince? since,
+    GpuGivenUp? givenUp,
   }) {
     final over = _engine._its(read)._read;
     // Held through the hand-over (Finalizable), which takes it as it is.
@@ -5058,7 +5103,7 @@ class GpuComposite implements _OfAnEngine {
     final under = made == null
         ? nullptr.cast<rust.PluginMade>()
         : _engine._its(made)._made;
-    return GpuPlugin._ranApart(_engine, (arena, run, number) {
+    return GpuPlugin._ranApart(_engine, givenUp, (arena, run, number) {
       final changed = switch (since) {
         null => nullptr.cast<Int32>(),
         (made: _, changed: (:final x0, :final y0, :final columns, :final rows)) =>
@@ -5077,6 +5122,7 @@ class GpuComposite implements _OfAnEngine {
         mix,
         under,
         changed,
+        run.givenUp,
         run.rect,
         run.out,
         GpuPlugin._runs.told,
@@ -5158,6 +5204,37 @@ class GpuComposite implements _OfAnEngine {
     );
     _engine._handAtWork();
     return _engine.done();
+  }
+
+  /// Runs the first of [plan]'s chains its hold keeps nothing of yet
+  /// ([GpuPlan.chainHeld]), as [runChains] runs them all, and no other —
+  /// nothing, where none is left: what it puts is the hold's from here on,
+  /// and a compose of [plan] lays it.
+  ///
+  /// ⚠️No hand waits for it: it goes to the GPU in pieces, and what is handed
+  /// over after it goes between them (rust/src/device/behind.rs). Ended by
+  /// its own word, not by a [GpuEngine.done] asked after it — and till then
+  /// what it reads is written by none.
+  Future<void> runAChain(
+    GpuPool pool,
+    GpuPlan plan,
+    (int, int, int, int) extent,
+  ) {
+    final ended = _engine._toldOnce(
+      (told, wait) => using(
+        (arena) => rust.compositeRunAChain(
+          _composite,
+          _engine._engine,
+          _engine._its(pool)._pool,
+          _engine._its(plan)._plan,
+          _rect(arena, extent),
+          told,
+          wait,
+        ),
+      ),
+    );
+    _engine._handAtWork();
+    return ended;
   }
 
   /// Composites [plan] of [pool]'s tiles onto the pixels [rect] of
@@ -5657,10 +5734,11 @@ class GpuScreen implements _OfAnEngine {
   }
 
   /// Shows [steps] — screens' canvases, each through its own camera, and
-  /// what is laid with them — onto the pixels [rect] of [target] — [left,
-  /// top, right, bottom) —, bottom to top, as one picture, by [composite],
-  /// leaving the rest of it as it was, and submits the work as [compose]
-  /// does. Each camera is a screen pixel to its canvas's, sampled by its
+  /// what is laid with them — onto the boxes [rects] of [target]'s pixels —
+  /// [left, top, right, bottom) each, ⛔NONE OVER ANOTHER: a step is laid on
+  /// every one of them before the next is —, bottom to top, as one picture,
+  /// by [composite], [over] over all of it, leaving the rest of it as it
+  /// was, and submits the work as [compose] does. Each camera is a screen pixel to its canvas's, sampled by its
   /// step's sampling: the one composite at every scale (F-610-Q4, 유저
   /// 2026-11-19 — the engine's `show_screens` has what a far reduction
   /// costs). ↩️A screen's show took the display's scale too till then, for
@@ -5684,10 +5762,18 @@ class GpuScreen implements _OfAnEngine {
     GpuComposite composite,
     GpuSurface target,
     List<GpuShowStep> steps, {
-    required (int, int, int, int) rect,
+    required List<(int, int, int, int)> rects,
     GpuSheets? sheets,
+    GpuLines? over,
   }) {
+    if (rects.isEmpty) {
+      return;
+    }
     final engine = composite._engine;
+    var drawnOn = nullptr.cast<rust.Texture>();
+    for (final rect in rects) {
+      drawnOn = engine._toDrawOn(target, rect);
+    }
     final screens = <GpuScreen>[];
     final words = <int>[];
     final cameras = <double>[];
@@ -5728,12 +5814,20 @@ class GpuScreen implements _OfAnEngine {
             ..._cornerWords(corners),
           ],
         GpuShowWithin(:final corners) => [6, ..._cornerWords(corners)],
+        GpuShowAllBut(:final corners, :final colour) => [
+          7,
+          colour,
+          ..._cornerWords(corners),
+        ],
       });
       if (step is GpuShowScreen) {
         cameras.addAll(step.inverse);
       }
     }
     using((arena) {
+      final (words: lineWords, :turns) = over == null
+          ? (words: nullptr, turns: nullptr)
+          : over._in(arena);
       final pointers = arena<Pointer<rust.Screen>>(_held(screens.length));
       for (final (at, screen) in screens.indexed) {
         pointers[at] = engine._its(screen)._screen;
@@ -5747,9 +5841,21 @@ class GpuScreen implements _OfAnEngine {
         words.length,
         _doubles(arena, cameras),
         cameras.length ~/ 6,
-        engine._toDrawOn(target, rect),
-        _edges(arena, rect),
+        drawnOn,
+        _words(arena, [
+          for (final (left, top, right, bottom) in rects) ...[
+            left,
+            top,
+            right,
+            bottom,
+          ],
+        ]),
+        rects.length,
         sheets == null ? nullptr : engine._its(sheets)._sheets,
+        lineWords,
+        over == null ? 0 : _lineHead + over.each.length,
+        turns,
+        over?.turnCount ?? 0,
       );
     });
     // A buffer opened is kept for the next show as a compose's are, till
@@ -5983,6 +6089,83 @@ final class GpuShowWithin extends GpuShowStep {
   const GpuShowWithin(this.corners);
 
   final GpuCorners corners;
+}
+
+/// [colour] — straight, `A<<24 | B<<16 | G<<8 | R` — over all the target but
+/// the quadrilateral [corners]: over each texel by what [GpuShowQuad] of it
+/// leaves.
+final class GpuShowAllBut extends GpuShowStep {
+  const GpuShowAllBut(this.corners, this.colour);
+
+  final GpuCorners corners;
+  final int colour;
+}
+
+/// How many words a show's lines begin with ([GpuLines._in]): how they look.
+const int _lineHead = 6;
+
+/// Lines of one look over all of a show ([GpuScreen.showStack]): each a strip
+/// [half] either side of it, light, with dashes along it — the ants of a
+/// selection as it is drawn (rust/src/kernels/composite/line.rs).
+final class GpuLines {
+  GpuLines(
+    this.each, {
+    required this.half,
+    required this.period,
+    required this.on,
+    required this.from,
+    required this.light,
+    required this.dark,
+  }) : assert(
+         each.every((line) => line.length % floatsATurn == 0),
+         'a turn is $floatsATurn floats',
+       );
+
+  /// The floats of a turn: the corner of the strip one side of the line and
+  /// the other, x and y of the target's texels each — [half] and half a
+  /// texel off it, for its edge —, and how far along the line it is.
+  static const int floatsATurn = 5;
+
+  /// Each line's turns, one after another ([floatsATurn]).
+  final List<Float32List> each;
+
+  /// Half as wide as a line is, in texels.
+  final double half;
+
+  /// The dashes, in texels along a line: [on] of each [period] — the first
+  /// beginning [from] before the line does.
+  final double period;
+  final double on;
+  final double from;
+
+  /// Straight, `A<<24 | B<<16 | G<<8 | R`: the line's colour, and its
+  /// dashes'.
+  final int light;
+  final int dark;
+
+  int get turnCount =>
+      each.fold(0, (sum, line) => sum + line.length ~/ floatsATurn);
+
+  /// As the C ABI takes them: [_lineHead] words of how they look and one of
+  /// how many turns each line has, and the turns.
+  ({Pointer<Uint32> words, Pointer<Float> turns}) _in(Arena arena) {
+    final words = arena<Uint32>(_lineHead + each.length);
+    words.asTypedList(2).setAll(0, [light, dark]);
+    (words + 2).cast<Float>().asTypedList(4).setAll(0, [
+      half,
+      period,
+      on,
+      from,
+    ]);
+    final turns = arena<Float>(_held(turnCount * floatsATurn));
+    var at = 0;
+    for (final (nth, line) in each.indexed) {
+      words[_lineHead + nth] = line.length ~/ floatsATurn;
+      turns.asTypedList(turnCount * floatsATurn).setAll(at, line);
+      at += line.length;
+    }
+    return (words: words, turns: turns);
+  }
 }
 
 /// What a run put: its output tiles' pixels, on the GPU.
@@ -9602,6 +9785,9 @@ class GpuPlugin {
   /// [since] a run before it over the same picture, values and moment, the
   /// rectangle it made is of the tiles it drew again — the rest are as
   /// that run made them (the engine's `Since`).
+  ///
+  /// Once it is [givenUp] no more of it goes to the device, and it is told
+  /// as one that failed.
   Future<GpuPluginMade> rendered(
     GpuChainRead read,
     ({int left, int top, int width, int height}) picture,
@@ -9609,10 +9795,11 @@ class GpuPlugin {
     GpuPluginAsked asked, {
     required int share,
     GpuPluginSince? since,
+    GpuGivenUp? givenUp,
   }) {
     _whole(asked);
     final over = _engine._its(read)._read;
-    return _ranApart(_engine, (arena, run, number) {
+    return _ranApart(_engine, givenUp, (arena, run, number) {
       final (:left, :top, :width, :height) = picture;
       final place = arena<Int32>(4)
         ..asTypedList(4).setAll(0, [left, top, width, height]);
@@ -9639,6 +9826,7 @@ class GpuPlugin {
         share,
         changed,
         since?.far ?? 0,
+        run.givenUp,
         run.rect,
         run.far,
         run.out,
@@ -9652,9 +9840,11 @@ class GpuPlugin {
   /// lens blur's ([GpuComposite.lensRendered]) — handed over by [handOver]
   /// with the number it is told by and where it writes what it made: told
   /// once it has, or why not, as [GpuRefused] — refused as it was asked
-  /// where [handOver] answers false.
+  /// where [handOver] answers false. Heard, till then, whether it is
+  /// [givenUp].
   static Future<GpuPluginMade> _ranApart(
     GpuEngine engine,
+    GpuGivenUp? givenUp,
     bool Function(Arena arena, _PluginRun run, int number) handOver,
   ) {
     final run = (
@@ -9663,7 +9853,10 @@ class GpuPlugin {
       out: malloc<Pointer<rust.PluginMade>>()..value = nullptr,
       rect: malloc<Int32>(4),
       far: malloc<Uint32>()..value = 0,
+      givenUp: malloc<Uint32>()..value = 0,
+      heard: givenUp,
     );
+    givenUp?._tells(run.givenUp);
     String? refused;
     _runs.handing(
       run,
@@ -9708,7 +9901,9 @@ class GpuPlugin {
 
   /// Frees what [run] was written to.
   static void _letGoOf(_PluginRun run) {
+    run.heard?._tellsNoMore(run.givenUp);
     malloc
+      ..free(run.givenUp)
       ..free(run.out)
       ..free(run.rect)
       ..free(run.far);
@@ -9794,7 +9989,36 @@ typedef _PluginRun = ({
   Pointer<Pointer<rust.PluginMade>> out,
   Pointer<Int32> rect,
   Pointer<Uint32> far,
+  Pointer<Uint32> givenUp,
+  GpuGivenUp? heard,
 });
+
+/// Whether nobody waits any more for the runs apart it is handed to
+/// ([GpuPlugin.rendered], [GpuComposite.lensRendered]): given up, no more of
+/// one goes to the device than the few chunks on their way, and what is
+/// asked after it is begun behind those.
+final class GpuGivenUp {
+  /// Whether it is ([giveUp]).
+  bool get isSo => _isSo;
+  bool _isSo = false;
+
+  /// The words of the runs on their way, each the engine reads its own.
+  final Set<Pointer<Uint32>> _words = {};
+
+  void giveUp() {
+    _isSo = true;
+    for (final word in _words) {
+      word.value = 1;
+    }
+  }
+
+  void _tells(Pointer<Uint32> word) {
+    word.value = _isSo ? 1 : 0;
+    _words.add(word);
+  }
+
+  void _tellsNoMore(Pointer<Uint32> word) => _words.remove(word);
+}
 
 /// What a step run apart made over a chain's rectangle, on the GPU: a
 /// plug-in's straight RGBA8 tiles of [rect] — the chain's rectangle, or of

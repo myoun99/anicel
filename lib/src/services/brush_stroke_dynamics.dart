@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
 import '../models/brush_dab.dart';
+import '../models/brush_scatter_bias.dart';
 import '../models/brush_tip_rotation_mode.dart';
 import '../models/canvas_point.dart';
 import '../models/brush_edit_canvas_input_settings.dart';
 import 'brush_tip_turns.dart';
+import 'takes_back.dart';
 
 /// Applies placement-time stroke dynamics — scatter, the tip's 向き (a fixed
 /// angle, the stroke's direction or the pen's, plus its random turn), and
@@ -40,6 +42,9 @@ class BrushStrokeDynamics {
 
   /// One stroke's turns, so they start over with the stroke.
   final BrushTipTurns? _tipTurns;
+
+  /// Its turns'; its dice are the stroke's to take back.
+  TakesBack? mark() => _tipTurns?.mark();
 
   /// Whether any dynamic is active for [settings]; when false the input
   /// dabs pass through untouched.
@@ -132,7 +137,8 @@ class BrushStrokeDynamics {
     final amount = (_random.nextDouble() * 2.0 - 1.0) * radius;
     if (settings.scatterBothAxes || directionDegrees == null) {
       final angle = _random.nextDouble() * 2.0 * math.pi;
-      final distance = _random.nextDouble() * radius;
+      final bias = settings.shape.scatterBias;
+      final distance = scatterDistance(_random, bias: bias) * radius;
       return CanvasPoint(
         x: center.x + math.cos(angle) * distance,
         y: center.y + math.sin(angle) * distance,

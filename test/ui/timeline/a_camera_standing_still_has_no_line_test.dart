@@ -237,7 +237,7 @@ void main() {
         frameStep: true,
         colorScheme: scheme,
         baseTextStyle: const TextStyle(fontSize: 11),
-      ).paint(canvas, FlipHudMetrics.sizeFor(FlipHudAxis.frame));
+      ).paint(canvas, FlipHudMetrics.size);
       bool joining(Paint paint) =>
           (paint.strokeWidth - timelineJoiningLineWidth).abs() < 1e-6;
       return [

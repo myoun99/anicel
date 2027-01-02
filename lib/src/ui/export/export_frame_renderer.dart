@@ -184,7 +184,9 @@ class ExportFrameRenderer {
     this.ground = exportFrameGround,
     this.leaveOut = const {},
     Project Function()? film,
-  }) : _film = film ?? (() => session.visibilitySolo.projectAsSaved);
+  }) : _film = film ?? (() => session.visibilitySolo.projectAsSaved) {
+    session.celsInOne.askAgain();
+  }
 
   /// A renderer for a run written in [format], on the ground its files are
   /// made on: none where the file keeps its alpha — a still asked for RGBA,

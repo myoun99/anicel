@@ -17,9 +17,11 @@ void main() {
   const ui = 'lib/src/ui';
 
   // A face on its argument's line, or on the line after its `Icon(` —
-  // `icon: Icon(⏎ Icons.add, color: …)`.
+  // `icon: Icon(⏎ Icons.add, color: …)` — Material's or the app's own
+  // drawing.
   final spelled = RegExp(
-    r'(?:\b(?:icon|glyph): (?:const )?(?:Icon\()?|^\s*)Icons\.(\w+)',
+    r'(?:\b(?:icon|glyph): (?:const )?(?:Icon\(|LayeredGlyph\()?|^\s*)'
+    r'((?:Drawn)?Icons\.\w+)',
   );
   final namesAnAction = RegExp(r'\bshortcuts: (?:const )?\[');
 
@@ -35,7 +37,7 @@ void main() {
             for (var j = i - 6; j <= i + 4; j += 1)
               if (j >= 0 && j < lines.length && j != i) lines[j],
           ].any(namesAnAction.hasMatch))
-            'Icons.${face[1]}',
+            face[1]!,
     ];
   }
 
@@ -67,6 +69,19 @@ void main() {
         ),'''),
       ['Icons.delete_outline'],
     );
+    for (final (face, said) in [
+      ('Icon(DrawnIcons.solo)', 'DrawnIcons.solo'),
+      ('LayeredGlyph(DrawnIcons.onionSkin)', 'DrawnIcons.onionSkin'),
+    ]) {
+      expect(
+        spelledBesideAnAction('''
+        AppIconButton(
+          shortcuts: const [EditorActionIds.visibilitySolo],
+          icon: const $face,
+        ),'''),
+        [said],
+      );
+    }
     expect(
       spelledBesideAnAction('''
         AppIconButton(

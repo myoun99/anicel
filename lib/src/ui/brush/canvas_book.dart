@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/page_stack.dart';
@@ -16,18 +18,25 @@ import '../../core/page_stack.dart';
 /// it true to the view: writing it IS a turn (the panel snaps the view to
 /// the page), and the panel writes it back when the view leaves it.
 class CanvasBook {
-  const CanvasBook({required this.pages, required this.reading});
+  const CanvasBook({required this.pages, required this.reading, this.followed});
 
   final PageStack pages;
 
   /// The page the reader is on.
   final ValueNotifier<int> reading;
 
+  /// What the book is followed along, or null where nothing runs in it.
+  final BookPlaceFollowed? followed;
+
   /// The page the reader is on, inside the book — a stored page a shorter
   /// book no longer has reads as its last.
   int get page => pages.length == 0
       ? 0
       : reading.value.clamp(0, pages.length - 1).toInt();
+
+  /// This book, its window kept on [place].
+  CanvasBook following(BookPlaceFollowed place) =>
+      CanvasBook(pages: pages, reading: reading, followed: place);
 
   /// Turns to [page] — the page turner's ◀ ▶, its typed page, a playback
   /// that crossed a page. Past either end it is the end.
@@ -36,6 +45,24 @@ class CanvasBook {
       return;
     }
     reading.value = page.clamp(0, pages.length - 1).toInt();
+  }
+}
+
+/// A place on a page of a book, as a part of that page: 1 is its whole
+/// width and its whole height, so it is the same place in the units of
+/// whoever reads the book ([PageStack.scaledBy]).
+typedef BookPlace = ({int page, Rect part});
+
+/// Where what runs in a book has come to — a film's playhead on its sheets.
+/// The panel the book is read in brings each place told into its window.
+class BookPlaceFollowed extends ChangeNotifier {
+  BookPlace? _place;
+
+  BookPlace? get place => _place;
+
+  void cameTo(BookPlace place) {
+    _place = place;
+    notifyListeners();
   }
 }
 

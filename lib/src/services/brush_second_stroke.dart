@@ -6,6 +6,7 @@ import '../models/brush_shape.dart';
 import '../models/brush_tip_mask.dart';
 import 'brush_dab_interpolator.dart';
 import 'brush_stroke_dynamics.dart';
+import 'takes_back.dart';
 
 /// 🚨★★★THE SECOND TIP IS A SECOND STROKE (board
 /// an-imported-pencil-drops-its-second-brush Q3 b, 유저 2026-10-25 「두 번째
@@ -21,8 +22,9 @@ import 'brush_stroke_dynamics.dart';
 /// read — before the stroke's dynamics scatter or turn them: the second
 /// stroke follows the pen, not the first tip's spray.
 ///
-/// A second tip's dab lays whole — colour, opacity and flow at one: how
-/// hard it bites is the view's density, applied once over the stroke.
+/// A second tip's dab lays its colour and opacity whole, and the flow of
+/// its own the brush came in with ([BrushShape.dualFlow], one unless it said):
+/// how hard it bites is the view's density, applied once over the stroke.
 ///
 /// Its own way along the path — spacing, 向き, scatter — is the second
 /// tip's ([BrushShape.secondTip]) through the code the first tip's goes
@@ -33,7 +35,8 @@ class BrushSecondStroke {
     this._view,
     this._tip,
     this._dynamics,
-    this._interpolator,
+    this._walk,
+    this._placement,
   );
 
   /// The second stroke [shape]'s strokes draw, or null when it has no
@@ -53,7 +56,11 @@ class BrushSecondStroke {
         settings: BrushEditCanvasInputSettings.fromShape(placement),
         random: random,
       ),
-      BrushDabInterpolator.of(placement),
+      BrushDabWalk(
+        BrushDabInterpolator.of(placement),
+        spacingOf: (_) => math.max(shape.dualSpacing, BrushShape.minSpacing),
+      ),
+      placement,
     );
   }
 
@@ -61,15 +68,29 @@ class BrushSecondStroke {
   final BrushDualView _view;
   final BrushTipMask _tip;
   final BrushStrokeDynamics _dynamics;
-  final BrushDabInterpolator _interpolator;
+  final BrushDabWalk _walk;
+  final BrushShape _placement;
 
   /// Whether the second stroke turns on the stroke's direction, as
   /// [BrushStrokeDynamics.readsDirection] says of the first: a press waits
   /// for it either way.
   bool get readsDirection => _dynamics.readsDirection;
 
-  /// The second tip's dab before the next — where the walk stands.
+  /// The second tip's dab before the next, which that one grows from.
   BrushDab? _previous;
+
+  /// Its walk's and its turns'; its dice are the stroke's to take back.
+  TakesBack mark() {
+    final previous = _previous;
+    // No dab, no reading yet.
+    final walk = previous == null ? _walk.restart : _walk.mark();
+    final dynamics = _dynamics.mark();
+    return () {
+      _previous = previous;
+      walk();
+      dynamics?.call();
+    };
+  }
 
   /// The second tip's dabs along [path], numbered from [firstSequence] — a
   /// segment's worth at a time, the walk carried over from the last.
@@ -82,11 +103,9 @@ class BrushSecondStroke {
   }) {
     final laid = <BrushDab>[];
     for (final dab in path) {
-      final along = _interpolator.interpolate(
-        previous: _previous,
-        nextRaw: _secondOf(dab),
+      final along = _walk.to(
+        _secondOf(dab),
         firstSequence: firstSequence + laid.length,
-        spacingRatio: math.max(_shape.dualSpacing, BrushShape.minSpacing),
       );
       if (along.isEmpty) {
         continue;
@@ -106,7 +125,7 @@ class BrushSecondStroke {
     color: 0xFF000000,
     size: dab.size * _shape.dualMaskScale,
     opacity: 1,
-    flow: 1,
+    flow: _placement.stampFlowAt(dab.size * _shape.dualMaskScale),
     hardness: dab.hardness,
     pressure: dab.pressure,
     sequence: dab.sequence,

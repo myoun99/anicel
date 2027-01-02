@@ -38,13 +38,23 @@ void main() {
     );
   }
 
-  group('resizeCanvas', () {
+  /// The cut's cels laid at [size], as its resize step lays them, and the
+  /// canvas gone along to it.
+  void resize(BrushFrameEditingCoordinator c, CanvasSize size) {
+    c.frameStore.adoptCutCanvasSize(
+      cutId: const CutId('cut'),
+      canvasSize: size,
+    );
+    c.adoptCanvasSize(size);
+  }
+
+  group('a canvas gone along to its cut\'s new size', () {
     test('rebuilds the active session surface at the new size', () {
       final c = coordinator();
       c.commitSourceStroke(sourceDabs: [_dab(x: 1, y: 1)]);
       expect(_alphaAt(c, x: 1, y: 1), greaterThan(0));
 
-      c.resizeCanvas(const CanvasSize(width: 12, height: 12), cutId: const CutId('cut'));
+      resize(c, const CanvasSize(width: 12, height: 12));
 
       final surface = c.activeSessionState.canvasState.currentSurface;
       expect(surface.canvasSize, const CanvasSize(width: 12, height: 12));
@@ -59,7 +69,7 @@ void main() {
       c.commitSourceStroke(sourceDabs: [_dab(x: 1, y: 1)]);
       c.commitSourceStroke(sourceDabs: [_dab(x: 6, y: 6)]);
 
-      c.resizeCanvas(const CanvasSize(width: 4, height: 4), cutId: const CutId('cut'));
+      resize(c, const CanvasSize(width: 4, height: 4));
       expect(_alphaAt(c, x: 1, y: 1), greaterThan(0));
       expect(
         c.activeSessionState.canvasState.currentSurface.canvasSize,
@@ -68,7 +78,7 @@ void main() {
 
       // Growing back keeps the surviving content; the cropped tile is
       // gone (raster truth — ResizeCutCanvasCommand's undo restores it).
-      c.resizeCanvas(canvasSize, cutId: const CutId('cut'));
+      resize(c, canvasSize);
       expect(_alphaAt(c, x: 1, y: 1), greaterThan(0));
     });
 
@@ -77,7 +87,7 @@ void main() {
       c.commitSourceStroke(sourceDabs: [_dab(x: 1, y: 1)]);
       final before = c.activeSessionState;
 
-      c.resizeCanvas(canvasSize, cutId: const CutId('cut'));
+      resize(c, canvasSize);
 
       expect(identical(c.activeSessionState, before), isTrue);
     });
@@ -90,7 +100,7 @@ void main() {
       c.commitSourceStroke(sourceDabs: [_dab(x: 2, y: 2)]);
       expect(c.frameStore.hasValidDisplayCache(frameA), isTrue);
 
-      c.resizeCanvas(const CanvasSize(width: 12, height: 12), cutId: const CutId('cut'));
+      resize(c, const CanvasSize(width: 12, height: 12));
 
       // The active frame's session rebuild immediately donates a fresh
       // preview at the NEW size…
@@ -111,7 +121,7 @@ void main() {
       c.selectFrame(key('frame-b'));
       c.commitSourceStroke(sourceDabs: [_dab(x: 2, y: 2)]);
 
-      c.resizeCanvas(const CanvasSize(width: 12, height: 12), cutId: const CutId('cut'));
+      resize(c, const CanvasSize(width: 12, height: 12));
       c.selectFrame(key('frame-a'));
 
       expect(
@@ -123,9 +133,11 @@ void main() {
 
     // R27: canvas sizes are per cut, and a cel takes a new size from its
     // own cut's resize alone — laying another cut's cel on this canvas
-    // would crop it to a size that is not its own.
+    // would crop it to a size that is not its own. ↩️Its session seeded
+    // blank till 2026-12-31, and an undo that came before the canvas
+    // followed the cut took the blank for the cel.
     test('🚨a cel of ANOTHER size is never laid on the canvas: its session '
-        'seeds blank and the cel stays exactly as it was', () {
+        'stands on the cel exactly as it was', () {
       final c = coordinator();
       final other = key('frame-other');
       BrushFrameEditingCoordinator(
@@ -141,7 +153,7 @@ void main() {
 
       c.selectFrame(other);
 
-      expect(c.activeSessionState.canvasState.currentSurface.tiles, isEmpty);
+      expect(c.activeSessionState.canvasState.currentSurface, same(kept));
       expect(identical(c.frameStore.bakedSurfaceOrNull(other), kept), isTrue);
     });
   });

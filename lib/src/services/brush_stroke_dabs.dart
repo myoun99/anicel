@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/brush_dab.dart';
 import '../models/brush_edit_canvas_input_settings.dart';
+import '../models/brush_shape.dart';
 import '../models/canvas_point.dart';
 import '../models/dirty_region.dart';
 import '../models/guide_transform.dart';
@@ -15,6 +16,8 @@ import 'brush_tip_stamp_cache.dart';
 import 'canvas_segment_clipper.dart';
 import 'guide_stroke_input.dart' show replicateDabs;
 import 'input/pen_readings.dart';
+import 'stroke_curve.dart' show StrokeCurve;
+import 'takes_back.dart';
 
 /// How a stroke opens: [at] a place of its cel, on its own roll of the
 /// [dice] — and [length] long, where that is known before it is laid.
@@ -33,17 +36,34 @@ typedef StrokeOpening = ({CanvasPoint at, int dice, double? length});
 class BrushStrokeDabs {
   /// Nothing is laid past [wall], and everything is laid once more for each
   /// of [copies].
-  BrushStrokeDabs(
-    this._settings, {
+  factory BrushStrokeDabs(
+    BrushEditCanvasInputSettings settings, {
     required StrokeOpening from,
     required DirtyRegion wall,
     List<GuideTransform> copies = const [],
+  }) => BrushStrokeDabs._(
+    settings,
+    [
+      for (var dice = 0; dice <= 6; dice += 1)
+        DiceThrownAgain(from.dice + dice),
+    ],
+    from: from,
+    wall: wall,
+    copies: copies,
+  );
+
+  BrushStrokeDabs._(
+    this._settings,
+    this._dice, {
+    required StrokeOpening from,
+    required DirtyRegion wall,
+    required List<GuideTransform> copies,
   }) : _wall = wall,
        _copies = copies,
-       _at = from.at,
+       _line = (at: from.at, directionDegrees: null, last: null),
        _opensPast = !wall.containsPoint(x: from.at.x, y: from.at.y),
-       _spacingRandom = math.Random(from.dice),
-       _inputRandom = math.Random(from.dice + 3),
+       _walk = _walkOf(_settings.shape, random: _dice[0]),
+       _inputRandom = _dice[3],
        _inAndOut = BrushInAndOutAlong(
          _settings.shape.inAndOut,
          from: from.at,
@@ -51,20 +71,23 @@ class BrushStrokeDabs {
        ),
        _dynamics = BrushStrokeDynamics(
          settings: _settings,
-         random: math.Random(from.dice + 2),
-         tipRandom: math.Random(from.dice + 4),
+         random: _dice[2],
+         tipRandom: _dice[4],
        ),
        _secondStroke = BrushSecondStroke.of(
          _settings.shape,
-         random: math.Random(from.dice + 5),
+         random: _dice[5],
        ),
        _mixer = BrushGroundColorMixer(
          shape: _settings.shape,
-         random: math.Random(from.dice + 6),
+         random: _dice[6],
        );
 
   final BrushEditCanvasInputSettings _settings;
   final DirtyRegion _wall;
+
+  /// The stroke's dice, one for each thing it throws, from its press.
+  final List<DiceThrownAgain> _dice;
 
   /// The acting symmetry's copies, frozen as the stroke begins so an axis
   /// edited mid-stroke cannot tear the stroke in half.
@@ -74,8 +97,15 @@ class BrushStrokeDabs {
   final List<BrushDab> laid = [];
 
   /// Where the line is, past the [_wall] or not.
-  CanvasPoint get at => _at;
-  CanvasPoint _at;
+  CanvasPoint get at => _line.at;
+
+  /// The line as it stands: where it is, which way it went last (visual CCW
+  /// degrees) — kept across stationary events so direction-following tips do
+  /// not snap back —, and the walk's last dab as the pen and the line sized
+  /// it: the next grows from it ([sweptFromSizeToSize]). No dab opens a line.
+  ///
+  /// One, so that a line shown ahead is taken back whole ([ahead]).
+  ({CanvasPoint at, double? directionDegrees, BrushDab? last}) _line;
 
   /// Whether the press is past the wall: the line opens where a move crosses
   /// in, as it does wherever it has been out ([CanvasSegmentClipper]).
@@ -91,18 +121,16 @@ class BrushStrokeDabs {
   /// How far the line has come, for its 入り抜き.
   final BrushInAndOutAlong _inAndOut;
 
-  /// Latest known stroke direction (visual CCW degrees); kept across
-  /// stationary events so direction-following tips do not snap back.
-  double? _directionDegrees;
+  /// The walk along the pen's readings: where the next dab stands. ⚠️On the
+  /// UNTRANSFORMED dabs — anchoring on scattered or jittered ones would wander
+  /// the spacing.
+  final BrushDabWalk _walk;
 
-  /// The last dab of the UNTRANSFORMED chain, as the pen and the line sized
-  /// it: the next is stepped to and grows from it ([sweptFromSizeToSize]).
-  /// Null opens a line. ⚠️Anchoring on scattered or jittered dabs would
-  /// wander the spacing.
-  BrushDab? _last;
-
-  /// The spacing's dice ([_spacingAt]).
-  final math.Random _spacingRandom;
+  static BrushDabWalk _walkOf(BrushShape shape, {required math.Random random}) =>
+      BrushDabWalk(
+        BrushDabInterpolator.of(shape),
+        spacingOf: (dab) => brushSpacingFor(dab, shape, random: random),
+      );
 
   /// Ground-colour mixing: it numbers the stroke's steps, so it must see the
   /// dabs in stroke order. The ground they read is the cel as it stood when
@@ -125,17 +153,21 @@ class BrushStrokeDabs {
       return const [];
     }
     final opening = _inAndOut.taper(
-      _pressed(_opensAt((position: _at, readings: readings))),
+      _pressed(_opensAt((position: at, readings: readings))),
     );
-    _last = opening.lastOrNull ?? _last;
+    _line = (
+      at: at,
+      directionDegrees: _line.directionDegrees,
+      last: opening.lastOrNull ?? _line.last,
+    );
     return _lays(opening, directionDegrees: directionDegrees);
   }
 
   /// The dabs from where the line is to [to].
   List<BrushDab> goTo(PenPoint to) {
     _inAndOut.goTo(to.position);
-    final from = _at;
-    _at = to.position;
+    final (at: from, directionDegrees: before, :last) = _line;
+    _line = (at: to.position, directionDegrees: before, last: last);
     final seen = const CanvasSegmentClipper().clip(
       previous: from,
       current: to.position,
@@ -144,29 +176,54 @@ class BrushStrokeDabs {
     if (seen == null) {
       return const [];
     }
-    final opens = seen.startsNewVisibleSegment || _last == null;
+    final opens = seen.startsNewVisibleSegment || last == null;
     final opening = opens
         ? _pressed(_opensAt((position: seen.start, readings: to.readings)))
         : const <BrushDab>[];
     final going = _pressed(
-      _stepsTo(
+      _walksTo(
         (position: seen.end, readings: to.readings),
-        from: opens ? opening.lastOrNull : _last,
         sequence: laid.length + opening.length,
       ),
     );
     final along = sweptFromSizeToSize(
       _inAndOut.taper([...opening, ...going]),
-      previous: opens ? null : _last,
+      previous: opens ? null : last,
     );
     if (along.isEmpty) {
       return const [];
     }
-    _last = along.last;
-    _directionDegrees =
-        strokeDirectionDegrees(from: from, to: to.position) ??
-        _directionDegrees;
-    return _lays(along, directionDegrees: _directionDegrees);
+    final direction =
+        strokeDirectionDegrees(from: from, to: to.position) ?? before;
+    _line = (at: to.position, directionDegrees: direction, last: along.last);
+    return _lays(along, directionDegrees: direction);
+  }
+
+  /// The dabs from where the line is to [to], as [goTo] would lay them now —
+  /// and the line left where it is: they are shown till the stroke says how it
+  /// went there ([StrokeCurve]), and what is laid then is thrown as they were.
+  /// None before the first dab.
+  ///
+  /// 🚨Whatever a dab moves is marked here: what was not would go on from
+  /// where the line never went.
+  List<BrushDab> ahead(PenPoint to) {
+    final from = laid.length;
+    final line = _line;
+    final back = [
+      for (final dice in _dice) dice.mark(),
+      if (line.last != null) _walk.mark(),
+      _inAndOut.mark(),
+      _mixer.mark(),
+      ?_dynamics.mark(),
+      ?_secondStroke?.mark(),
+    ];
+    final shown = goTo(to);
+    laid.length = from;
+    _line = line;
+    for (final takesBack in back) {
+      takesBack();
+    }
+    return shown;
   }
 
   /// [path] — the first tip's dabs before anything placed them — thrown and
@@ -216,35 +273,14 @@ class BrushStrokeDabs {
       );
 
   /// The base dab a line opens with, at [point].
-  List<BrushDab> _opensAt(PenPoint point) =>
-      _stepsTo(point, from: null, sequence: laid.length);
-
-  /// The base dabs [from] one to a reading at [point], stepped by the
-  /// spacing that reading asks for ([_spacingAt]).
-  List<BrushDab> _stepsTo(
-    PenPoint point, {
-    required BrushDab? from,
-    required int sequence,
-  }) {
-    final reading = _reading(point, sequence: sequence);
-    return BrushDabInterpolator.of(_settings.shape).interpolate(
-      previous: from,
-      nextRaw: reading,
-      firstSequence: sequence,
-      spacingRatio: _spacingAt(reading),
-    );
+  List<BrushDab> _opensAt(PenPoint point) {
+    _walk.restart();
+    return _walksTo(point, sequence: laid.length);
   }
 
-  /// Spacing for the segment that ends at [reading] ([brushSpacingFor]),
-  /// thrown with the stroke's spacing dice.
-  ///
-  /// Clip Studio rolls its interval randomness per dab. The interpolator is
-  /// pure and shared, and a segment between two pointer samples almost
-  /// always yields one or two dabs (it returns nothing at all when the move
-  /// is shorter than one step), so rolling once per segment lands in the
-  /// same place without threading a random source through it.
-  double _spacingAt(BrushDab reading) =>
-      brushSpacingFor(reading, _settings.shape, random: _spacingRandom);
+  /// The base dabs from the reading before to one at [point].
+  List<BrushDab> _walksTo(PenPoint point, {required int sequence}) =>
+      _walk.to(_reading(point, sequence: sequence), firstSequence: sequence);
 
   /// [dabs] scaled by what the pen read at each, per the brush's curves
   /// (BB-3) — after the walk, so each inserted dab scales by its own
@@ -279,8 +315,9 @@ class BrushStrokeDabs {
       // ↩️Per dab it multiplied like flow, and a light press piled up to the
       // full slider wherever the stroke crossed itself.
       opacity: 1,
-      flow: settings.flow,
+      flow: settings.shape.stampFlowAt(settings.size),
       hardness: settings.hardness,
+      falloff: settings.shape.falloff,
       pressure: readings.pressure,
       sequence: sequence,
       tiltAzimuthDegrees: readings.lean?.azimuthDegrees ?? 0.0,
@@ -296,7 +333,8 @@ class BrushStrokeDabs {
       keepsDarkest: settings.shape.keepsDarkestDab,
       textureMask: settings.textureMask,
       textureScale: settings.textureScale,
-      textureDensity: settings.textureDensity,
+      textureOnStroke: settings.shape.textureOnStroke,
+      textureDensity: settings.shape.stampTextureDensity,
       textureMode: settings.textureMode,
       // 🚨THE EDGE STEP AND THE DUAL DENSITY WERE NOT HERE, and the panel
       // has been writing both for a while: 아웃 오브 the brush's settings,
@@ -310,3 +348,9 @@ class BrushStrokeDabs {
     );
   }
 }
+
+/// How far from its line [stroke] lays anything, at the most: a line walked
+/// this far outside a window lays inside it what it lays there however it
+/// came, and one farther from it lays nothing there.
+double strokeReachOf(BrushEditCanvasInputSettings stroke) =>
+    stroke.size * 2 * (1 + stroke.scatterRadiusRatio);

@@ -89,6 +89,11 @@ const kFlakyCard = 'flaky-tests';
 File? greenRecord(Map<String, String> environment) =>
     _record(environment, 'test_greens.tsv');
 
+/// The files green in a bundle ([ResultCache.keep]), which answer a bundled
+/// run alone.
+File? companyRecord(Map<String, String> environment) =>
+    _record(environment, 'test_greens_in_company.tsv');
+
 File? flakyRecord(Map<String, String> environment) =>
     _record(environment, 'test_flaky.tsv');
 
@@ -412,7 +417,14 @@ bool quarantined(
 /// This machine's records for the checkout at [root], keyed as the
 /// checkout is now.
 class ResultCache {
-  ResultCache._(this.greens, this.flaky, this.ids, this.inputs, this._shared);
+  ResultCache._(
+    this.greens,
+    this.inCompany,
+    this.flaky,
+    this.ids,
+    this.inputs,
+    this._shared,
+  );
 
   /// The cache for the checkout at [root] whose Dart files import each
   /// other as [imports] — or null when no key can be made: no machine
@@ -425,10 +437,16 @@ class ResultCache {
     void Function(String what)? unread,
   }) {
     final greens = greenRecord(environment);
+    final inCompany = companyRecord(environment);
     final flaky = flakyRecord(environment);
     if (greens == null || flaky == null) unread?.call('the machine folder');
     final outside = outsideInputs(environment, unread: unread);
-    if (greens == null || flaky == null || outside == null) return null;
+    if (greens == null ||
+        inCompany == null ||
+        flaky == null ||
+        outside == null) {
+      return null;
+    }
     final ids = contentIds(root);
     if (ids == null) {
       unread?.call('git');
@@ -440,10 +458,26 @@ class ResultCache {
       read: (path) => File('$root/$path').readAsStringSync(),
     );
     final every = keyOf(inputs.everyTest, ids, outside: '');
-    return ResultCache._(greens, flaky, ids, inputs, '$outside\n$every');
+    return ResultCache._(
+      greens,
+      inCompany,
+      flaky,
+      ids,
+      inputs,
+      '$outside\n$every',
+    );
   }
 
   final File greens;
+
+  /// 🚨A GREEN SEEN IN COMPANY ANSWERS A RUN IN COMPANY, and no other (관제
+  /// 2026-11-20, the fake green: a file that leans on what the one before it
+  /// left is green in a bundle and red alone). Kept nowhere, as that day's
+  /// answer was, every bundled run ran everything again — what the local runs
+  /// could not pay once they were bundled too (관제 2027-01-01). Kept apart,
+  /// it skips only what would be as green again, and the file's run alone is
+  /// still to come.
+  final File inCompany;
   final File flaky;
   final Map<String, String> ids;
   final Inputs inputs;
@@ -465,13 +499,20 @@ class ResultCache {
     }
   }
 
-  /// The [files] green on this machine with the inputs they have now.
-  Set<String> stillGreenAmong(Iterable<String> files) =>
-      stillGreen(files, _read(greens), keyFor);
+  /// The [files] green on this machine with the inputs they have now —
+  /// alone, or in a bundle too where the run is [bundled] ([inCompany]).
+  Set<String> stillGreenAmong(Iterable<String> files, {bool bundled = false}) =>
+      {
+        ...stillGreen(files, _read(greens), keyFor),
+        if (bundled) ...stillGreen(files, _read(inCompany), keyFor),
+      };
 
-  /// Lays what [runs] say over the green record ([greensAfter]).
-  void keep(List<SuiteRun> runs) =>
-      updatePairs(greens, (known) => greensAfter(known, runs, keyFor));
+  /// Lays what [runs] say over the green record ([greensAfter]) — the
+  /// bundles' own when they ran [bundled] ([inCompany]).
+  void keep(List<SuiteRun> runs, {bool bundled = false}) => updatePairs(
+    bundled ? inCompany : greens,
+    (known) => greensAfter(known, runs, keyFor),
+  );
 
   bool isQuarantined(String file) => quarantined(file, _read(flaky), keyFor);
 

@@ -20,6 +20,7 @@
 //! multiply-add took a tenth of it), so a share spent on anything
 //! else takes less.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use fx_wgsl::{Frame, Value, open};
@@ -140,11 +141,48 @@ pub(crate) fn batched<C: Chunked>(engine: &Engine, mut chunked: C, mut batches: 
     }
 }
 
+/// The word who asked for a run sets once nobody waits for it any more, on
+/// any thread — or none, of a run waited for to its end: no batch of a run
+/// given up is submitted past the one on its way ([`batched_then`]).
+///
+/// 🚨THE NEXT PICTURE STANDS BEHIND THE ONE BEFORE IT (card
+/// a-tamabokes-radius-dragged-shows-its-last-picture-seconds-late,
+/// 관제 2026-12-31): 🔬iPhone 17 Pro Max, a radius of 50 typed to 132 was seen
+/// 3.7 s after, to 436 11 s after — behind a run of the value before, which
+/// was begun and ran to its end for no one.
+#[derive(Clone)]
+pub(crate) struct GivenUp(*const AtomicU32);
+
+// SAFETY: the word is read and written whole, by whichever thread, and lives
+// as long as the run ([`GivenUp::told_by`]).
+unsafe impl Send for GivenUp {}
+
+impl GivenUp {
+    /// Of a run waited for to its end.
+    pub(crate) const NEVER: Self = GivenUp(std::ptr::null());
+
+    /// Told by `word`, once it is not 0.
+    ///
+    /// # Safety
+    /// `word` is null — never — or an aligned word live till the run it is
+    /// given to is through, written from there on by whole words alone.
+    pub(crate) const unsafe fn told_by(word: *const u32) -> Self {
+        GivenUp(word.cast())
+    }
+
+    /// Whether it is, by now.
+    pub(crate) fn is_so(&self) -> bool {
+        // SAFETY: null, or live ([`Self::told_by`]).
+        unsafe { self.0.as_ref() }.is_some_and(|word| word.load(Ordering::Relaxed) != 0)
+    }
+}
+
 /// [`batched`] with no wait for the GPU: a batch submitted, what it tells
 /// read and told back on the engine's thread ([`Engine::read_back`],
 /// [`Engine::done_back`]) — in turn behind what else it was handed
 /// meanwhile — and the next batch submitted there; `then` told how the run
-/// ended, back on that thread: nothing where a read failed.
+/// ended, back on that thread: nothing where a read failed — or where it was
+/// [`GivenUp`], heard before each batch.
 ///
 /// 🚨WHY UNWAITED (card the-first-stroke-on-a-frame-come-to-runs-its-
 /// plugins-once, 관제 2026-11-25 순서 「told 막고 읽기 → 안 막게」): a
@@ -157,8 +195,12 @@ pub(crate) fn batched_then<C: Chunked>(
     engine: &Engine,
     mut chunked: C,
     mut batches: Batches,
+    given_up: GivenUp,
     then: impl FnOnce(&Engine, Option<C::Ended>) + Send + 'static,
 ) {
+    if given_up.is_so() {
+        return then(engine, fail("a run was given up: nobody waits for it"));
+    }
     let began = Instant::now();
     batch(engine, &mut chunked, &batches);
     let asked = chunked.told();
@@ -169,7 +211,7 @@ pub(crate) fn batched_then<C: Chunked>(
         batches.took(began.elapsed());
         match chunked.heard(&told) {
             Some(ended) => then(engine, Some(ended)),
-            None => batched_then(engine, chunked, batches, then),
+            None => batched_then(engine, chunked, batches, given_up, then),
         }
     };
     match asked {

@@ -146,7 +146,7 @@ class _TimesheetBandsPass {
   void _paintDrawnLength(Canvas canvas, Rect value) {
     _painter._text(
       canvas,
-      '(${_spacedLength(_painter.liveDrawnFrameCount)})',
+      '(${_painter.layout.lengthLabel(_painter.liveDrawnFrameCount)})',
       Offset(
         value.center.dx,
         value.top + TimesheetDocumentPainter.headerValueSize + 4,
@@ -211,11 +211,6 @@ class _TimesheetBandsPass {
     );
   }
 
-  /// A length in the sheet's 秒+コマ notation, spaced ('2 + 6') like the
-  /// reference forms; the model label stays compact for row labels.
-  String _spacedLength(int frames) =>
-      _painter.document.frameLabel(frames).replaceAll('+', ' + ');
-
   /// The printed box label in the sheet's notation language (UI-R10 #7).
   static String headerFieldLabel(
     TimesheetHeaderField field,
@@ -239,7 +234,7 @@ class _TimesheetBandsPass {
   /// is typed ([TimesheetDocumentLayout.typedHeaderValue]).
   String headerFieldValue(TimesheetHeaderField field, int pageIndex) =>
       switch (field) {
-        TimesheetHeaderField.time => _spacedLength(
+        TimesheetHeaderField.time => _painter.layout.lengthLabel(
           _painter.livePlaybackFrameCount,
         ),
         TimesheetHeaderField.sheet => _painter.layout.pageLabel(
@@ -349,7 +344,9 @@ class _TimesheetBandsPass {
         // The のりしろ colour IS the accent ([AppColors.noriShiro]); the
         // painter reads the one it was built with, for the reason its
         // `accent` field gives.
-        ..color = _owesNoriShiro ? _painter.accent : AppColors.danger
+        ..color = _owesNoriShiro
+            ? _painter.accent
+            : TimesheetDocumentPainter.red
         ..strokeWidth = 2.4,
     );
   }

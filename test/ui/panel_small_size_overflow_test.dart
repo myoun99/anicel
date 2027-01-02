@@ -70,8 +70,8 @@ void main() {
     usesOf: (_) => const ['C1 · kick'],
     onRenameAsset: (_, _) {},
     onRelinkAsset: (_, _, _) {},
-    onRemoveAsset: (_) {},
-    onPromoteAsset: (_) async => true,
+    onRemove: (_) {},
+    onPromoteAssets: (_) async => true,
     onExportAssets: (_) {},
     missingPaths: {
       if (missing) 'C:/very/long/path/to/some/audio/file/kick.wav',

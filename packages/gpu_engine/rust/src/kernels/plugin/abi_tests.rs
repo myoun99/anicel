@@ -141,13 +141,14 @@ impl Opened {
         share: u32,
         since: Option<([i32; 4], u32)>,
     ) -> Result<(*mut PluginMade, [i32; 4], u32), String> {
-        self.ran_then(read, picture, at, values, kinds, share, since, |_| ())
+        self.ran_then(read, picture, at, values, kinds, share, since, (0, |_| ()))
     }
 
     /// Its run over `read` at `picture` — handed over with no wait
     /// ([`gpu_engine_plugin_render_read_unwaited`]), `between` done with
     /// the number it is told by, and waited for here —, `since` the tiles
-    /// changed since a run that read as far as it says: what it made, its
+    /// changed since a run that read as far as it says, and the word that
+    /// says whether it is given up: what it made, its
     /// caller's to free, and the rect and far it wrote; or the last error
     /// where it was refused as it was asked, and [`FAILED`] where it told
     /// it failed.
@@ -161,7 +162,7 @@ impl Opened {
         kinds: &[u32],
         share: u32,
         since: Option<([i32; 4], u32)>,
-        between: impl FnOnce(u64),
+        (given_up, between): (u32, impl FnOnce(u64)),
     ) -> Result<(*mut PluginMade, [i32; 4], u32), String> {
         let (mut rect, mut far, mut made) = ([0; 4], u32::MAX, std::ptr::null_mut());
         let (changed, far_before) = since.as_ref().map_or((std::ptr::null(), 0), |(changed, far)| (changed.as_ptr(), *far));
@@ -182,6 +183,7 @@ impl Opened {
                 share,
                 changed,
                 far_before,
+                &given_up,
                 rect.as_mut_ptr(),
                 &mut far,
                 &mut made,
@@ -586,11 +588,25 @@ fn a_run_handed_over_lets_a_body_behind_it_go_before_it_is_told() {
         engine.posted(move || look.send(has_told(number)).ok());
         let _ = let_go.send(());
     };
-    let ran = invert.ran_then(&read, picture, [0, 0], &[], &[], PLENTY, None, behind);
+    let ran = invert.ran_then(&read, picture, [0, 0], &[], &[], PLENTY, None, (0, behind));
     // The engine every test shares let go where the run was refused too.
     let _ = release.send(());
     free(ran.expect("it ran"));
     assert_eq!(looked.recv_timeout(LONG), Ok(false), "told only after the body behind it");
+}
+
+#[test]
+fn a_run_given_up_is_told_as_one_that_failed() {
+    let invert = Opened::of(INVERT);
+    let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
+    let picture = [0, 0, 4, 4];
+    let tiles = put_over(first_engine(), rect, picture, &[255; 64]).expect("laid");
+    let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), hands: Hands::Tiles, rect, rows: Vec::new(), map: None });
+    let ran = |given_up| invert.ran_then(&read, picture, [0, 0], &[], &[], PLENTY, None, (given_up, |_| ()));
+    let (made, ..) = ran(0).expect("it ran");
+    // SAFETY: made by the run, freed once.
+    unsafe { gpu_engine_plugin_made_free(made) };
+    assert_eq!(ran(1).map(|_| ()), Err(FAILED.into()));
 }
 
 #[test]

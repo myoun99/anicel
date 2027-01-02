@@ -9,6 +9,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -18,6 +19,8 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/cut_verbs.dart';
+
+import '../../helpers/a_session_of_painted_rows.dart';
 
 /// 🗣️I-18 link-notice-Q1 (유저): 「겸용 변환 안내문을 목록으로」 — the 겸용
 /// conversion's notice names the drawings it replaces, one line each, where
@@ -100,6 +103,35 @@ void main() {
     addTearDown(s.dispose);
     return s;
   }
+
+  // A row riding the conte names the panels its own cut has shown; what
+  // joins is every drawing of the rows it is linked with.
+  test('the drawings that join are counted by the bank they are in, not by '
+      'the one row of the cut that is made linked', () async {
+    Set<FrameId> cels(EditorSessionManager s, {required bool riding}) => {
+      for (final row in s.layers)
+        if (row.kind == LayerKind.storyboard &&
+            (row.attachedToLayerId != null) == riding)
+          for (final cel in row.frames) cel.id,
+    };
+
+    final s = sessionOf((s) => mirrorsOn(s, conteRow(s, [12]), 1));
+    final target = s.requireActiveCut.id;
+    final its = cels(s, riding: true);
+    s.cutVerbs.createLinkedCutFromActiveCut();
+    final bank = {...its, ...cels(s, riding: true)};
+    expect(
+      its.length,
+      lessThan(bank.length),
+      reason: '⛔전제: the row there names fewer than there are',
+    );
+    final panels = cels(s, riding: false);
+    s.cutVerbs.createCut();
+    conteRow(s, const []);
+
+    final told = (await cutsOf(s).convertToLinkedCutPreviewData(target))!;
+    expect(told.joiningFrameCount, bank.length + panels.length);
+  });
 
   test('the drawings the origin\'s replace are listed by their place in the '
       'target — cut, row, drawing, and the frame its block starts on', () async {

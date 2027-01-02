@@ -13,6 +13,8 @@ import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_tab_host.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/layout/top_strip_bottom.dart'
+    show projectTabMaxWidth, projectTabMinWidth;
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_viewer_tab_host.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
@@ -20,6 +22,7 @@ import 'package:anicel/src/ui/panels/stopwatch_panel.dart';
 import 'package:anicel/src/ui/panels/workspace_layout_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
+import 'package:anicel/src/ui/widgets/strip_group_rule.dart';
 import 'package:anicel/src/ui/widgets/strip_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,7 +44,7 @@ import '../../helpers/test_window.dart';
 /// 아니라」), Q2 a (「상단 띠에서는 패널마다 버튼 하나 — 버튼이 곧 바닥의
 /// 탭」), Q3 c (「지금 자리 그대로 — 상단 띠의 그 자리는 처음엔 비어 있다」).
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot, ScreensLeft.ofALay});
+  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   final sheets = EditorWorkspace.railGroupId(right: true, slot: 2);
   final media = EditorWorkspace.railGroupId(right: true, slot: 3);
   final onion = EditorWorkspace.railGroupId(right: true, slot: 4);
@@ -114,6 +117,11 @@ void main() {
       reason: 'a window tall enough to keep undo beside the tools',
     );
     expect(railGroupButton(top(1)), findsNothing);
+    expect(
+      find.descendant(of: floor, matching: find.byType(StripGroupRule)),
+      findsNothing,
+      reason: 'nothing that moves, and no rule (F-775)',
+    );
     expect(railGroupButton(sheets), findsOneWidget);
   });
 
@@ -161,20 +169,33 @@ void main() {
     // 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」 — the stopwatch, no
     // canvas-base panel, stays on the sheets' side button, alone.
     expect(railGroupButton(sheets), findsOneWidget);
-    // In one pill, the next after the floor's own two — what tells what may
+    // In the pill of the floor's own two, past a rule — what tells what may
     // be moved from what may not (🗣️I-147: 「고정패널이랑 변동이랑
-    // 구분하기위해」).
-    final carried = pillOf(railGroupButton(top(1)));
-    expect(
-      tester.element(carried),
-      same(tester.element(pillOf(railGroupButton(top(3))))),
+    // 구분하기위해」, F-775: 「한 알약으로 하자 … 사이에 세로선넣고」).
+    final pill = pillOf(floorButton(EditorWorkspace.canvasTabId));
+    for (final slot in [1, 3]) {
+      expect(
+        tester.element(pillOf(railGroupButton(top(slot)))),
+        same(tester.element(pill)),
+      );
+    }
+    final rule = tester.getRect(
+      find.descendant(of: pill, matching: find.byType(StripGroupRule)),
     );
+    final fixed = tester.getRect(
+      floorButton(EditorWorkspace.mediaViewerTabId),
+    );
+    final moved = tester.getRect(railGroupButton(top(1)));
+    expect(rule.left - fixed.right, StripGroupRule.margin);
+    expect(moved.left - rule.right, StripGroupRule.margin);
+    expect(rule.height, fixed.height);
     expect(
-      tester.getRect(carried).left -
-          tester
-              .getRect(pillOf(floorButton(EditorWorkspace.canvasTabId)))
-              .right,
-      StripPill.gap,
+      tester.getSize(pill),
+      Size(
+        StripPill.extentOf(2) + StripPill.ruledExtentOf(3),
+        StripPill.thickness,
+      ),
+      reason: 'as long as the strip counts it',
     );
     expect(find.byType(TimesheetTabHost), findsOneWidget);
     expect(mainCanvasPanel(), findsNothing);
@@ -192,6 +213,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StopwatchPanel), findsOneWidget);
     expect(find.byType(TimesheetTabHost), findsOneWidget);
+  });
+
+  testWidgets('the sheets past the rule count in how far the top strip '
+      'reaches over the canvas, and in the room it has for undo', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    Finder key(String value) => find.byKey(ValueKey<String>(value));
+    double reachPastTheTabs() =>
+        CanvasFloorInsets.maybeOf(tester.element(mainCanvasPanel()))!
+            .edgePills
+            .standing
+            .singleWhere((pill) => pill.name == 'strip-top')
+            .rect
+            .right -
+        tester.getRect(pillOf(key('project-tab-0'))).left;
+    const oneTab = projectTabMaxWidth + StripPill.pad * 2;
+    expect(reachPastTheTabs(), moreOrLessEquals(oneTab));
+
+    // As wide as the strip needs for undo, and half of what the three sheets
+    // take over.
+    final narrow = Size(
+      StripPill.margin * 2 +
+          StripPill.runOf(const [2, 2, 6, 1]) +
+          StripPill.gap +
+          projectTabMinWidth +
+          StripPill.pad * 2 +
+          StripPill.ruledExtentOf(3) / 2,
+      900,
+    );
+    bool undoOnTop() =>
+        tester.getSize(pillOf(key('undo-button'))).height ==
+        StripPill.thickness;
+    openTestWindow(tester, narrow);
+    await tester.pumpAndSettle();
+    expect(undoOnTop(), isTrue);
+
+    openTestWindow(tester, const Size(1600, 1100));
+    await tester.pumpAndSettle();
+    await carry(tester, sheets, () => railGroupButton(top(1)));
+    await tester.tap(floorButton(EditorWorkspace.canvasTabId));
+    await tester.pumpAndSettle();
+    expect(railGroupButton(top(3)), findsOneWidget, reason: '⛔premise');
+    expect(reachPastTheTabs(), moreOrLessEquals(oneTab));
+    openTestWindow(tester, narrow);
+    await tester.pumpAndSettle();
+    expect(undoOnTop(), isFalse);
   });
 
   testWidgets('the stopwatch in front, the sheets carried up: the first that '

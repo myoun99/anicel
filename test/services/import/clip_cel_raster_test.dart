@@ -63,12 +63,14 @@ void main() {
     int top = 0,
     int width = 300,
     int height = 200,
+    double alpha = 1,
     PasteboardReach reach = PasteboardReach.none,
   }) {
     final laid = clipCelLaid(stored.attribute, stored.blocks, (
       left: left,
       top: top,
       wall: CanvasSize(width: width, height: height).pasteboardAt(reach),
+      alpha: alpha,
       tileSize: 128,
     ));
     return laid == null ? null : laidCelSurface(laid, standsBehind: reach);
@@ -114,18 +116,18 @@ void main() {
     expect(pixelAt(cel, 0, 5), [200, 5, 7, 255], reason: 'picture 200, 5');
   });
 
-  test('a faint picture is as faint as it was drawn, and a tile with no ink '
-      'is not there', () {
-    expect(pixelAt(bake(picture(alpha: 1))!, 10, 10), [10, 10, 7, 1]);
+  test('a fainter cel is baked fainter, and a tile with no ink is not '
+      'there', () {
+    expect(pixelAt(bake(picture(), alpha: 0.5)!, 10, 10), [10, 10, 7, 128]);
     expect(bake(picture(alpha: 0))!.tiles, isEmpty);
   });
 
   /// 🚨The cutter drops a tile only when NO pixel has alpha, and keeps the
   /// colour of one that has none — the old cutter of this file wrote such a
-  /// pixel as nothing. A pixel with no alpha is cleared before it is cut, so
-  /// the cel holds what it held.
+  /// pixel as nothing. A pixel the bake leaves with no alpha is cleared
+  /// before it is cut, so the cel holds what it held.
   test('🚨a pixel with no alpha is clear, colour and all, beside one with '
-      'ink in its tile', () {
+      'ink in its tile — and a bake that leaves none lays no tile', () {
     final stripes = (
       attribute: offscreenAttributeBytes(
         width: 300,
@@ -146,6 +148,12 @@ void main() {
       pixelAt(cel, 10, 10),
       [0, 0, 0, 0],
       reason: 'its colour is not kept where it has no alpha',
+    );
+
+    expect(
+      bake(picture(alpha: 1), alpha: 0.4)!.tiles,
+      isEmpty,
+      reason: '1 × 0.4 rounds to none',
     );
   });
 
@@ -271,6 +279,7 @@ void main() {
             width: 300,
             height: 200,
           ).pasteboardAt(PasteboardReach.none),
+          alpha: 1,
           tileSize: 128,
         ),
         mask: mask,

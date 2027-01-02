@@ -159,9 +159,14 @@ final class _Press {
 
   Cut _cutAt(CutId id) => _cuts.firstWhere((cut) => cut.id == id);
 
+  /// Opens [cut] now, for what goes in it next.
+  ///
+  /// 🚨Not a hand's way there (`EditorSessionManager.selectCut`), which
+  /// waits for the cut's picture: the rows went in the cut still open. The
+  /// random hand on the inner layers met it (2026-12-31).
   void _show(CutId? cut) {
     if (cut != null && _session.activeCutOrNull?.id != cut) {
-      _session.selectCut(cut);
+      _session.standing.selectCut(cut);
     }
   }
 

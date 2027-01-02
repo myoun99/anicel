@@ -23,56 +23,56 @@ void main() {
     final turn = read('tool/cargo_turn.sh');
     expect(turn, contains('\nLIMIT="\${CARGO_TURN_LIMIT:-\$((45 * 60))}"\n'));
     final held = turn.indexOf(r'echo "$$" >"$TURN/pid"');
+    final seen = RegExp(r'^ *see_it_out \$!', multiLine: true);
     expect(
-      turn.indexOf('\nstarted=\$SECONDS\n'),
+      turn.indexOf(seen),
       greaterThan(held),
       reason: 'the wait is not counted',
     );
+    expect(turn, contains(r'local run=$1 started=$SECONDS'));
     expect(
       turn,
       contains(r'echo "$(pwd) · cargo $* · at most $LIMIT s" >"$TURN/what"'),
       reason: 'the ceiling a waiter reads is the one the run holds',
     );
+    // A test's build, then what was asked (2027-01-01, card the-engine-tests-
+    // limit-counts-their-build-too), each under a ceiling of its own.
     final runs = RegExp(
-      r'^[^#\n]*\bcargo "\$@"',
+      r'^ *cargo .*\n.*',
       multiLine: true,
     ).allMatches(turn).map((m) => m.group(0)!.trim()).toList();
     expect(
       runs,
-      [r'CARGO_TARGET_DIR="$SHARED_TARGET" cargo "$@"'],
-      reason: 'one cargo, whoever calls: no run outside the ceiling',
+      [
+        'cargo test --no-run "\${@:2}" <&0 &\n  see_it_out \$! || exit',
+        'cargo "\$@" <&0 &\nsee_it_out \$!',
+      ],
+      reason: 'whoever calls: no cargo outside the ceiling',
     );
     // Between the two, the cargo is lowered to Idle first
     // (a_cargo_in_the_turn_runs_at_idle_test.dart pins that).
-    final hold = turn.indexOf('  cat <&0 >/dev/null &\nelse\n');
-    final cargo = turn.indexOf(
-      '  CARGO_TARGET_DIR="\$SHARED_TARGET" cargo "\$@" <&0 &\n'
-      'fi\n'
-      'run=\$!\n',
-    );
-    expect(hold, isNonNegative);
     expect(
-      cargo,
-      greaterThan(hold),
+      turn,
+      contains('  cat <&0 >/dev/null &\n  see_it_out \$!\n  exit\n'),
       reason: 'a hold waits for its caller under the same ceiling',
     );
     expect(turn, contains(r'if [ $((SECONDS - started)) -ge "$LIMIT" ]; then'));
     expect(
       turn,
-      contains('    [ -z "\$HOLD" ] || end_the_build_of "\$CALLER"\n'
-          '    end_tree "\$run"\n'),
+      contains('      [ -z "\$HOLD" ] || end_the_build_of "\$CALLER"\n'
+          '      end_tree "\$run"\n'),
       reason: "past it, a hold ends its caller's build",
     );
-    expect(turn, contains('    exit 124\n'));
+    expect(turn, contains('      exit 124\n'));
     // Stopped, the round ends it, not the trap (tool/nap.sh says why).
     expect(turn, contains("trap 'stopped=130' INT\n"));
     expect(turn, contains("trap 'stopped=143' TERM\n"));
     expect(
       turn,
-      contains('  if [ -n "\$stopped" ]; then\n'
-          '    end_tree "\$run"\n'
-          '    exit "\$stopped"\n'
-          '  fi\n'),
+      contains('    if [ -n "\$stopped" ]; then\n'
+          '      end_tree "\$run"\n'
+          '      exit "\$stopped"\n'
+          '    fi\n'),
     );
     expect(turn, contains(r'grep -lx "$pid" /proc/[0-9]*/ppid'));
     expect(turn, contains(r'taskkill //F //T //PID "$win"'));

@@ -306,12 +306,18 @@ class _CutCommands {
       ]);
 
   /// [cutId] named [name] — and, from the cut rename window (F-291), put in
-  /// scene [scene] — as ONE undo step, each only where it changed.
-  void nameCut({required CutId cutId, required String name, String? scene}) =>
-      _coordinator.historyManager.executeAsOneStep('Name cut', [
-        ?_renameOf(cutId, name),
-        if (scene != null) ?_sceneOf(cutId, scene),
-      ]);
+  /// scene [scene], each cut of [withIt] beside it — as ONE undo step, each
+  /// only where it changed.
+  void nameCut({
+    required CutId cutId,
+    required String name,
+    String? scene,
+    List<CutId> withIt = const [],
+  }) => _coordinator.historyManager.executeAsOneStep('Name cut', [
+    ?_renameOf(cutId, name),
+    if (scene != null)
+      for (final cut in {cutId, ...withIt}) ?_sceneOf(cut, scene),
+  ]);
 
   Command? _renameOf(CutId cutId, String name) =>
       _coordinator._requireCut(cutId).name == name

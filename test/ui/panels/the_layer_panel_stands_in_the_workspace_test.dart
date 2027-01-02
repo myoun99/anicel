@@ -54,6 +54,23 @@ void main() {
     expect(await theFourthButtonOpens(tester), [EditorWorkspace.effectsTabId]);
   });
 
+  testWidgets('🎯turned on, it opens in the effects\' group', (tester) async {
+    await pumpTheApp(tester);
+    await openTheLayerPanel(tester);
+    final group = tester
+        .widgetList<EditorPanelTabs>(find.byType(EditorPanelTabs))
+        .singleWhere(
+          (shown) => shown.tabs.any(
+            (tab) => tab.id == EditorWorkspace.layersTabId,
+          ),
+        );
+    expect(group.groupId, 'rail-L4');
+    expect(
+      [for (final tab in group.tabs) tab.id],
+      contains(EditorWorkspace.effectsTabId),
+    );
+  });
+
   testWidgets('🚨an arrangement 1.0.1 saved gains no tab, and one it was '
       'turned on in keeps it', (tester) async {
     final directory = (await tester.runAsync(

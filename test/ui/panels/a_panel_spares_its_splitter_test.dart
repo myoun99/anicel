@@ -31,7 +31,7 @@ void main() {
         EditorPanelTab(
           id: 'panel',
           label: 'Panel',
-          icon: Icons.tune,
+          icon: const Icon(Icons.tune),
           sparesSplitters: spares,
           builder: (context) => const _Kept(key: ValueKey('content')),
         ),

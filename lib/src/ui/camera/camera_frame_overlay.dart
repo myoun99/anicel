@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../core/point_bounds.dart';
 import '../theme/app_theme.dart' show AppColors;
 import '../../models/camera_pose.dart';
@@ -12,6 +13,8 @@ import '../../services/camera_frame_corners.dart'
     show cameraFrameCornersInCanvas;
 import '../repaint_props.dart';
 import '../canvas/canvas_viewport_offset.dart';
+import '../canvas/canvas_layer_stack_view.dart'
+    show ScreenStackPart, StackedAllBut;
 import '../canvas/row_transform_box.dart';
 
 /// The camera pose's center in viewport (screen) coordinates.
@@ -202,6 +205,36 @@ class CameraFrameBox extends StatelessWidget {
       tangents: tangents,
     );
   }
+}
+
+/// The camera's frame the camera view's dim lies round, and how dark it is.
+typedef CameraDimAt = ({CameraPose pose, CanvasSize size, double opacity});
+
+/// The camera view's dim on the canvas's own screen, the last of what lies
+/// over its picture: black over all of it but the camera's frame, as [at]
+/// says.
+///
+/// 🚨IN THE PICTURE WHERE THAT IS SEEN BENEATH THE WINDOW, and there alone
+/// (card the-tablets-have-a-screen-beneath-too, 2026-12-30): the app's cursor
+/// is over that picture and under what Flutter lays there — 🔬past the
+/// camera's frame it stood at half its light (검증/맥, iPad and Mac). Over any
+/// other picture of the canvas's Flutter lays the dim ([paintCameraDim]) with
+/// the frame it lies round (`FramePictureView.overBeneath`).
+List<ScreenStackPart> cameraDim(
+  CameraDimAt at, {
+  required CanvasViewport viewport,
+}) {
+  final (:pose, :size, :opacity) = at;
+  final [topLeft, topRight, bottomRight, bottomLeft] =
+      cameraFrameCornersInCanvas(pose: pose, cameraFrameSize: size);
+  return [
+    StackedAllBut(
+      (topLeft, topRight, bottomRight, bottomLeft),
+      Colors.black.withValues(alpha: opacity).toARGB32(),
+      viewport: viewport,
+      landing: PictureLanding.fitted,
+    ),
+  ];
 }
 
 /// The camera view's dim: all of [size] outside [framePath], black at

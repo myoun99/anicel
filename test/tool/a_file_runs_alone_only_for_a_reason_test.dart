@@ -55,7 +55,9 @@ void main() {
   test('the ledger is the whole of it, counted', () {
     expect(
       kRunsAlone,
-      hasLength(1),
+      // ↩️One till 2027-01-01, when a bundle's end was first run bundled
+      // under load: three count what the app's one engine holds.
+      hasLength(4),
       reason: 'Going DOWN is the point — update this number with it. Going '
           'UP needs the census line that shows the file red in a bundle and '
           'green alone.',

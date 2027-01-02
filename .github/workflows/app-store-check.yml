@@ -1,0 +1,54 @@
+name: App Store Connect check
+# What a round asks of App Store Connect when its two store apps are built on
+# the user's Mac (card the-apple-release-builds-are-made-on-the-users-mac):
+# the key that asks stays in this repository's secrets and is on no machine
+# of ours. A Linux runner — it builds nothing, and counts against no day's
+# macOS runs.
+#
+#   ready   before the sending: the site answers, and TestFlight's Test
+#           Information names it — what app_store_build settles on GitHub's
+#   holds   after it: both apps of the number are there, by Apple's answer
+#           and not by the Mac's word
+#
+# app-stores.yml asks both itself and needs neither.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ask:
+        description: ready, before the two apps are sent · holds, after
+        required: true
+        type: choice
+        options: [ready, holds]
+      build_number:
+        description: The release round's build number.
+        required: true
+        type: string
+
+env:
+  FASTLANE_SKIP_UPDATE_CHECK: '1'
+  FASTLANE_HIDE_CHANGELOG: '1'
+
+jobs:
+  ask:
+    name: ${{ inputs.ask }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: ios
+      - name: Ask
+        working-directory: ios
+        env:
+          ASK: ${{ inputs.ask }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: bundle exec fastlane ios "store_$ASK"

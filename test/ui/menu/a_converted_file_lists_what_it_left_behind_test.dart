@@ -94,6 +94,8 @@ void main() {
     );
 
     await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('clip-open-submit')));
     await pumpPastTheWaitWindow(tester);
     await tester.pumpAndSettle();
 

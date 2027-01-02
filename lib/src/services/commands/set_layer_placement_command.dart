@@ -1,5 +1,6 @@
 import '../../models/cut_id.dart';
 import '../../models/layer_id.dart';
+import '../../models/track_conte_laying.dart' show isConteFill;
 import '../../models/track_id.dart';
 import '../command.dart';
 import '../project_lookup.dart';
@@ -71,7 +72,17 @@ class SetLayerPlacementCommand implements Command {
     }
     repository.setLayerPlacement(
       cutId: cutId,
-      order: originalOrder,
+      order: [
+        ...originalOrder,
+        // A row the conte's structure gave the cut for this step stands in it
+        // until the step's writes are undone (`RepositoryStepScope`). ↩️The
+        // order without it was no order of the cut's, and the undo threw: a
+        // folder let go on the conte, in a cut linked with one that files its
+        // row elsewhere, was a step none went back past (01-01, 1.0.1 too).
+        for (final layer
+            in requireCut(repository.requireProject(), cutId).layers)
+          if (isConteFill(layer) && !originalOrder.contains(layer.id)) layer.id,
+      ],
       folderIds: originalFolderIds,
     );
   }

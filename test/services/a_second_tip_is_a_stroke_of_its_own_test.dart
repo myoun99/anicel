@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_edit_canvas_input_settings.dart';
+import 'package:anicel/src/models/brush_flow_by_spacing.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
@@ -77,6 +78,24 @@ void main() {
     );
   });
 
+  test('each lays the flow the brush gives it, thinned as the brush says', () {
+    double flowOf(BrushShape shape) => BrushSecondStroke.of(
+      shape,
+    )!.follow([pathDab(10)], firstSequence: 0).single.flow;
+
+    expect(flowOf(shape.copyWith(dualFlow: 0.3)), closeTo(0.3, 1e-9));
+    // Three times a fifth, over a nib half as thick: whole.
+    final scaled = shape.copyWith(
+      dualFlow: 0.3,
+      dualFlowBySpacing: BrushFlowBySpacing.scaled,
+    );
+    expect(flowOf(scaled), closeTo(0.3 * 0.6, 1e-9));
+    expect(flowOf(scaled.copyWith(dualRoundness: 0.5)), closeTo(0.3, 1e-9));
+    // Held 5 px apart, a quarter of its own 20: not an eighth of the first's
+    // 40, which would leave it the fifth it is set to.
+    expect(flowOf(scaled.copyWith(leastGap: 5)), closeTo(0.3 * 0.75, 1e-9));
+  });
+
   test('whether its dabs pile is the second tip\'s to say', () {
     for (final (first, second) in [(true, false), (false, true)]) {
       final dabs = BrushSecondStroke.of(
@@ -91,14 +110,16 @@ void main() {
       pathDab(0),
       pathDab(30, sequence: 1),
     ], firstSequence: 0);
-    // 20 px tip at 20% — a dab every 4 px over 30 px: eight steps.
+    // 20 px tip at 20% — a dab every 4 px over 30 px: seven, the last short
+    // of the pen by what is left (card a-stamps-gap-follows-the-pens-pace).
     final step = const BrushDabInterpolator().spacingForBrushSize(20, 0.2);
     expect(step, 4);
-    expect(laid, hasLength(1 + 8));
+    expect(laid, hasLength(1 + 7));
     expect([for (final dab in laid) dab.sequence], [
-      for (var i = 0; i < 9; i += 1) i,
+      for (var i = 0; i < 8; i += 1) i,
     ]);
-    expect(laid.last.center, CanvasPoint(x: 30, y: 20));
+    expect(laid.last.center.x, closeTo(28, 1e-9));
+    expect(laid.last.center.y, 20);
   });
 
   test('the walk carries over from one segment to the next', () {

@@ -72,6 +72,34 @@ final class TrackConte {
   /// Every entry, in stack order: [below], then [above].
   Iterable<ConteEntry> get entries => [...below, ...above];
 
+  /// This structure with the entries of [was] named by [keys] in it again,
+  /// each on its side, over the nearest one it stood over there.
+  TrackConte withRowsBack(TrackConte was, Set<ConteKey> keys) {
+    final here = {for (final entry in entries) entry.key};
+    List<ConteEntry> backOn(
+      List<ConteEntry> side, {
+      required List<ConteEntry> of,
+    }) {
+      final back = [...side];
+      for (final (at, entry) in of.indexed) {
+        if (keys.contains(entry.key) && !here.contains(entry.key)) {
+          final under = {for (final other in of.take(at)) other.key};
+          back.insert(
+            back.lastIndexWhere((other) => under.contains(other.key)) + 1,
+            entry,
+          );
+        }
+      }
+      return back;
+    }
+
+    return TrackConte(
+      base: base,
+      below: backOn(below, of: was.below),
+      above: backOn(above, of: was.above),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     if (base case final base?) 'base': base.toJson(),
     if (below.isNotEmpty) 'below': [for (final entry in below) entry.toJson()],

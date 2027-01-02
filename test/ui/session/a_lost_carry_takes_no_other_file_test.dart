@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/byte_needle.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/services/media/media_byte_source.dart';
 import 'package:anicel/src/services/media/project_media_sources.dart';
@@ -13,6 +14,8 @@ import 'package:anicel/src/ui/session/media_pool.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/draw_on_current_frame.dart';
+import '../../helpers/opened_session.dart';
 import '../../helpers/staged_carry.dart';
 import '../../helpers/temp_dir.dart';
 
@@ -24,6 +27,7 @@ import '../../helpers/temp_dir.dart';
 /// become, and saved as what had been carried (card
 /// a-lost-kept-copy-is-read-from-an-original-that-has-changed).
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory root;
   late EditorSessionManager session;
   late MediaPool pool;
@@ -67,6 +71,22 @@ void main() {
       await session.projectFile.mediaByteSourceFor(path),
       (await session.projectFile.soundBytesFor(path)).source,
     ];
+  }
+
+  /// The archive [file] without its [entry]: under a name no reader looks
+  /// for, wherever the archive spells it.
+  void loseTheEntry(String file, String entry) {
+    final bytes = File(file).readAsBytesSync();
+    final name = entry.codeUnits;
+    var spelled = 0;
+    for (var at = 0; at + name.length <= bytes.length; at += 1) {
+      if (bytesAreAt(bytes, name, at)) {
+        bytes[at] = 'x'.codeUnitAt(0);
+        spelled += 1;
+      }
+    }
+    expect(spelled, 2, reason: '⛔전제: its own header, and the directory');
+    File(file).writeAsBytesSync(bytes);
   }
 
   Future<bool> savedWith(String path) async {
@@ -118,6 +138,52 @@ void main() {
     });
   }
 
+  // The verifier's file (12-31): the pool said the project held it, for so
+  // the document says, and the save, which reads the file, refused — every
+  // one, under any name, and nothing drawn since could be kept.
+  for (final (what, become, stands) in [
+    ('as it was', (String path) {}, true),
+    ('longer', (String path) => aFile('board.png', length: 5000), false),
+    ('gone', (String path) => File(path).deleteSync(), false),
+  ]) {
+    test('🎯a project whose file lost the copy it says it holds, the original '
+        '$what: ${stands ? 'read and saved for it' : 'the file is missing'}, '
+        'and every save is made', () async {
+      final path = aFile('board.png');
+      await pool.importMediaFiles([path], copyIntoProject: true);
+      expect(await savedWith(path), isTrue, reason: '⛔전제');
+      final file = '${root.path}/scene.anicel';
+      final entry = session.projectFile.mediaInFile.single;
+      session.dispose();
+      loseTheEntry(file, entry);
+      become(path);
+
+      session = await openedSession(file);
+      pool = session.mediaPool;
+      await pool.refreshMediaExistence();
+      expect(pool.missingMediaPaths, stands ? isEmpty : {path});
+      expect(session.projectFile.projectHoldsMediaBytes(path), isFalse);
+
+      drawOnCurrentFrame(session);
+      expect(await savedWith(path), stands);
+      final elsewhere = '${root.path}/elsewhere.anicel';
+      await session.projectDoor.saveProjectToFile(
+        elsewhere,
+        asked: SaveAsked.byAPerson,
+      );
+      for (final saved in [file, elsewhere]) {
+        final again = await openedSession(saved);
+        addTearDown(again.dispose);
+        expect(
+          again.renderCaches.brushFrameStore.fileCelKeys,
+          hasLength(1),
+          reason: 'what was drawn since is in $saved',
+        );
+        expect(again.projectFile.projectHoldsMediaBytes(path), stands);
+      }
+    });
+  }
+
   test('its copy there, the original may be anything, and is not asked '
       'what it is', () async {
     final path = aFile('board.png');
@@ -159,7 +225,7 @@ void main() {
     final path = aFile('board.png');
     await pool.importMediaFiles([path], copyIntoProject: false);
     aFile('board.png', length: 5000, at: then.add(const Duration(hours: 1)));
-    await pool.promoteMediaAssetIntoProject(path);
+    await pool.promoteMediaAssetsIntoProject({path});
     lose(path);
 
     for (final source in await read(path)) {

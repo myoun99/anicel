@@ -21,7 +21,7 @@ import '../editing/cut_duplicate_helpers.dart'
     show TimelineCopyIds, remapTimelineExposure;
 import '../editing/run_id_mint.dart'
     show mintConteInkId, mintCutId, mintFrameId, mintTimelineId, mintTrackId;
-import '../project_lookup.dart' show projectLayerIdValues, requireCut;
+import '../project_lookup.dart' show requireCut;
 import '../project_repository.dart';
 import 'add_layer_command.dart';
 import 'convert_to_linked_cut_plan.dart';
@@ -65,16 +65,13 @@ DuplicateCutCommandInputPlan planDuplicateCutCommandInput({
   required Project project,
   required Cut sourceCut,
 }) {
-  final ids = _ProjectIdSnapshot.fromProject(project);
-  ids.includeCut(sourceCut);
-
   final newCutId = mintCutId();
 
   final layerIdMap = <LayerId, LayerId>{};
   final frameIdMap = <FrameId, FrameId>{};
 
   for (final layer in sourceCut.layers) {
-    _planRowCopy(layer, ids.nextLayerId(), rows: layerIdMap, cels: frameIdMap);
+    _planRowCopy(layer, LayerId.minted(), rows: layerIdMap, cels: frameIdMap);
   }
 
   return DuplicateCutCommandInputPlan(
@@ -85,10 +82,9 @@ DuplicateCutCommandInputPlan planDuplicateCutCommandInput({
 }
 
 /// THE IDS A TIMELINE'S COPY TAKES (I-150 「복제」): each cut's rows fresh,
-/// as a duplicated cut's are ([planDuplicateCutCommandInput]) but from ONE
-/// snapshot, so no two cuts plan the same row; each track's SE and
-/// transition rows under its copy's id; and ONE map of cels across the
-/// whole timeline ([TimelineCopyIds.cels]).
+/// as a duplicated cut's are ([planDuplicateCutCommandInput]); each track's
+/// SE and transition rows under its copy's id; and ONE map of cels across
+/// the whole timeline ([TimelineCopyIds.cels]).
 TimelineCopyIds planDuplicateTimelineCommandInput({
   required Project project,
   required ProjectTimeline source,
@@ -117,7 +113,7 @@ TimelineCopyIds planDuplicateTimelineCommandInput({
     for (final cut in track.cuts) {
       cuts[cut.id] = mintCutId();
       for (final row in cut.layers) {
-        _planRowCopy(row, ids.nextLayerId(), rows: rows, cels: cels);
+        _planRowCopy(row, LayerId.minted(), rows: rows, cels: cels);
       }
     }
   }
@@ -163,11 +159,7 @@ PasteLayerCommandInputPlan planPasteLayerCommandInput({
   required LayerCopyPayload payload,
   required int insertionIndex,
 }) {
-  final ids = _ProjectIdSnapshot.fromProject(project);
-  if (targetCut != null) {
-    ids.includeCut(targetCut);
-  }
-  final newLayerId = ids.nextLayerId();
+  final newLayerId = LayerId.minted();
 
   final frameIdMap = <FrameId, FrameId>{};
   for (final frame in payload.frames) {
@@ -288,7 +280,7 @@ _mintLinkIds(
   final layerIdMap = <LayerId, LayerId>{};
   final newGroupIdBySource = <LayerId, String>{};
   for (final source in sources) {
-    layerIdMap[source.id] = ids.nextLayerId();
+    layerIdMap[source.id] = LayerId.minted();
     newGroupIdBySource[source.id] = ids.nextLinkGroupId();
   }
   return (layerIdMap: layerIdMap, newGroupIdBySource: newGroupIdBySource);
@@ -348,7 +340,7 @@ planCreateSyncedCutCommandInput({
     newCutId: mintCutId(),
     layerIdMap: {
       for (final layer in sourceCut.layers)
-        layer.id: minted.layerIdMap[layer.id] ?? ids.nextLayerId(),
+        layer.id: minted.layerIdMap[layer.id] ?? LayerId.minted(),
     },
     newGroupIdBySource: minted.newGroupIdBySource,
     newSyncId: _FreeIds('sync', {
@@ -434,8 +426,8 @@ ConvertToLinkedCutCommandInputPlan planConvertToLinkedCutCommandInput({
     targetCut: targetCut,
   );
   final ids = _ProjectIdSnapshot.fromProject(project);
-  final union = _PlannedCopies(ids);
-  final siblingCopies = _PlannedCopies(ids);
+  final union = _PlannedCopies();
+  final siblingCopies = _PlannedCopies();
   final newGroupIdBySource = <LayerId, String>{};
 
   for (final pair in plan.layerPairs) {
@@ -477,19 +469,15 @@ ConvertToLinkedCutCommandInputPlan planConvertToLinkedCutCommandInput({
   );
 }
 
-/// The copies a 겸용 변경 plans under one kind of key: each copy's id,
-/// minted from the one snapshot every copy of the step mints from, and the
-/// fresh panel a row born with a frame is born with (F-99).
+/// The copies a 겸용 변경 plans under one kind of key: each copy's id, and
+/// the fresh panel a row born with a frame is born with (F-99).
 class _PlannedCopies {
-  _PlannedCopies(this._snapshot);
-
-  final _ProjectIdSnapshot _snapshot;
   final ids = <(CutId, LayerId), LayerId>{};
   final panels = <(CutId, LayerId), FrameId>{};
 
   /// A copy of [owner]'s row [layerId], under [key].
   void plan(Cut owner, LayerId layerId, {required (CutId, LayerId) key}) {
-    final copyId = ids[key] = _snapshot.nextLayerId();
+    final copyId = ids[key] = LayerId.minted();
     if (_bornWithAFreshPanel(owner.layers.byId(layerId)!)) {
       panels[key] = mintFrameId(copyId);
     }
@@ -561,7 +549,7 @@ LinkDuplicateUse _linkDuplicateShare(
   final source = cut.layers.byId(sourceLayerId)!;
   final minted = _mintLinkIds(
     ids,
-    attachedGroupSlice(attachBaseIdOf(source), cut.layers),
+    attachedGroupMembers(attachBaseIdOf(source), cut.layers),
   );
   return (
     cutId: cut.id,
@@ -629,9 +617,6 @@ AddLayerCommandInputPlan planAddLayerCommandInput({
 /// batch, whose copy in a sibling is that row's own copy there — and a copy
 /// whose anchor is dropped is dropped with it.
 ///
-/// ⚠️The rows' own ids are taken before any copy's: a pasted row's is the
-/// project's first free `layer-N`, the very id the first copy would get.
-///
 /// [bornWithACel]: [layers] are made here, each with its first cel — Add
 /// Layer — rather than put in the cut ([_copiesBornWithACelOfTheirOwn]).
 List<AddLayerCommandInputPlan> planAddLayersCommandInput({
@@ -653,9 +638,8 @@ List<AddLayerCommandInputPlan> planAddLayersCommandInput({
   );
   final copied = _copiesAnchored(project, layers, siblings, outside);
 
-  final ids = _ProjectIdSnapshot.fromProject(project)
-    ..layerIds.addAll([for (final id in batch) id.value]);
-  final copyIds = {for (final copy in copied) copy: ids.nextLayerId()};
+  final ids = _ProjectIdSnapshot.fromProject(project);
+  final copyIds = {for (final copy in copied) copy: LayerId.minted()};
   LayerId? copyOf(LayerId? anchor, CutId sibling) => anchor == null
       ? null
       : batch.contains(anchor)
@@ -815,51 +799,27 @@ class _FreeIds {
   }
 }
 
-/// The layer ids the project holds — what a new row's first free
-/// `layer-N` steps past.
+/// The link groups' ids the project holds — what a new group's first free
+/// `link-N` steps past.
 ///
-/// ⛔No cut or frame ids here any more: a cut's sheets and a cel's picture
-/// are kept by the SESSION under those ids after an undo or a delete, so a
-/// copy takes them from the run ([mintCutId], [mintFrameId]) rather than as
-/// the first the project has free (card `undone-paste-reuses-ids`). The
-/// stores key a row's pictures by its cels' ids, so a row's own id may
-/// still be the first free.
+/// ⛔No cut, row or frame ids here any more: what a cut, a row or a cel
+/// holds is kept by the SESSION under its id after an undo or a delete, so a
+/// copy takes them from the run ([mintCutId], [LayerId.minted],
+/// [mintFrameId]) rather than as the first the project has free (card
+/// `undone-paste-reuses-ids`). ↩️「The stores key a row's pictures by its
+/// cels' ids, so a row's own id may still be the first free」 — but a synced
+/// attach row's cels are named after the row.
 class _ProjectIdSnapshot {
-  _ProjectIdSnapshot({required this.layerIds, required this.linkGroupIds});
+  _ProjectIdSnapshot.fromProject(Project project)
+    : _links = _FreeIds('link', {
+        for (final group in project.linkRegistry.groups) group.id,
+      });
 
-  /// ↩️It counted the cuts' rows alone, and a track's own — its S rows,
-  /// its transition row — went uncounted: harmless while none of them wore
-  /// a `layer-N`, which an S row pasted off the row board does
-  /// (a-cut-of-a-selected-conte-row-takes-the-frame-Q2).
-  factory _ProjectIdSnapshot.fromProject(Project project) =>
-      _ProjectIdSnapshot(
-        layerIds: projectLayerIdValues(project),
-        linkGroupIds: {
-          for (final group in project.linkRegistry.groups) group.id,
-        },
-      );
+  final _FreeIds _links;
 
-  final Set<String> layerIds;
-
-  /// The link groups' ids — the registry's, and the ones a step has planned
-  /// since ([nextLinkGroupId]).
-  final Set<String> linkGroupIds;
-
-  late final _FreeIds _layers = _FreeIds('layer', layerIds);
-  late final _FreeIds _links = _FreeIds('link', linkGroupIds);
-
-  /// A fresh layer id, kept so the next one asked for is another.
-  LayerId nextLayerId() => LayerId(_layers.next());
-
-  /// A fresh link-group id, kept likewise: a step that plants several rows
-  /// plans a group for each.
+  /// A fresh link-group id, kept so the next one asked for is another: a
+  /// step that plants several rows plans a group for each.
   String nextLinkGroupId() => _links.next();
-
-  void includeCut(Cut cut) {
-    for (final layer in cut.layers) {
-      layerIds.add(layer.id.value);
-    }
-  }
 }
 
 /// The fresh id [source] copies to on the row [on], minted on first sight

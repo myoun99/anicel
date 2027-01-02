@@ -35,7 +35,10 @@ void main() {
           body: Center(
             child: AnsweredDragChip(
               items: () => [
-                (icon: mediaAssetKindIcon(MediaAssetKind.audio), label: 'door_close.mp3'),
+                (
+                  icon: Icon(mediaAssetKindIcon(MediaAssetKind.audio)),
+                  label: 'door_close.mp3',
+                ),
               ],
               verdict: verdict,
             ),
@@ -198,8 +201,8 @@ void main() {
               usesOf: (_) => const [],
               onRenameAsset: (_, _) {},
               onRelinkAsset: (_, _, _) {},
-              onRemoveAsset: (_) {},
-              onPromoteAsset: (_) async => false,
+              onRemove: (_) {},
+              onPromoteAssets: (_) async => false,
               onExportAssets: (_) {},
             ),
           ),
@@ -217,7 +220,7 @@ void main() {
       final chip =
           tester.widget<Draggable<MediaAssetDragData>>(row).feedback
               as AnsweredDragChip;
-      final icon = chip.items().single.icon;
+      final icon = (chip.items().single.icon as Icon).icon;
       expect(icon, mediaAssetKindIcon(asset.kind));
       expect(chip.verdict, same(verdict));
       expect(

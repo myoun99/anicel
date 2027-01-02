@@ -38,6 +38,7 @@ import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/widgets/app_scrollbar_lane.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
+import 'package:anicel/src/ui/widgets/own_width_row.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 import 'package:anicel/src/ui/widgets/warning_glyph.dart';
 
@@ -908,6 +909,10 @@ void main() {
             matching: find.byType(Row),
           )
           .first;
+      // The strips' own row: each lays its pills in another.
+      final laid = find
+          .descendant(of: end, matching: find.byType(OwnWidthRow))
+          .first;
       double widthOf(Finder finder) => tester.getSize(finder).width;
       String caption() =>
           tester.widget<Text>(keyed('export-cels-lay-caption')).data!;
@@ -927,7 +932,7 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         expect(
-          tester.getRect(find.byType(PillStrips)).right,
+          tester.getRect(laid).right,
           lessThanOrEqualTo(tester.getRect(end).right + 0.01),
           reason: 'nothing runs past the band',
         );
@@ -938,7 +943,12 @@ void main() {
       final own = {
         for (final key in [tu, cam, guides]) key: widthOf(keyed(key)),
       };
-      final strips = widthOf(find.byType(PillStrips));
+      expect(
+        tester.getRect(keyed(cam)).left - tester.getRect(keyed(tu)).right,
+        greaterThanOrEqualTo(8),
+        reason: 'two outlines, a gap apart',
+      );
+      final strips = widthOf(laid);
       final whole = widthOf(keyed('export-cels-lay-caption'));
       expect(caption(), strings.exLayDirection, reason: '⛔fixture: room');
       // The end grows as the board does: what the board needs for [room].

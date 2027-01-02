@@ -729,7 +729,7 @@ class ProjectImportDoors {
     List<String> labels,
     Layer row,
   ) {
-    final mint = _landing.idMint();
+    const mint = ImportIdMint.ofTheRun();
     final cels = [
       for (final cel in celsDrawnBy(labels, row: row))
         (id: cel ?? mint.nextFrameId(row.id), made: cel == null),
@@ -1476,6 +1476,11 @@ class ProjectImportDoors {
   /// use of it is rasterized with it — each its own way, through ONE bank
   /// of cels ([_framedCelsOf]).
   ///
+  /// However many blocks a use shows the file in. ↩️One was asked of a
+  /// movie's: where its block had been duplicated, or a 겸용 cut showed none
+  /// yet, the row let go of its file nowhere, and nothing was said
+  /// (2027-01-01).
+  ///
   /// ⚠️HERE rather than beside [RasterizeLayerReferenceCommand], because
   /// this is where a file's pixels come in: the reader, the sound's clock,
   /// the duplicate fold and the bake tail are all this file's already, and
@@ -1492,15 +1497,7 @@ class ProjectImportDoors {
       cutId: cutId,
       layerId: layerId,
     );
-    // A movie reference is ONE block by construction — every reshaping verb
-    // stands its row down until this verb has run.
-    if (way == null ||
-        !way.framed ||
-        way.uses.any(
-          (use) =>
-              isMovieReference(use.use.layer) &&
-              drawingBlocks(use.use.layer.timeline).length != 1,
-        )) {
+    if (way == null || !way.framed) {
       return false;
     }
     final opened = <String, _OpenFile>{};
@@ -2173,7 +2170,7 @@ class ProjectImportDoors {
         sourceFrameIndices: [for (final position in shown) position.picture],
         displayName: use.layer.name,
         cutId: use.cut.id,
-        mint: _landing.idMint(),
+        mint: const ImportIdMint.ofTheRun(),
         assetKind: info == null ? MediaAssetKind.image : MediaAssetKind.video,
         sourceFps: info?.fps,
       ),
@@ -2201,8 +2198,7 @@ class ProjectImportDoors {
       Layer now(ReferenceUse use) =>
           _project.cutById(use.cut.id)!.layers.byId(use.layer.id)!;
       // Every use's exposure read before any lands: the first use's bank is
-      // every use's — the timeline funnel mirrors it, and sweeps the cels
-      // it replaces from the others' exposures.
+      // every use's — the timeline funnel mirrors it.
       final timelines = [
         for (final (index, letGo) in way.uses.indexed)
           timelineShowing(

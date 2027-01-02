@@ -22,6 +22,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/layer_section_defaults.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
@@ -1671,6 +1672,58 @@ void main() {
     expect(
       aeLeftOutOf([canvas]),
       [trackMatteNotApplied('A')],
+    );
+  });
+
+  test('a folder that passes a blend or an adjustment through at less than '
+      'its whole strength is said: its comp keeps them in', () {
+    List<ImportWarning> saidOf(List<Layer> held, Layer folder) => aeLeftOutOf([
+      compNamed(
+        compsOf([
+          row('a', blocks: {0: ('1', 6)}),
+          ...held,
+          folder,
+        ]),
+        'C1 canvas',
+      ),
+    ]);
+    final plain = row('x', blocks: {0: ('1', 6)}, folder: 'f');
+    final blending = plain.copyWith(blendMode: LayerBlendMode.multiply);
+    final filter = createAdjustmentLayer(id: const LayerId('fx'), name: 'FX')
+        .copyWith(
+          folderId: const LayerId('f'),
+          effects: [
+            LayerEffect.defaults(
+              id: const EffectId('blur'),
+              kind: EffectKind.blur,
+            ).withParameter('blurriness', EffectParameter(value: 7)),
+          ],
+        );
+    final half = folder('f').copyWith(opacity: 0.5);
+
+    expect(saidOf([blending], half), [passThroughNotApplied('F')]);
+    expect(saidOf([plain, filter], half), [passThroughNotApplied('F')]);
+    // ⛔Nothing of one that keeps nothing in: whole, of rows in normal —
+    // whatever lies outside it —, with what blends in it hidden, hidden
+    // itself, or one picture in the app too.
+    expect(saidOf([blending], folder('f')), isEmpty);
+    expect(saidOf([plain], half), isEmpty);
+    expect(
+      saidOf([
+        row('b', blocks: {0: ('1', 6)})
+            .copyWith(blendMode: LayerBlendMode.multiply),
+        plain,
+      ], half),
+      isEmpty,
+    );
+    expect(
+      saidOf([plain, blending.copyWith(isVisible: false)], half),
+      isEmpty,
+    );
+    expect(saidOf([blending], half.copyWith(isVisible: false)), isEmpty);
+    expect(
+      saidOf([blending], half.copyWith(blendMode: LayerBlendMode.normal)),
+      isEmpty,
     );
   });
 

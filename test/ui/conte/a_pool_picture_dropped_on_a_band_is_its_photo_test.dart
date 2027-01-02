@@ -55,7 +55,9 @@ void main() {
 
   tearDown(() => deleteTempQuietly(tempDir));
 
-  Project project(String png) => Project(
+  /// [conteRow]: whether cut 39 has a conte row, with no block on it — or
+  /// none at all, drawn on its animation row alone.
+  Project project(String png, {required bool conteRow}) => Project(
     id: const ProjectId('conte-project'),
     name: 'Conte',
     createdAt: DateTime.utc(2026, 10, 15),
@@ -105,13 +107,26 @@ void main() {
             duration: 10,
             canvasSize: canvas,
             layers: [
-              Layer(
-                id: const LayerId('sb-39'),
-                name: 'SB',
-                kind: LayerKind.storyboard,
-                frames: const [],
-                timeline: const {},
-              ),
+              if (conteRow)
+                Layer(
+                  id: const LayerId('sb-39'),
+                  name: 'SB',
+                  kind: LayerKind.storyboard,
+                  frames: const [],
+                  timeline: const {},
+                )
+              else
+                Layer(
+                  id: const LayerId('anim-39'),
+                  name: 'A',
+                  frames: [Frame(id: const FrameId('anim-39-0'), duration: 1)],
+                  timeline: const {
+                    0: TimelineExposure.drawing(
+                      FrameId('anim-39-0'),
+                      length: 10,
+                    ),
+                  },
+                ),
             ],
           ),
         ],
@@ -130,6 +145,7 @@ void main() {
     WidgetTester tester, {
     required bool autoCreates,
     required bool brush,
+    bool conteRow = true,
   }) async {
     final input = AppInput.settings.value;
     AppInput.settings.value = input.copyWith(
@@ -141,7 +157,9 @@ void main() {
         () => writeSolidPng(tempDir, 'photo.png', width: 40, height: 10),
       ))!,
     );
-    session = EditorSessionManager(initialProject: project(png));
+    session = EditorSessionManager(
+      initialProject: project(png, conteRow: conteRow),
+    );
     addTearDown(session.dispose);
     session.selectCut(twins);
     ink = ConteInkController();
@@ -281,8 +299,46 @@ void main() {
     expect(sheetPhotosOn(ink, conteInkRowKey(hollow, inkId)), isEmpty);
   });
 
-  testWidgets('with it off, that band takes no photo, and the chip says '
-      'so', (tester) async {
+  for (final autoCreates in [true, false]) {
+    testWidgets('with it ${autoCreates ? 'on' : 'off'}, a photo dropped on '
+        'the band of a cut with no conte row makes the row and lands in its '
+        'handwriting — ONE undo takes both (F-776)', (tester) async {
+      await pumpPanel(
+        tester,
+        autoCreates: autoCreates,
+        brush: false,
+        conteRow: false,
+      );
+      expect(
+        storyboardLayerForCut(session.cutById(hollow)!),
+        isNull,
+        reason: 'fixture',
+      );
+      final at = bandOf(cellOf(hollow));
+      expect(
+        sheetPhotoTarget(
+          tester,
+        ).accepts!(MediaAssetDragData(path: png, name: 'photo'), at),
+        isTrue,
+      );
+
+      dropOnSheet(tester, png, at);
+      await settleAsync(tester, () => inkIdOf(hollow) != null);
+
+      final row = storyboardLayerForCut(session.cutById(hollow)!)!;
+      expect(row.frames, hasLength(1), reason: 'born covering the cut');
+      final inkId = inkIdOf(hollow)!;
+      expect(photosOf(hollow), hasLength(1));
+
+      session.historyManager.undo();
+      await tester.pumpAndSettle();
+      expect(storyboardLayerForCut(session.cutById(hollow)!), isNull);
+      expect(sheetPhotosOn(ink, conteInkRowKey(hollow, inkId)), isEmpty);
+    });
+  }
+
+  testWidgets('with it off, the band of a row with no block takes no photo, '
+      'and the chip says so', (tester) async {
     await pumpPanel(tester, autoCreates: false, brush: false);
     final at = bandOf(cellOf(hollow));
 

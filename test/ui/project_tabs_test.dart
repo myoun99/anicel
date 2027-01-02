@@ -302,6 +302,10 @@ void main() {
       'and binds nothing there', (tester) async {
     final folder = Directory.systemTemp.createTempSync('qa_project_tabs_');
     deleteAfterSessionEnds(folder);
+    // A window asked before a byte is written is Windows' and Linux's; the
+    // others write the whole project first, which no widget test's clock ends.
+    FolderPicker.debugOperatingSystem = 'windows';
+    addTearDown(() => FolderPicker.debugOperatingSystem = null);
     final path = '${folder.path.replaceAll(r'\', '/')}/Taken.anicel';
     final projects = await pumpApp(tester);
     final first = projects.active;

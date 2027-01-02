@@ -196,7 +196,9 @@ class LayerCelRow extends StatelessWidget {
       : InnerLayerGrip(
           held: (row: face.layer.id, cel: face.cel.cel, at: face.at),
           chip: (
-            icon: layerKindIcon(_isGroup ? LayerKind.folder : face.layer.kind),
+            icon: Icon(
+              layerKindIcon(_isGroup ? LayerKind.folder : face.layer.kind),
+            ),
             label: said,
           ),
           child: name,

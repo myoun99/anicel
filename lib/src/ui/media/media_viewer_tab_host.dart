@@ -24,6 +24,7 @@ import '../../services/media/viewer_document.dart';
 import '../../services/canvas_selection_region.dart';
 import '../../services/cut_piece_lift.dart';
 import '../../services/cut_piece_slot.dart';
+import '../../services/last_stroke_slot.dart';
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/project_lookup.dart' show mediaKindCanCarrySound;
 import '../canvas/canvas_zoom_scale.dart';
@@ -40,12 +41,13 @@ import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/cut_into_the_hand.dart';
 import '../brush/sheet_canvas_panel.dart'
-    show SheetStrokeHold, sheetBrushSwitch, sheetRunsTool;
+    show SheetStrokeHold, inkTakesTool, sheetBrushSwitch;
 import '../editor_session_manager.dart';
 import '../input/os_file_drop.dart';
 import '../playback/playback_transport.dart';
 import '../session/media_file_views.dart';
-import '../sheet/sheet_ink_layer.dart' show SheetInkScreens, SheetInkStrokes;
+import '../sheet/sheet_ink_layer.dart' show SheetInkScreens;
+import '../sheet/sheet_ink_strokes.dart';
 import '../sheet/sheet_shape_targets.dart';
 import '../sheet/sheet_windows.dart' show SheetInkWindow;
 import '../sheet/unread_sheet_ink.dart';
@@ -277,6 +279,7 @@ class MediaViewerTabHost extends StatefulWidget {
     this.sound,
     this.brushTool,
     this.toolHold,
+    this.lastStroke,
     this.cutPieceSlot,
     this.inkController,
     this.brushAllowed = false,
@@ -404,6 +407,10 @@ class MediaViewerTabHost extends StatefulWidget {
   /// Pass-through — see [BrushCanvasPanel.toolHold]: the hold over
   /// [brushTool].
   final ToolHoldMemory? toolHold;
+
+  /// The app's last drawing action, told of the strokes drawn on a page
+  /// ([SheetShapeScope.lastStroke]).
+  final LastStrokeSlot? lastStroke;
 
   /// Where a cut from this viewer lands — the cut tool's one held piece,
   /// the slot the canvas's cuts fill too. Null offers no cut.
@@ -1586,6 +1593,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                 for (var page = 0; page < pageCount; page += 1)
                   viewerInkPageKey(carried, page),
               ],
+              of: () => carried,
               turned: null,
             ),
     );
@@ -1632,7 +1640,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       oneFingerAction: inks ? null : CanvasTouchDragAction.navigate,
       // 🗣️F-420 (유저 2026-10-20: 「선택한 도구가 작동하게하도록」), a
       // sheet's law: while the page takes ink, a tool a sheet runs
-      // ([sheetRunsTool]) is the panel's — the brush and the eraser in the
+      // ([inkTakesTool]) is the panel's — the brush and the eraser in the
       // ink's windows, a shape landed in the window it is pressed in
       // ([SheetShapeScope] in [build]); the armed cut runs as it does with
       // the ink off (F-380); and under any other tool nothing here can act,
@@ -1648,7 +1656,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       // Two, so not shared yet (the rule of three); a third host taking ink
       // lifts them into one.
       contentStrokeActive: drawing ? _strokeHold : null,
-      contentShapeTargetAt: _shapes.at,
+      contentMarks: _shapes,
       // A press on a sound's face is the face's, whatever tool is in hand —
       // a control's ([SoundFace]).
       contentTakesPressAt: (global) =>
@@ -1661,7 +1669,9 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       // F-315: a file is looked at a pixel to a pixel.
       oneToOneOnPill: true,
       warning: _unreadInk.pill,
-      onCutContent: widget.cutPieceSlot == null ? null : _cutFromPage,
+      onCutContent: widget.cutPieceSlot == null
+          ? null
+          : (outline, _) => _cutFromPage(outline),
       // F-380: the cut runs on a channel as the canvas's does — a polygon's
       // vertices are kept there ([MediaViewerTabHost.selection]).
       selectionCommands: _selection,
@@ -1892,7 +1902,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
     // tool change with the ink off built the panel again for the same
     // answer (a-tool-change-lets-the-sheet-panels-dock-image-go, 11-22 —
     // the sheets' law, [SheetCanvasPanel]).
-    bool inksUnder(BrushToolState tool) => drawing && sheetRunsTool(tool.tool);
+    bool inksUnder(BrushToolState tool) => drawing && inkTakesTool(tool.tool);
     final panel = brushTool == null
         ? panelWith(null)
         : SlicedValueListenableBuilder<
@@ -1910,7 +1920,11 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       key: ValueKey<String>(_key('panel')),
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       // Where the page ink's layer answers what takes a shape (F-420).
-      child: SheetShapeScope(targets: _shapes, child: panel),
+      child: SheetShapeScope(
+        targets: _shapes,
+        lastStroke: widget.lastStroke,
+        child: panel,
+      ),
     );
     // 🗣️F-378 (유저 2026-10-17: 「윈도우등 os에서 드래그앤 드롭으로 파일을
     // 뷰어패널에 떨어트리면 바로 뷰어패널에서 열리도록. 서브뷰어던

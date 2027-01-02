@@ -26,7 +26,7 @@ use super::landing::{self, Asked, Finished, Laid, Landed, Over};
 use super::mix::{Ground, Step, ground_of};
 use super::stamp::{Gradient, Paint, Shape as GradientShape, Source, StampLanding};
 use super::stroke::{Stroke, ground_of_rubs};
-use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Sweep, Table, Texture, Turn};
+use super::{Dab, Edge, KeptPlans, Paper, Ramp, RoundProfile, Shape, Sweep, Table, Texture, Turn};
 use crate::device::{
     Encoding, Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of,
 };
@@ -72,6 +72,9 @@ pub struct DabSpec {
     scale: f64,
     reach: f64,
     inner: f64,
+    /// Its `Ramp`, where `wide` is not 0.
+    rim: f64,
+    wide: f64,
     /// The paper's, where `PAPER` is set.
     density: f64,
     /// A bitmap tip's box (`Shape::Tip`): its width along the tip's rows
@@ -151,6 +154,7 @@ unsafe fn profile_of(spec: &DabSpec) -> Option<RoundProfile<'_>> {
         reach: spec.reach,
         inner: spec.inner,
         row_length: spec.row_length,
+        ramp: (spec.wide > 0.0).then_some(Ramp { rim: spec.rim, wide: spec.wide }),
     })
 }
 
@@ -577,8 +581,9 @@ unsafe fn told_of(
 }
 
 /// Piles `dabs`, `count` of them, in their order, over the paper — `paper`,
-/// null for none, at `paper_scale` px a texel, met by `paper_mode` —
-/// with a second tip shown by `second_mode` at `second_density` where that
+/// null for none, at `paper_scale` px a texel, met by `paper_mode`, once by
+/// the whole stroke where `paper_over` is how much of it that takes and not
+/// -1 ([`Paper::over`]) — with a second tip shown by `second_mode` at `second_density` where that
 /// is not -1. Where `under` is not null the pile is a mixing brush's: its
 /// `steps`, `step_count` of them, `first` the first's place in the stroke's
 /// chain, are handed to the stroke (`Stroke::hand_steps`) and run first —
@@ -586,7 +591,9 @@ unsafe fn told_of(
 /// coordinates tell of (`coordinates` their column and row, `under` the
 /// cel's tile at each as a tile set names one, the app reckoning them by
 /// `gpu_engine_mix_ground`), on `pool`'s pages copied by `composite` — and
-/// colour each dab whose `mix` names one: `Stroke::pile_mixed`. Handed to
+/// colour each dab whose `mix` names one: `Stroke::pile_mixed`. The first
+/// `kept` of the dabs stay, and the first `kept_steps` of the steps; the rest
+/// are shown till the next pile (`super::Ahead`). Handed to
 /// the engine's thread, its caller waiting for none of it
 /// ([`Engine::posted`]) — the dabs, their tables and textures, the paper,
 /// the steps and the ground copied here first ([`Piled`]). A pile that
@@ -616,13 +623,16 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
     engine: *const Engine,
     dabs: *const DabSpec,
     count: usize,
+    kept: usize,
     paper: *const Texture,
     paper_scale: f64,
     paper_mode: u32,
+    paper_over: f64,
     second_mode: i32,
     second_density: f64,
     steps: *const StepSpec,
     step_count: usize,
+    kept_steps: usize,
     first: u32,
     composite: *const Composite,
     pool: *const Pool,
@@ -636,6 +646,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
     let piled = unsafe { piled(specs) };
     // SAFETY: see the function's contract.
     let paper = (!paper.is_null()).then(|| unsafe { &*paper }.clone());
+    let paper_over = (paper_over != -1.0).then_some(paper_over);
     let second = (second_mode != -1).then_some((second_mode as u32, second_density));
     let colours: Vec<(usize, u32)> = specs
         .iter()
@@ -659,10 +670,12 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
         // nothing elsewhere reads more of it than its count, which any
         // thread may (`Stroke::bytes_at`).
         let stroke = unsafe { &mut *stroke };
-        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, mode: paper_mode });
+        let paper = paper.as_ref().map(|texture| {
+            Paper { texture, scale: paper_scale, mode: paper_mode, over: paper_over }
+        });
         let ground = match &mixing {
             None => None,
-            Some((steps, told, pages)) => match under_steps(stroke, steps, first, told) {
+            Some((steps, told, pages)) => match under_steps(stroke, (steps, kept_steps), first, told) {
                 Some(under) => Some((under, pages)),
                 None => {
                     stroke.refuse(take_last_error());
@@ -677,7 +690,9 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
         });
         // SAFETY: the specs point at what `piled` holds.
         let piled = unsafe {
-            with_dabs(&piled.specs, |dabs| stroke.pile_mixed(&engine, dabs, paper.as_ref(), second, mixed))
+            with_dabs(&piled.specs, |dabs| {
+                stroke.pile_mixed(&engine, (dabs, kept), paper.as_ref(), second, mixed)
+            })
         };
         if piled.is_none() {
             stroke.refuse(take_last_error());
@@ -693,14 +708,14 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
 /// was told nothing of.
 fn under_steps(
     stroke: &mut Stroke,
-    steps: &[Step],
+    (steps, kept): (&[Step], usize),
     first: u32,
     told: &HashMap<(i32, i32), Option<TileAt>>,
 ) -> Option<Vec<Option<TileAt>>> {
     if steps.is_empty() {
         return Some(Vec::new());
     }
-    let read = stroke.hand_steps(steps, first)?;
+    let read = stroke.hand_steps(steps, first, kept)?;
     read.iter()
         .map(|at| told.get(at).copied())
         .collect::<Option<_>>()
@@ -858,7 +873,8 @@ pub unsafe extern "C" fn gpu_engine_blurs_let_go(blurs: *mut Blurs) {
 /// `composite`: `Stroke::rub`. Handed to the engine's thread, its caller
 /// waiting for none of it ([`Engine::posted`]) — the dabs, their tables and
 /// textures, the radii, the paper and the ground copied here first
-/// ([`Piled`]). A rub that fails is told by what reads the stroke next
+/// ([`Piled`]). The first `kept` of the dabs stay; the rest are shown till
+/// the next rub. A rub that fails is told by what reads the stroke next
 /// (`Stroke::refuse`), as a pile's is.
 ///
 /// ↩️Till 2026-11-18 a reach answered the tiles it met
@@ -886,6 +902,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_rub(
     dabs: *const DabSpec,
     radii: *const u32,
     count: usize,
+    kept: usize,
     paper: *const Texture,
     paper_scale: f64,
     paper_mode: u32,
@@ -911,13 +928,15 @@ pub unsafe extern "C" fn gpu_engine_stroke_rub(
         // contract); and nothing elsewhere reads more of the stroke than its
         // count, which any thread may (`Stroke::bytes_at`).
         let (stroke, blurs, composite) = unsafe { (&mut *stroke, &mut *blurs, &*composite) };
-        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, mode: paper_mode });
+        let paper = paper.as_ref().map(|texture| {
+            Paper { texture, scale: paper_scale, mode: paper_mode, over: None }
+        });
         let tools = (blurs, composite, pages.as_slice());
         // SAFETY: the specs point at what `piled` holds.
         let rubbed = unsafe {
             with_dabs(&piled.specs, |dabs| {
                 let rubs: Vec<(Dab, u32)> = dabs.iter().copied().zip(radii.iter().copied()).collect();
-                stroke.rub(&engine, tools, &told, &rubs, paper.as_ref())
+                stroke.rub(&engine, tools, &told, (&rubs, kept), paper.as_ref())
             })
         };
         if rubbed.is_none() {

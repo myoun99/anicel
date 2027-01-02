@@ -58,7 +58,13 @@ after_command() { asked=${payload#*\"command\"}; }
 #    `$( )` or backticks the command sits in. ps reads PowerShell's
 #    quoting instead: a backslash is a letter, a backtick escapes, and a
 #    bracket opens no scope. ⚠️It runs one walk at a time: a string found
-#    in a walk (bash -c '…') is walked after that walk returns;
+#    in a walk (bash -c '…') is walked after that walk returns.
+#    As on_command is called, SW_AFTER is what ended the command: `|`
+#    `||` `&&` `&` `;`, a newline, `)`, or nothing at the text's end;
+#    and once the walk is over SW_PIPED[scope] is set for each `( )` whose
+#    words go into a pipe. A program that sets SW_LITERAL has each `$` the
+#    shell would not read (in single quotes, or behind a backslash) given
+#    to it as that, to tell `'$d'` from "$d";
 #  · command_text(): $0, a hook's payload, → its command as payload_command
 #    gives it, but a `\\` as `/`, so a Windows path and a bash path read the
 #    same — for a guard that reads words, not the shell;
@@ -178,7 +184,8 @@ function sw_end_word() {
   sw_w = ""
   sw_has = 0
 }
-function sw_end_command() {
+function sw_end_command(after) {
+  SW_AFTER = after
   sw_end_word()
   if (sw_n > 0) on_command(sw_scope, sw_n, sw_words)
   sw_n = 0
@@ -201,7 +208,8 @@ function sw_open(kind,    k) {
 # Out of it. A substitution leaves a `$` in its word: what it printed is
 # not read.
 function sw_close(    k) {
-  sw_end_command()
+  sw_end_command(")")
+  sw_closed = sw_kind[sw_sp] == "subshell" && !sw_ps ? sw_scope : ""
   sw_n = sw_saved_n[sw_sp]
   for (k = 1; k <= sw_n; k++) sw_words[k] = sw_saved[sw_sp, k]
   sw_scope = sw_saved_scope[sw_sp]
@@ -211,8 +219,12 @@ function sw_close(    k) {
   }
   sw_sp--
 }
-function shell_walk(text, base, ps,    m, i, c, d, h, line, delim) {
+# What the shell hands on of a character it does not read.
+function sw_plain(c) { return c == "$" && SW_LITERAL != "" ? SW_LITERAL : c }
+function shell_walk(text, base, ps,    m, i, c, d, h, line, delim, after) {
   delete sw_ch
+  delete SW_PIPED
+  sw_closed = ""
   m = split(text, sw_ch, "")
   sw_scope = base; sw_ps = ps; sw_sp = 0; sw_w = ""; sw_has = 0; sw_n = 0
   sw_skip = 0; sw_pending = 0; sw_tick = 0
@@ -220,7 +232,7 @@ function shell_walk(text, base, ps,    m, i, c, d, h, line, delim) {
   while (i <= m) {
     c = sw_ch[i]
     if (c == "\047") {
-      for (i++; i <= m && sw_ch[i] != "\047"; i++) sw_w = sw_w sw_ch[i]
+      for (i++; i <= m && sw_ch[i] != "\047"; i++) sw_w = sw_w sw_plain(sw_ch[i])
       sw_has = 1; i++; continue
     }
     # In double quotes bash takes a backslash only in front of $ ` " \ or
@@ -232,13 +244,14 @@ function shell_walk(text, base, ps,    m, i, c, d, h, line, delim) {
         else if (!ps && d == "\\" && i < m && index("$`\"\\\n", sw_ch[i + 1])) {
           d = sw_ch[++i]
           if (d == "\n") continue
+          d = sw_plain(d)
         }
         sw_w = sw_w d
       }
       sw_has = 1; i++; continue
     }
     if (c == (ps ? "`" : "\\")) {
-      if (sw_ch[i + 1] != "\n") { sw_w = sw_w sw_ch[i + 1]; sw_has = 1 }
+      if (sw_ch[i + 1] != "\n") { sw_w = sw_w sw_plain(sw_ch[i + 1]); sw_has = 1 }
       i += 2; continue  # a line break escaped: the line goes on
     }
     if (c == "#" && !sw_has) {
@@ -258,7 +271,7 @@ function shell_walk(text, base, ps,    m, i, c, d, h, line, delim) {
     }
     if (c == ")") {
       if (sw_sp > 0) sw_close()
-      else sw_end_command()  # a case pattern: its body starts here
+      else sw_end_command(")")  # a case pattern: its body starts here
       i++; continue
     }
     if (c == "<" && sw_ch[i + 1] == "<" && sw_ch[i + 2] != "<") {
@@ -286,7 +299,13 @@ function shell_walk(text, base, ps,    m, i, c, d, h, line, delim) {
       sw_end_word(); sw_skip = 1; i += 2; continue
     }
     if (c == ";" || c == "&" || c == "|" || c == "\n") {
-      sw_end_command()
+      after = c
+      if ((c == "&" || c == "|") && sw_ch[i + 1] == c) after = c c
+      sw_end_word()
+      if (after == "|" && sw_n == 0 && sw_closed != "") SW_PIPED[sw_closed] = 1
+      sw_closed = ""
+      sw_end_command(after)
+      if (length(after) == 2) i++
       if (c == "\n" && sw_pending > 0) {
         # The heredocs this line opened: their bodies are text.
         for (h = 1; h <= sw_pending; h++) {
@@ -305,7 +324,7 @@ function shell_walk(text, base, ps,    m, i, c, d, h, line, delim) {
     if (c == " " || c == "\t") { sw_end_word(); i++; continue }
     sw_w = sw_w c; sw_has = 1; i++
   }
-  sw_end_command()
+  sw_end_command("")
 }
 AWK
 

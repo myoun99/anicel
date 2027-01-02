@@ -74,47 +74,6 @@ extension LayerFolderQueries on List<Layer> {
       if (layer.folderId == folderId) layer,
   ];
 
-  /// The folders left EMPTY by removing [removed], INNERMOST FIRST.
-  ///
-  /// A nest empties from the inside out: the folder that held the removed
-  /// row goes, and then ITS folder if that was all it held, and so on. It
-  /// is a walk rather than a parent lookup because a parent lookup is a
-  /// one-level answer, and one level was exactly right only while folders
-  /// could not nest (유저 2026-08-29 lifted that — see
-  /// [attachOrganizerBaseOf]).
-  ///
-  /// ⛔A folder that was ALREADY empty before the removal is not swept:
-  /// this answers "what did this delete empty", not "what is empty".
-  ///
-  /// [canRemove] is the caller's veto, and a vetoed folder BLOCKS its
-  /// ancestors — it is still there, so its parent is not empty either.
-  /// The attach path uses it for linked folder rows, whose membership in
-  /// this cut says nothing about a diverged counterpart's.
-  List<Layer> foldersEmptiedByRemoving(
-    Set<LayerId> removed, {
-    bool Function(Layer folder)? canRemove,
-  }) {
-    final gone = {...removed};
-    final emptied = <Layer>[];
-    var found = true;
-    while (found) {
-      found = false;
-      for (final folder in folderLayers) {
-        if (gone.contains(folder.id) || (canRemove?.call(folder) == false)) {
-          continue;
-        }
-        final members = directMembersOf(folder.id);
-        if (members.isEmpty || members.any((m) => !gone.contains(m.id))) {
-          continue;
-        }
-        gone.add(folder.id);
-        emptied.add(folder);
-        found = true;
-      }
-    }
-    return emptied;
-  }
-
   /// Whether every folder in the chain is visible (a hidden ancestor hides
   /// the whole subtree) — of those [within] a folder, where one is named.
   bool subtreeVisible(LayerId? folderId, {LayerId? within}) {
@@ -449,7 +408,8 @@ LayerId? attachOrganizerBaseOf(
 /// The base whose attach GROUP [layer] is a row of — the row the group's fold
 /// takes off the screen and whose indent hangs off that base: an attach row
 /// names its base directly, an organizer folder (a nested one included)
-/// names it through its leaves. Null for a row outside every attach group.
+/// names it through its leaves, and a folder that holds none is of the group
+/// the folder it is in is of. Null for a row outside every attach group.
 ///
 /// 🚨F-81: the display rows asked this inline, and the group fold asked a
 /// narrower question of its own — attach rows alone — so folding while
@@ -464,7 +424,41 @@ LayerId? attachGroupBaseOf(
   LayerFolderIndex? folders,
 }) =>
     layer.attachedToLayerId ??
-    attachOrganizerBaseOf(layer, layers, folders: folders);
+    attachFolderBaseOf(layer, layers, folders: folders);
+
+/// The base whose attach group [folder] is in by the rows about it: those it
+/// holds ([attachOrganizerBaseOf]) or, where it holds none, the nearest
+/// folder over it that names one. Null for any other row.
+///
+/// ↩️An empty folder in a 공정 folder was of no group: the group's run ended
+/// at it, and a row added to the group stood in it (01-01).
+LayerId? attachFolderBaseOf(
+  Layer folder,
+  List<Layer> layers, {
+  LayerFolderIndex? folders,
+}) {
+  if (!folder.kind.groupsLayers) {
+    return null;
+  }
+  final organized = attachOrganizerBaseOf(folder, layers, folders: folders);
+  final held =
+      folders?.subtreeMembersOf(folder.id) ??
+      layers.subtreeMembersOf(folder.id);
+  if (organized != null || held.any((row) => !row.kind.groupsLayers)) {
+    return organized;
+  }
+  for (final over
+      in folders?.ancestryOf(folder.folderId) ??
+          layers.ancestryOf(folder.folderId)) {
+    final base =
+        over.attachedToLayerId ??
+        attachOrganizerBaseOf(over, layers, folders: folders);
+    if (base != null) {
+      return base;
+    }
+  }
+  return null;
+}
 
 /// How many attach FOLDERS hold [layer] — how deep it sits inside its group's
 /// organizers: 0 for an organizer at the group's top and for an attach row

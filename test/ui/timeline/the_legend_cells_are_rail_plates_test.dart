@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/timeline/timeline_layer_controls_header.dart';
 import 'package:anicel/src/ui/timeline/timeline_legend_menus.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
 
@@ -117,6 +118,19 @@ void main() {
       findsOneWidget,
       reason: 'the master opacity bar keeps its own',
     );
+
+    // The app's own drawings head the columns whose switches wear them.
+    for (final (cell, icon) in [
+      ('legend-sheet', DrawnIcons.timesheet),
+      ('legend-fx', DrawnIcons.effects),
+      ('legend-onion', DrawnIcons.onionSkin.last.icon),
+    ]) {
+      expect(
+        find.descendant(of: _faceOf(cell), matching: find.byIcon(icon)),
+        findsOneWidget,
+        reason: cell,
+      );
+    }
 
     // The lanes cell's press is its own, not a list's.
     await tester.tap(find.byKey(const ValueKey<String>('legend-lanes-toggle')));

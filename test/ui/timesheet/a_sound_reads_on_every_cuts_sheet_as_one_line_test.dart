@@ -168,7 +168,7 @@ void main() {
       ]..sort(),
       bars: [
         for (final line in ink.lines)
-          if (line.argb == AppColors.danger.toARGB32() &&
+          if (line.argb == TimesheetDocumentPainter.red.toARGB32() &&
               inColumn(line.from, line.to))
             row(line.from)!,
       ],

@@ -15,12 +15,14 @@ import 'dialogs/app_confirm_dialog.dart';
 import 'widgets/app_window.dart' show AppWindowActionEmphasis;
 import 'dialogs/app_progress_dialog.dart' show runWithAppProgress;
 import 'dialogs/behind_the_wait_window.dart' show stepBehindTheWaitWindow;
-import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
+import 'dialogs/unread_cel_window.dart'
+    show takePastAnUnreadPicture, wayToLetStepsGo;
 import 'text/place_lines.dart' show refusedPlaceLine;
 import 'dialogs/first_run_settings_window.dart' show showFirstRunSettings;
 import 'dialogs/pen_trial_canvas.dart';
 import 'dialogs/launch_notice_window.dart' show showLaunchNoticeIfDue;
 import 'dialogs/usage_stats_question.dart' show askUsageStatsIfUnanswered;
+import '../services/cel_layer_preset_library.dart';
 import '../services/flutter_test_run.dart';
 import '../controllers/default_project_helpers.dart';
 import '../models/brush_frame_key.dart';
@@ -33,6 +35,7 @@ import '../native/engine_refusals.dart';
 import '../native/engine_tile_ledger.dart';
 import '../native/handed_files.dart';
 import '../native/lost_screen.dart';
+import '../native/mac_quit_question.dart';
 import '../native/vm_low_memory.dart';
 import '../native/windows_file_window.dart';
 import '../services/brush_live_stroke_rasterizer.dart';
@@ -58,6 +61,7 @@ import '../services/persistence/app_camera_path_settings_store.dart';
 import '../services/persistence/app_canvas_scrollbar_settings_store.dart';
 import '../services/persistence/app_frame_count_settings_store.dart';
 import '../services/persistence/app_camera_look_settings_store.dart';
+import '../services/persistence/app_clip_import_settings_store.dart';
 import '../services/persistence/app_frame_grid_settings_store.dart';
 import '../services/persistence/app_onion_skin_settings_store.dart';
 import '../services/persistence/app_pixel_verb_settings_store.dart';
@@ -102,15 +106,18 @@ import 'input/hand_at_rest.dart';
 import 'input/one_pointer_shows_the_cursor.dart';
 import 'input/warmer_hand.dart';
 import '../services/input/pencil_interaction_service.dart';
+import 'media/media_pool_keys.dart' show actPastThePool, poolTakesKey;
 import 'shortcuts/touch_shortcuts.dart';
 import 'brush/canvas_selection_commands.dart';
 import 'canvas/canvas_selection_pill.dart' show SelectionNudgeWay;
 import 'selection_nudge_press.dart';
 import 'brush/canvas_traces.dart';
+import 'brush/selection_in_hand.dart';
 import 'brush/cel_text_commands.dart';
 import 'brush/canvas_view_commands.dart';
 import 'cut_command_group.dart' show landCanvasAdjust, newCutPress;
 import 'dialogs/fx_preset_window.dart' show fxPresetShelf;
+import 'dialogs/inner_layer_preset_window.dart' show innerLayerPresetShelf;
 import 'dialogs/layer_color_preset_window.dart' show layerColorPresetShelf;
 import 'dialogs/motion_preset_window.dart' show motionPresetShelf;
 import 'dialogs/preset_file_doors.dart' show PresetShelf, PresetShelvesScope;
@@ -200,6 +207,7 @@ class HomePage extends StatefulWidget {
     this.sheetForms,
     this.fxPresets,
     this.layerColorPresets,
+    this.celLayerPresets,
     this.motionPresets,
     this.languageSettingsStore,
     this.launchNotice,
@@ -256,6 +264,10 @@ class HomePage extends StatefulWidget {
   /// The layer colour presets this device keeps — null keeps the app's own,
   /// as [fxPlugins] says.
   final LayerColorPresetLibrary? layerColorPresets;
+
+  /// The inner layer presets this device keeps — null keeps the app's own,
+  /// as [fxPlugins] says.
+  final CelLayerPresetLibrary? celLayerPresets;
 
   /// The ways of moving this device keeps — null keeps the app's own, as
   /// [fxPlugins] says.
@@ -355,6 +367,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final LayerColorPresetLibrary _layerColorPresets =
       widget.layerColorPresets ?? LayerColorPresetLibrary();
 
+  /// The inner layer presets this device keeps — one for every open
+  /// project, as [_fxPresets] is.
+  late final CelLayerPresetLibrary _celLayerPresets =
+      widget.celLayerPresets ?? CelLayerPresetLibrary();
+
   /// The ways of moving this device keeps — one for every open project, as
   /// [_fxPresets] is.
   late final MotionPresetLibrary _motionPresets =
@@ -395,6 +412,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     fxPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.ofFx),
     pixelVerbSettingsStore: _unlessTesting(AppPixelVerbSettingsStore.new),
     sheetLayingSettingsStore: _unlessTesting(AppSheetLayingSettingsStore.new),
+    clipImportSettingsStore: _unlessTesting(AppClipImportSettingsStore.new),
     layerColorSettingsStore: _unlessTesting(AppLayerColorSettingsStore.new),
     usageStatsStore: _usageStatsStore,
     usageStatsClient: widget.usageStatsClient,
@@ -415,7 +433,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// canvas has landed what its box holds (F-615-Q2).
   late final PaintToolStateNotifier _brushTool = PaintToolStateNotifier(
     handBeforeTheLibrary,
-    landsFirst: _canvasSelectionCommands.landPendingMoveThen,
+    landsFirst: _selection.landPendingMoveThen,
   );
 
   /// The transform tool's options, hoisted beside [_brushTool] for the same
@@ -483,6 +501,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     sheetFormShelf(_session.sheetForms),
     fxPresetShelf(_session.fxPresets),
     layerColorPresetShelf(_session.layerColorPresets),
+    innerLayerPresetShelf(_session.celLayerPresets),
     motionPresetShelf(_session.motionPresets),
     labelWordsShelf(_session.projectSettings),
   ];
@@ -523,6 +542,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final CanvasSelectionCommands _canvasSelectionCommands =
       CanvasSelectionCommands();
 
+  /// The selection the window's verbs reach — the canvas's above, or a
+  /// sheet's.
+  late final SelectionInHand _selection = SelectionInHand(
+    _canvasSelectionCommands,
+  );
+
   /// Each viewer's selection channel, by its tab: where the cut's polygon
   /// trace is tapped out on a page, as the canvas's is on the window's.
   ///
@@ -540,9 +565,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// Every canvas's polygon trace, as 확정, ↶ ↷ and Escape ask after the
   /// one the user is in the middle of.
   late final CanvasTraces _traces = CanvasTraces([
-    _canvasSelectionCommands,
     ..._viewerSelections.values,
-  ]);
+  ], inHand: _selection);
 
   /// The text tool's channel (R9-rest): the keys, a step of history about
   /// to be taken and a project going off screen reach the text the canvas
@@ -555,7 +579,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// 확정 — Enter here, and the rail's ↵ and 적용 in the workspace.
   late final ConfirmVerb _confirm = ConfirmVerb(
-    selection: _canvasSelectionCommands,
+    selection: _selection,
     traces: _traces,
     text: _canvasTextCommands,
     lastStroke: _lastStroke,
@@ -765,6 +789,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_sheetForms.load());
     unawaited(_fxPresets.load());
     unawaited(_layerColorPresets.load());
+    unawaited(_celLayerPresets.load());
     unawaited(_motionPresets.load());
     // Before anything is made that is named in the program language: on a
     // first launch, that language is picked in the first settings window
@@ -776,7 +801,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       first: widget.initialProject ?? newUntitledProject(),
       openSession: _openSession,
       letGo: _letGo,
-      landsFirst: _canvasSelectionCommands.landPendingMoveThen,
+      landsFirst: _selection.landPendingMoveThen,
       languageDecided: _appSettings.languageDecided,
     )..addListener(_followProjectOnScreen);
     // The debug window's census adds up every open project, and sits
@@ -1012,6 +1037,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       sheetForms: _sheetForms,
       fxPresets: _fxPresets,
       layerColorPresets: _layerColorPresets,
+      celLayerPresets: _celLayerPresets,
       motionPresets: _motionPresets,
       // The library the workspace lists its fonts from, so a project is
       // saved with the files a person sees in that list.
@@ -1119,24 +1145,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return false;
     }
     if (_onScreen != null) {
-      _canvasSelectionCommands.confirmPendingMove();
+      _selection.confirmPendingMove();
       // R9-rest: and a text in hand lands on the project it was set in.
       _canvasTextCommands.landNow();
     }
     _onScreen = session;
     _canvasSelectionCommands.document = session.canvasSelection;
     _history = HistoryVerbs(
-      selection: _canvasSelectionCommands,
+      selection: _selection,
       traces: _traces,
       text: _canvasTextCommands,
       session: session,
       contactIsDown: () => _contacts.anyAtWork,
       behindTheWaitWindow: (behind, step) =>
           stepBehindTheWaitWindow(context, behind, step),
-      pastAnUnreadPicture: (take) => takePastAnUnreadPicture(
+      pastAnUnreadPicture: (take, {required undo}) => takePastAnUnreadPicture(
         context,
         take,
         unread: session.unreadPictures,
+        pastAGoneStep: wayToLetStepsGo(
+          undo: undo,
+          letGo: () => session.historyManager.letGoOfWhatIsLeft(undo: undo),
+        ),
       ),
     );
     _keyHolds.strokeLive = session.brushInputActive;
@@ -1602,6 +1632,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (widget.layerColorPresets == null) {
       _layerColorPresets.dispose();
     }
+    if (widget.celLayerPresets == null) {
+      _celLayerPresets.dispose();
+    }
     if (widget.motionPresets == null) {
       _motionPresets.dispose();
     }
@@ -1705,8 +1738,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  /// What [actionId] does, in its turn ([_invokeAction]).
+  /// What [actionId] does, in its turn ([_invokeAction]) — asked of the
+  /// media pool first: what it picked is what the hand selected last, since
+  /// a press elsewhere, and a key that acts there, lets go of it.
   void _act(String actionId, EditorActionDefinition? definition) {
+    if (!poolTakesKey(_session.mediaPoolPicks, actionId)) {
+      actPastThePool(
+        _session,
+        actionId,
+        () => _actOnThePanels(actionId, definition),
+      );
+    }
+  }
+
+  /// What [actionId] does where the pool did not take it ([_act]).
+  void _actOnThePanels(String actionId, EditorActionDefinition? definition) {
     // 🗣️I-19 (유저 2026-09-13): 「툴 자체에 설정할수도있고 툴 내부의 세부툴도
     // 설정가능하게」 — a tool action presses what its rail button or tile
     // presses, through the one [pressTool]; a colour edit action runs its
@@ -1908,7 +1954,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // ↩️For a day it let go of the timeline's selections too, after the
       // button's five kinds — the button was wrong, not the key.
       case EditorActionIds.selectionDeselect:
-        _canvasSelectionCommands.deselect();
+        _selection.selected.deselect();
       case EditorActionIds.selectionInvertInCanvas:
         _invertSelection(InvertReach.canvas);
       case EditorActionIds.selectionInvert:
@@ -2055,12 +2101,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// 선택 반전 by key, whatever tool is in hand (I-40-Q8) — out to
-  /// [reach]'s wall of the cut on screen, as its button in the Select
-  /// tool's settings does; nothing without a cut to take the wall from.
+  /// [reach]'s wall of the cut on screen — of the sheet a selection is on —
+  /// as its button in the Select tool's settings does; nothing without
+  /// either to take the wall from.
   void _invertSelection(InvertReach reach) {
-    final wall = _session.activePasteboardOrNull;
+    final hand = _selection.selected;
+    final wall = hand.itsWall?.call() ?? _session.activePasteboardOrNull;
     if (wall != null) {
-      _canvasSelectionCommands.invertSelection(pasteboard: wall, reach: reach);
+      hand.invertSelection(pasteboard: wall, reach: reach);
     }
   }
 
@@ -2115,7 +2163,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _canvasTextCommands.confirm();
       return;
     }
-    _canvasSelectionCommands.cancelTransform();
+    _selection.now.cancelTransform();
   }
 
   /// The editor, under the one word every bar and rail row in it holds
@@ -2301,6 +2349,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     _canvasNavigationRegionKey,
                                 canvasSelectionCommands:
                                     _canvasSelectionCommands,
+                                selectionInHand: _selection,
                                 viewerSelections: _viewerSelections,
                                 canvasTraces: _traces,
                                 canvasTextCommands: _canvasTextCommands,
@@ -2504,12 +2553,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// save a person asks for lands them ([LiveStrokeLanding.landAll]). ↩️Till
   /// 2026-12-29 they were counted by nobody: a project with nothing else to
   /// lose closed on them without a word.
+  ///
+  /// A quit the Mac asked for with its window put away has it back before
+  /// anything here waits for a frame or a hand ([MacQuitQuestion.asked]).
   Future<bool> _settleWithItOnScreen(EditorSessionManager session) async {
     if (identical(session, _session)) {
+      if (_canvasSelectionCommands.transformActive) {
+        MacQuitQuestion.asked();
+      }
       final landed = Completer<void>();
       session.standsWithItsPicture.afterWhatCameFirst(() async {
         await session.liveStrokeLanding.landAll();
-        _canvasSelectionCommands.landPendingMoveThen(landed.complete);
+        _selection.landPendingMoveThen(landed.complete);
       });
       await landed.future;
       if (!mounted) {
@@ -2519,6 +2574,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!session.projectFile.wouldLoseWork()) {
       return true;
     }
+    MacQuitQuestion.asked();
     if (!identical(session, _session)) {
       await _projects.activate(session);
       // The question waits for the frame that shows its project.
@@ -2542,12 +2598,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final drawn = Completer<void>();
     _session.standsWithItsPicture.afterWhatCameFirst(drawn.complete);
     await drawn.future;
-    final door = ProjectOpenDoor(_projects);
-    for (final pick in picks) {
-      if (!mounted) {
-        return;
-      }
-      await door.open(context, pick);
+    if (mounted) {
+      await ProjectOpenDoor(_projects).openAll(context, picks);
     }
   }
 
@@ -2668,7 +2720,7 @@ final class _ProjectHooks {
     // left to take back (`HistoryVerbs`), and a document stepped under a
     // hold would leave its fold nothing whole to fold.
     history.onBeforeUndoRedo = () {
-      shell._canvasSelectionCommands.confirmPendingMove();
+      shell._selection.confirmPendingMove();
       shell._canvasTextCommands.landNow();
       session.sheetPhotoHold.letGo();
     };
@@ -2680,15 +2732,14 @@ final class _ProjectHooks {
     // ...and a step that WAITED behind the wait window asks first whether
     // there is anything to adopt: work begun after the press is the user's.
     history.pendingBeforeUndoRedo = () =>
-        shell._canvasSelectionCommands.movePending ||
-        shell._canvasSelectionCommands.transformActive ||
+        shell._selection.isOpen ||
         shell._canvasTextCommands.holdsAnything;
     history.addListener(shell._recordRecentColor);
     // F-615-Q2: a run takes the canvas once what its box holds has landed —
     // and the move of the playhead that waits.
     session.playbackRig.playback.landsBeforeARun = (start) =>
         session.standsWithItsPicture.beforeARun(
-          () => shell._canvasSelectionCommands.landPendingMoveThen(start),
+          () => shell._selection.landPendingMoveThen(start),
         );
     // REC1-B: takes the TRANSPORT finishes (stop pressed mid-take) report
     // through this channel — the toggle button was not the caller, so its

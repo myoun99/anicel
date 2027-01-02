@@ -76,7 +76,9 @@ BrushDab liftedToOnePixel(BrushDab dab) {
 /// pixel it stands on is laid whatever its hardness. A raster tip's centre
 /// may be a hole in its grain.
 BrushDab onItsPixel(BrushDab dab) {
-  if (dab.tipMask != null || dab.tipShape != BrushTipShape.round) {
+  if (dab.tipMask != null ||
+      dab.tipShape != BrushTipShape.round ||
+      dab.falloff.isSoftAt(dab.hardness)) {
     return dab;
   }
   final narrowRadius = dab.size * dab.roundness / 2.0;

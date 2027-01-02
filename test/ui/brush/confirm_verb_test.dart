@@ -13,6 +13,7 @@ import 'package:anicel/src/services/last_stroke_slot.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/canvas_traces.dart';
+import 'package:anicel/src/ui/brush/selection_in_hand.dart';
 import 'package:anicel/src/ui/brush/cel_text_commands.dart';
 import 'package:anicel/src/ui/brush/confirm_verb.dart';
 import 'package:anicel/src/ui/brush/transform_tool_options.dart';
@@ -37,7 +38,7 @@ void main() {
   final adjust = CanvasAdjust();
   var landed = 0;
   final verb = ConfirmVerb(
-    selection: selection,
+    selection: SelectionInHand(selection),
     traces: CanvasTraces([selection]),
     text: CelTextCommands(),
     lastStroke: lastStroke,
@@ -110,6 +111,7 @@ void main() {
             ),
           ],
         ),
+        step: null,
       )
       ..reinputHandler = () => reinputs += 1;
   });
@@ -190,7 +192,7 @@ void main() {
   test("a viewer's trace is heard by the doors that show 확정 (F-380)", () async {
     final viewer = CanvasSelectionCommands();
     final withAViewer = ConfirmVerb(
-      selection: selection,
+      selection: SelectionInHand(selection),
       traces: CanvasTraces([selection, viewer]),
       text: CelTextCommands(),
       lastStroke: lastStroke,
@@ -226,7 +228,7 @@ void main() {
     );
     text.bind(hand.tool);
     final withAText = ConfirmVerb(
-      selection: selection,
+      selection: SelectionInHand(selection),
       traces: CanvasTraces([selection]),
       text: text,
       lastStroke: lastStroke,

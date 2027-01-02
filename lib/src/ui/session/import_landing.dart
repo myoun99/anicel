@@ -6,7 +6,6 @@
 // The gate is the law; three copies of it were three chances for one to
 // slip behind a decode.
 
-import '../../core/first_unused.dart';
 import '../../models/canvas_size.dart';
 import '../../models/block_row_swap.dart';
 import '../../models/cel_bank_lanes.dart';
@@ -36,9 +35,7 @@ import '../../services/editing/default_cut_helpers.dart'
     show createDefaultCut, defaultCutCanvasSize, importedCut;
 import '../../services/import/import_layer_spot.dart';
 import '../../services/import/media_import_planner.dart';
-import '../../services/project_lookup.dart' show projectLayerIdValues;
 import 'cut_placement.dart';
-import 'layer_id_mint.dart';
 import 'session_roles.dart';
 
 /// The file an import lands, and what it is called where another project
@@ -165,22 +162,20 @@ class ImportArrival {
 /// pictures once it has laid them (🗣️I-120-Q29).
 typedef ImportLanded = ({Map<LayerId, Map<FrameId, FrameId>> picturedPanels});
 
-/// The gate every media-file import passes, the id mint it passes it
-/// with, and the one landing both destinations go through.
+/// The gate every media-file import passes, and the one landing both
+/// destinations go through.
 class ImportLanding {
   ImportLanding({
     required ProjectAccess project,
     required SelectionAccess selection,
     required FrameIds frameIds,
     required TimelineAccess timeline,
-    required LayerIdMint layerIds,
     required bool Function(LayerId layerId) acceptsPlacedFrames,
     required CutPlacement placement,
   }) : _project = project,
        _selection = selection,
        _frameIds = frameIds,
        _timeline = timeline,
-       _layerIds = layerIds,
        _acceptsPlacedFrames = acceptsPlacedFrames,
        _placement = placement;
 
@@ -188,13 +183,10 @@ class ImportLanding {
   final SelectionAccess _selection;
   final FrameIds _frameIds;
   final TimelineAccess _timeline;
-  final LayerIdMint _layerIds;
   final CutPlacement _placement;
 
   /// Which rows take dropped frames — the session's one answer.
   final bool Function(LayerId layerId) _acceptsPlacedFrames;
-
-  int _importCutSequence = 0;
 
   /// The last spot a file landed at and the one the next file of the same
   /// drop takes ([ImportLayerSpot.following]).
@@ -273,7 +265,7 @@ class ImportLanding {
     if (cut == null) {
       return null;
     }
-    final id = _layerIds.mint();
+    final id = LayerId.minted();
     _project.historyManager.execute(
       plannedAddLayerCommand(
         repository: _project.repository,
@@ -353,7 +345,7 @@ class ImportLanding {
           targetCut?.canvasSize ??
           _project.activeCutOrNull?.canvasSize ??
           defaultCutCanvasSize,
-      mint: idMint(),
+      mint: const ImportIdMint.ofTheRun(),
       source: source,
       displayName:
           file.named ??
@@ -364,41 +356,6 @@ class ImportLanding {
       projectFps: _project.repository.requireProject().fps,
       spot: spot,
       mark: mark,
-    );
-  }
-
-  ImportIdMint idMint() {
-    // ONE scan for the whole batch. An import mints an id per layer and per
-    // cut it brings in, and scanning the project inside each of those turns
-    // a 200-layer PSD landing in a heavy project into 200 walks of every
-    // layer in it. The snapshot stays correct because the counters only
-    // climb: an id minted a moment ago is not in this set, and it is not
-    // reachable again either.
-    final usedLayerIds = projectLayerIdValues(
-      _project.repository.requireProject(),
-    );
-    final usedCutIds = {
-      for (final track
-          in _project.repository.requireProject().tracksOfEveryTimeline)
-        for (final cut in track.cuts) cut.id.value,
-    };
-    return ImportIdMint(
-      nextLayerId: () => _layerIds.mint(usedIds: usedLayerIds),
-      // Through the MINT. A formatter stood beside it that read the count
-      // without advancing it, and calling that left the wall clock as the
-      // only thing telling two cels apart — and an import mints a whole
-      // layer inside one clock tick. Every cel of that layer came out with
-      // the SAME id, which is not "cels that look alike": it is one drawing
-      // exposed N times. A 10-drawing layer arrived as one drawing. The
-      // formatter is gone since 2026-09-26 (`run_id_mint.dart`).
-      nextFrameId: _frameIds.mintFrameId,
-      nextCutId: () {
-        _importCutSequence = firstUnusedIndex(
-          (index) => usedCutIds.contains('import-cut-$index'),
-          firstIndex: _importCutSequence + 1,
-        );
-        return CutId('import-cut-$_importCutSequence');
-      },
     );
   }
 
@@ -645,7 +602,7 @@ class ImportLanding {
     final row =
         free ??
         Layer(
-          id: _layerIds.mint(),
+          id: LayerId.minted(),
           name: nextSeLayerName(track.seLayers),
           frames: const [],
           timeline: const {},

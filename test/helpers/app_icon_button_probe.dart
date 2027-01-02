@@ -137,14 +137,14 @@ extension AppIconButtonProbe on WidgetTester {
   );
 }
 
-/// `find.byIcon` and `find.text` for the rail's buttons: a [RailGlyphButton]
-/// draws its glyph itself and holds no [Icon] or [Text] to find.
+/// `find.byIcon` for the rail's buttons: a [RailGlyphButton]
+/// draws its glyph itself and holds no [Icon] to find.
 extension RailGlyphFinders on CommonFinders {
   /// The rail faces wearing [icon].
   Finder railIcon(IconData icon) => byWidgetPredicate(
     (widget) => widget is RailGlyphButton && switch (widget.glyph) {
       RailIconGlyph(icon: final worn) => worn == icon,
-      RailTextGlyph() => false,
+      RailLayersGlyph() => false,
     },
   );
 
@@ -157,14 +157,6 @@ extension RailGlyphFinders on CommonFinders {
       RailGlyphButton(glyph: RailIconGlyph(icon: final IconData? worn)) =>
         worn == icon,
       _ => false,
-    },
-  );
-
-  /// The rail faces wearing the word [text].
-  Finder railText(String text) => byWidgetPredicate(
-    (widget) => widget is RailGlyphButton && switch (widget.glyph) {
-      RailTextGlyph(text: final worn) => worn == text,
-      RailIconGlyph() => false,
     },
   );
 

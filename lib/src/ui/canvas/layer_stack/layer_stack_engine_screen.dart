@@ -96,6 +96,53 @@ final class EngineStackScreen {
     );
   }
 
+  /// Lays [frame] as [compose] does the first time — as [composeOver] does,
+  /// where [over] says what over —, a part at a time: the chains a hold is
+  /// to keep ([GpuComposite.runAChain]), as many at once as [pace] says,
+  /// then the rest, each part once the GPU is through with the one before
+  /// it and [next] was asked what of it goes now. Ends with whether it was laid: false where [next] gave it
+  /// up, nothing on this screen — what its chains put meanwhile stays held
+  /// in [holds] for [standing], and laying it again runs none of those.
+  ///
+  /// 🚨WHAT THE GPU WAS HANDED IT RUNS TO ITS END, WHOEVER COMES (card
+  /// on-the-tablet-a-stroke-soon-after-another-waits-behind-a-blurred-cuts-
+  /// frames, 2026-12-29 — 관제: 「흐림만의 규칙이 아니라 미리 만드는 그림
+  /// 전부가 토막마다 손을 묻는 것으로」). ↩️A frame made ahead was one
+  /// composite handed whole (H59 B2, 11-17): of a cut with two blurred rows,
+  /// 143–243 ms of the Galaxy Tab S9+'s GPU, all of it ahead of the stroke
+  /// that began under it.
+  Future<bool> composeByParts(
+    StackedFrame frame, {
+    required NextPart Function() next,
+    required PartsPace pace,
+    ({EngineStackScreen film, Rect fresh})? over,
+    EngineChainHolds? holds,
+    Object? standing,
+  }) {
+    final under = over?.film._screen;
+    final fresh = under == null ? null : over!.fresh;
+    final laid = _plannedByParts(
+      frame,
+      _composite,
+      _letters,
+      maskOf: _range.of,
+      holds: holds,
+      standing: standing,
+      within: fresh,
+      next: next,
+      pace: pace,
+      run: (pool, plan, world) {
+        final kept = _screenOver(world);
+        _lays.made(null);
+        return under == null
+            ? kept.compose(pool, plan, _edgesOf(world))
+            : kept.composeOver(under, pool, plan, _edgesOf(fresh!));
+      },
+    );
+    _range.settle();
+    return laid;
+  }
+
   /// [frame]'s rows planned ([_planned]) and handed to [lay] with the kept
   /// frame — made again over the world the frame holds where it is not the
   /// one kept: what [lay] ends by. Its chains' puts are held in [holds], if
@@ -295,6 +342,9 @@ final class EngineStackScreen {
   /// a picture as the view it is shot through lands, what is laid at its
   /// edge as that picture, and what stands for the painters' planes fitted
   /// as they paint them.
+  ///
+  /// [ants] lie over all of it, and are drawn again by themselves
+  /// ([_Stacked._antsAgain]).
   static void showStack(
     List<ScreenStackPart> parts,
     GpuSurface target,
@@ -304,8 +354,11 @@ final class EngineStackScreen {
     (int, int, int, int)? holding,
     GpuSurface? last,
     GpuSheets Function(GpuEngine engine)? sheetsOn,
+    AntsOver? ants,
   }) {
-    final stack = _Stacked(size, devicePixelRatio, corner)..lay(parts);
+    final stack = _Stacked(size, devicePixelRatio, corner)
+      ..lay(parts)
+      ..layOver(ants);
     // Asked of the whole stack, not of a group in it: a unit's planes are
     // laid before its picture (`CanvasTrackStackView`).
     if (stack._screens.isEmpty) {
@@ -334,20 +387,23 @@ final class EngineStackScreen {
       MeasurementMode.compositeVariant.value,
     );
     final sheets = sheetsOn?.call(composite.engine);
-    for (final rect in drawn) {
+    for (final rects in drawn) {
       GpuScreen.showStack(
         composite,
         target,
         stack._steps,
-        rect: rect,
+        rects: rects,
         sheets: sheets,
+        over: stack._over,
       );
     }
     // A move of its own uncovers texels it draws: a show that drew none
     // moved none, or took the frame before as it is.
     if (drawn.isNotEmpty) {
       // For the frame statistics ([ScreenAsked]).
-      ScreenAsked.shown(_asked(moved, drawn, stack.scale, stack.mode));
+      ScreenAsked.shown(
+        _asked(moved, [...drawn.flattened], stack.scale, stack.mode),
+      );
     }
     target.kept = stack.keptAs(held);
   }
@@ -524,7 +580,26 @@ typedef _ShownOn = ({
   List<_Through> carried,
   Object shape,
   (int, int, int, int) held,
+  _AntsOn? ants,
 });
+
+/// The ants a target shows over its stack: which — [says] another where
+/// they lie otherwise —, and the squares of it they lie on.
+typedef _AntsOn = ({Object says, List<SquaresMet> squares});
+
+/// The ants [all] over what a target shows ([EngineStackScreen.showStack]),
+/// as [view] lays them on the app's canvas, [phase] along their march.
+///
+/// ⛔No [ScreenStackPart]: they lie over the stack and are none of its
+/// shape — a line that moves is drawn again where it was and where it is, and
+/// the stack under it stands.
+final class AntsOver {
+  const AntsOver(this.all, {required this.view, required this.phase});
+
+  final List<Ants> all;
+  final CanvasViewport view;
+  final double phase;
+}
 
 /// What a target shows of frames laid one over another
 /// ([EngineStackScreen.showStack]), bottom to top.
@@ -583,6 +658,23 @@ final class StackedQuad extends ScreenStackPart {
   final CanvasViewport viewport;
   final PictureLanding landing;
   final bool onTheGrid;
+}
+
+/// [argb] (`0xAARRGGBB`) over the whole target but the quadrilateral
+/// [corners] of the canvas [viewport] shows, landed as [landing] says: what
+/// a camera view dims past the camera's frame (`cameraDim`).
+final class StackedAllBut extends ScreenStackPart {
+  const StackedAllBut(
+    this.corners,
+    this.argb, {
+    required this.viewport,
+    required this.landing,
+  });
+
+  final StackCorners corners;
+  final int argb;
+  final CanvasViewport viewport;
+  final PictureLanding landing;
 }
 
 /// [parts] laid together and then over what is under them at [opacity],
@@ -697,6 +789,11 @@ final class _Stacked {
   /// Whether a part lies in the target's own cells ([StackChecker]).
   bool _anchored = false;
 
+  /// The ants over it all ([layOver]) as the engine takes them, and as a
+  /// target is told it shows them: none where there are none.
+  GpuLines? _over;
+  _AntsOn? _ants;
+
   /// The composite the show runs on: its first screen's — every screen of
   /// a stack is of one engine's pictures.
   GpuComposite get composite => _screens.first.of._composite;
@@ -706,6 +803,34 @@ final class _Stacked {
   double get scale => _scale!;
   double? _scale;
   GpuSampling get mode => _screens.first.through.mode;
+
+  /// Lays [ants] over what is laid.
+  void layOver(AntsOver? ants) {
+    if (ants == null || ants.all.isEmpty) {
+      return;
+    }
+    final AntsOver(:all, :view, :phase) = ants;
+    final on = (
+      view: view,
+      scale: devicePixelRatio,
+      corner: corner,
+      size: size,
+    );
+    final laid = [for (final each in all) each.laid(on: on)];
+    _over = GpuLines(
+      [for (final each in laid) each.turns],
+      half: AntsStrip.aPixel * devicePixelRatio / 2,
+      period: antsDashes.period * devicePixelRatio,
+      on: antsDashes.on * devicePixelRatio,
+      from: phase * devicePixelRatio,
+      light: gpuColourOf(0xFFFFFFFF),
+      dark: gpuColourOf(antsColour.toARGB32()),
+    );
+    _ants = (
+      says: (ByList(all), on, phase),
+      squares: [for (final each in laid) ...each.squares],
+    );
+  }
 
   /// Lays [parts], bottom to top.
   void lay(List<ScreenStackPart> parts) {
@@ -726,6 +851,15 @@ final class _Stacked {
             _cornersOn(corners, viewport, landing, onTheGrid: onTheGrid),
             paint,
           );
+        case StackedAllBut(
+          :final corners,
+          :final argb,
+          :final viewport,
+          :final landing,
+        ):
+          final at = _cornersOn(corners, viewport, landing);
+          _steps.add(GpuShowAllBut(at.corners, gpuColourOf(argb)));
+          _shape.add((#allBut, argb, at.shape));
         case StackedGroup(:final parts, :final opacity, :final within):
           _steps.add(const GpuShowOpen());
           _shape.add(#open);
@@ -787,7 +921,9 @@ final class _Stacked {
         _shape.add((#colour, at.shape, argb));
       case StackChecker(:final light, :final dark, :final cell):
         _anchored = true;
-        _shape.add((#checker, at.shape, light, dark, cell));
+        // From where the view's corner stands: a view made smaller may keep
+        // every camera on its texel, and its cells begin elsewhere.
+        _shape.add((#checker, at.shape, light, dark, cell, corner));
     }
   }
 
@@ -894,8 +1030,13 @@ final class _Stacked {
 
   /// What a target holding the stack over its texels [held] is told
   /// ([GpuSurface.kept]).
-  _ShownOn keptAs((int, int, int, int) held) =>
-      (screens: _screens, carried: _carried, shape: _told, held: held);
+  _ShownOn keptAs((int, int, int, int) held) => (
+    screens: _screens,
+    carried: _carried,
+    shape: _told,
+    held: held,
+    ants: _ants,
+  );
 
   /// The stack's shape ([_shape]), laid.
   late final _ShapeOf _told = _ShapeOf([_anchored, ..._shape]);
@@ -907,20 +1048,21 @@ final class _Stacked {
   /// ([_serving]), or holds it panned and the frame before's serves it with
   /// fewer texels to draw, of what the frame before's does ([lent]), by
   /// nothing too; none where neither does —, the texels it draws then,
-  /// [left, top,
-  /// right, bottom) each, and those it holds after. [holding] alone,
+  /// [left, top, right, bottom) each — those of one show none over another
+  /// ([GpuScreen.showStack]) —, and those it holds after. [holding] alone,
   /// unless one of the two holds this stack through these cameras or
   /// their own panned. Through these cameras, the texels that read a tile
   /// made again since, or held otherwise by a screen shown in the place of
   /// the one held ([_shownOtherwise]), within what that one holds — no
   /// more held then. Panned, what it does not hold once moved ([_outside])
   /// — what a pan uncovers, and what a show through another camera left of
-  /// it — and those that read such a tile: all of it held then.
+  /// it — and those that read such a tile: all of it held then. And either
+  /// way those the ants lie on, or lay ([_antsAgain]).
   /// Nothing drawn where none of these is.
   ({
     (int, int)? moved,
     bool lent,
-    List<(int, int, int, int)> drawn,
+    List<List<(int, int, int, int)>> drawn,
     (int, int, int, int) held,
   })
   toShow(Object? kept, Object? last, (int, int, int, int) holding) {
@@ -949,7 +1091,9 @@ final class _Stacked {
       (null, null) => (
         moved: null,
         lent: false,
-        drawn: [if (fromX < toX) holding],
+        drawn: [
+          if (fromX < toX) [holding],
+        ],
         held: holding,
       ),
     };
@@ -961,7 +1105,7 @@ final class _Stacked {
   ({
     (int, int)? moved,
     bool lent,
-    List<(int, int, int, int)> drawn,
+    List<List<(int, int, int, int)>> drawn,
     (int, int, int, int) held,
   })
   _showFrom(
@@ -969,12 +1113,13 @@ final class _Stacked {
       (int, int) by,
       (int, int, int, int)? changed,
       (int, int, int, int) held,
+      _AntsOn? ants,
     })
     serving, {
     required bool lent,
   }) {
     final (columns, rows) = size;
-    final (:by, :changed, held: (left, top, right, bottom)) = serving;
+    final (:by, :changed, held: (left, top, right, bottom), :ants) = serving;
     final (dx, dy) = by;
     // Its own, where they lie: nothing to move.
     final still = !lent && dx == 0 && dy == 0;
@@ -990,33 +1135,70 @@ final class _Stacked {
         lent: lent,
         drawn: [
           if (within case (final fromX, _, final toX, _) when fromX < toX)
-            within,
+            [within],
+          ..._antsAgain(ants, by, stillHeld),
         ],
         held: stillHeld,
       );
     }
+    final whole = (0, 0, columns, rows);
     return (
       moved: by,
       lent: lent,
-      drawn: [..._outside(stillHeld, size), ?changed],
-      held: (0, 0, columns, rows),
+      drawn: [
+        for (final rect in _outside(stillHeld, size)) [rect],
+        if (changed != null) [changed],
+        ..._antsAgain(ants, by, whole),
+      ],
+      held: whole,
     );
+  }
+
+  /// The texels of [within] drawn again for the ants, a show's each, on a
+  /// target that shows them as [were], moved [by]: the squares they lay on
+  /// and those they lie on now — none where they lie as they did.
+  List<List<(int, int, int, int)>> _antsAgain(
+    _AntsOn? were,
+    (int, int) by,
+    (int, int, int, int) within,
+  ) {
+    final now = _ants;
+    if (were?.says == now?.says) {
+      return const [];
+    }
+    final (before, after) = (were?.squares ?? const [], now?.squares ?? const []);
+    // Moved, a square lies on no other's own: each kind by a show of its own.
+    final shows = by == (0, 0)
+        ? [
+            SquaresMet.boxesOf([...before, ...after]),
+          ]
+        : [SquaresMet.boxesOf(before, by: by), SquaresMet.boxesOf(after)];
+    return [
+      for (final boxes in shows)
+        if ([
+          for (final box in boxes)
+            if (_within(box, within) case final met when met.$1 < met.$3) met,
+        ]
+            case final met when met.isNotEmpty)
+          met,
+    ];
   }
 
   /// What a target that says it holds [kept] ([GpuSurface.kept]) serves
   /// this stack's show with: the whole texels every camera of it moves by
   /// to this one's ([_movedBy]) — one for them all —, the texels that read
   /// a tile any of its screens shows otherwise than the one that target
-  /// holds in its place ([_shownOtherwise]), null where none does, and the
-  /// texels it holds — null where it serves none: nothing known of it,
-  /// another stack, a camera that is not its own panned by those texels,
-  /// one panned off the target, a screen behind by more lays than are kept
-  /// apart, one the engine does not tell apart from the one held in its
-  /// place, or a pan of what lies in the target's own cells.
+  /// holds in its place ([_shownOtherwise]), null where none does, the
+  /// texels it holds and the ants it shows — null where it serves none:
+  /// nothing known of it, another stack, a camera that is not its own panned
+  /// by those texels, one panned off the target, a screen behind by more
+  /// lays than are kept apart, one the engine does not tell apart from the
+  /// one held in its place, or a pan of what lies in the target's own cells.
   ({
     (int, int) by,
     (int, int, int, int)? changed,
     (int, int, int, int) held,
+    _AntsOn? ants,
   })?
   _serving(Object? kept) {
     if (kept is! _ShownOn ||
@@ -1067,7 +1249,7 @@ final class _Stacked {
       }
       changed = changed == null ? texels : _round(changed, texels);
     }
-    return (by: by!, changed: changed, held: kept.held);
+    return (by: by!, changed: changed, held: kept.held, ants: kept.ants);
   }
 }
 
@@ -1275,9 +1457,8 @@ List<(int, int, int, int)> _outside(
 }
 
 /// How many texels [boxes] cover, each [left, top, right, bottom) — those
-/// two of them cover counted twice: what a show draws ([toShow]'s), whose
-/// boxes lie apart.
-int _texels(List<(int, int, int, int)> boxes) => boxes.fold(
+/// two of them cover counted twice, for two of [toShow]'s shows draw them.
+int _texels(List<List<(int, int, int, int)>> shows) => shows.flattened.fold(
   0,
   (sum, box) => sum + (box.$3 - box.$1) * (box.$4 - box.$2),
 );
@@ -1546,6 +1727,135 @@ T _planned<T>(
         rows.keeps(null);
       }
       holds?.settleOnce(done, standing: standing);
+    }
+  });
+}
+
+/// What of a frame laid a part at a time goes to the engine now
+/// ([EngineStackScreen.composeByParts]).
+enum NextPart {
+  /// The next part, and it is asked again once that is through.
+  one,
+
+  /// All that is left, in one: someone waits for it.
+  rest,
+
+  /// None: it is given up, or gives way to another.
+  none,
+}
+
+/// How much of a frame laid a part at a time goes to the engine at once
+/// ([EngineStackScreen.composeByParts]): what it takes [a part] at most to
+/// be through with, as the last ones took — one step of it, a chain or the
+/// laying of them all, where they take longer.
+///
+/// 🔬A STEP EACH TIME COST THE QUICK GPU WHAT THE SLOW ONE NEEDS (main PC
+/// under other work, 2026-12-29, a page of 1920×1080 under n blurred rows,
+/// handed whole and a step at a time, 80 frames each): 12.5 → 16.0 ms a
+/// frame at one row, 17.2 → 27.6 at two, 27.0 → 45.5 at six — some 3 ms a
+/// part for its end to be heard and the next to be handed, the GPU still.
+/// There a whole frame is through within a picture or two of the screen's.
+/// 🔢The part is 브러시/렌더링's to pick (no rule of the user's): 16 ms,
+/// one picture of a 60 Hz screen, which is what a pen that comes down may
+/// wait for what was handed ahead of it.
+final class PartsPace {
+  PartsPace({required this.part});
+
+  /// How long a part may take.
+  final Duration part;
+
+  /// What one step took of late, in microseconds — none before the first.
+  double? _each;
+
+  /// How many steps go at once now.
+  int get atOnce => switch (_each) {
+    null => 1,
+    final each => math.max(1, part.inMicroseconds ~/ math.max(1, each)),
+  };
+
+  /// [steps] handed at once took [so] long.
+  void took(int steps, Duration so) {
+    final each = so.inMicroseconds / steps;
+    _each = switch (_each) {
+      null => each,
+      final before => (before + each) / 2,
+    };
+  }
+}
+
+/// [frame] planned as [_planned] plans one laid whole — no row of it drawn
+/// live, its plan kept by none —, its chains run a part at a time and then
+/// [run], as [next] says ([EngineStackScreen.composeByParts]): over the
+/// world, or [within] of it. Its tiles stay where the plan reads them, and
+/// the plan, till it ends.
+Future<bool> _plannedByParts(
+  StackedFrame frame,
+  GpuComposite composite,
+  EngineLetters letters, {
+  required GpuMask Function(FloodFillRegion cover) maskOf,
+  required EngineChainHolds? holds,
+  required Object? standing,
+  required Rect? within,
+  required NextPart Function() next,
+  required PartsPace pace,
+  required Future<void> Function(GpuPool pool, GpuPlan plan, Rect world) run,
+}) {
+  final stages = FxPluginStages.recording;
+  final ledger = EngineTileLedger.instance;
+  return ledger.heldTill((hold) async {
+    final through = Completer<void>();
+    _FramePlan? planned;
+    try {
+      try {
+        planned = _FramePlan.anew(
+          _FrameReading(frame._painter),
+          (
+            composite: composite,
+            letters: letters,
+            maskOf: maskOf,
+            holds: holds,
+            reads: null,
+          ),
+          hold,
+          stages,
+        );
+      } finally {
+        // In the turn that named them: another plan names its own in the
+        // next ([EngineChainHolds.settleOnce]).
+        holds?.settleOnce(through.future, standing: standing);
+      }
+      final _FramePlan(:plan, :world, :chainsToRun) = planned;
+      FrameKernelsToCome.throwIfNamedBy(plan, composite);
+      final pool = ledger.pool;
+      final extent = _edgesOf(within ?? world);
+      final watch = Stopwatch()..start();
+      var left = chainsToRun;
+      var part = next();
+      // The laying of them all is a step of the last part.
+      while (part == NextPart.one && pace.atOnce <= left) {
+        final steps = pace.atOnce;
+        watch.reset();
+        await Future.wait([
+          for (var step = 0; step < steps; step += 1)
+            composite.runAChain(pool, plan, extent),
+        ]);
+        pace.took(steps, watch.elapsed);
+        left -= steps;
+        part = next();
+      }
+      if (part == NextPart.none) {
+        return false;
+      }
+      watch.reset();
+      await (stages != null && stages.aRoundComesAfter
+          // On no screen, as [EngineStackScreen._laid] has it.
+          ? composite.runChains(pool, plan, _edgesOf(world))
+          : run(pool, plan, world));
+      pace.took(left + 1, watch.elapsed);
+      return true;
+    } finally {
+      planned?.plan.free();
+      through.complete();
     }
   });
 }

@@ -7,6 +7,7 @@ import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_timeline.dart';
@@ -145,7 +146,7 @@ void main() {
     s.timelineVerbs.duplicateTimeline(
       newTimelineIn(
         before,
-        rowA: s.layerIds.mint(),
+        rowA: LayerId.minted(),
         canvasSize: s.requireActiveCut.canvasSize,
       ).id,
       '',

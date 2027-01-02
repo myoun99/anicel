@@ -43,11 +43,11 @@ class EditorDockHost extends StatelessWidget {
     required this.layout,
     required this.dockId,
     required this.tabResolver,
-    required this.draggingTab,
-    required this.canAcceptTab,
+    required this.inHand,
+    required this.canAccept,
     required this.onTabSelected,
-    required this.onTabMoved,
-    required this.onTabDragChanged,
+    required this.onPanelsDropped,
+    required this.onLifted,
     this.flash,
     this.compact = false,
     this.chromeless = false,
@@ -60,13 +60,13 @@ class EditorDockHost extends StatelessWidget {
   final String dockId;
   final EditorPanelTab Function(String tabId) tabResolver;
 
-  /// The tab currently in flight anywhere in the workspace (null = none).
-  final ValueListenable<EditorPanelTabDragData?> draggingTab;
+  /// What is in flight anywhere in the workspace (null = nothing).
+  final ValueListenable<PanelsInHand?> inHand;
 
-  final bool Function(EditorPanelTabDragData data) canAcceptTab;
+  final bool Function(PanelsInHand data) canAccept;
   final ValueChanged<String> onTabSelected;
-  final void Function(EditorPanelTabDragData data, int insertIndex) onTabMoved;
-  final ValueChanged<EditorPanelTabDragData?> onTabDragChanged;
+  final void Function(PanelsInHand data, int insertIndex) onPanelsDropped;
+  final ValueChanged<PanelsInHand?> onLifted;
 
   /// The workspace's reveal-flash channel (UI-R17 #5), threaded to the
   /// panel shell.
@@ -129,12 +129,12 @@ class EditorDockHost extends StatelessWidget {
           tabs: tabs,
           activeTabId: activeTabId,
           onTabSelected: onTabSelected,
-          canAcceptTab: canAcceptTab,
-          onTabMoved: onTabMoved,
-          onTabDragChanged: onTabDragChanged,
+          canAccept: canAccept,
+          onPanelsDropped: onPanelsDropped,
+          onLifted: onLifted,
           // The sill's own controls stand down while anything is in flight,
           // so the strip goes back to being landing area.
-          draggingTab: draggingTab,
+          inHand: inHand,
           collapsed: collapsed,
           flash: flash,
         ),
@@ -148,8 +148,8 @@ class EditorDockDropZone extends StatelessWidget {
     super.key,
     required this.dockId,
     required this.axis,
-    required this.draggingTab,
-    required this.canAcceptTab,
+    required this.inHand,
+    required this.canAccept,
     required this.onDropped,
     this.expandToFill = false,
   });
@@ -162,9 +162,9 @@ class EditorDockDropZone extends StatelessWidget {
   final String dockId;
 
   final Axis axis;
-  final ValueListenable<EditorPanelTabDragData?> draggingTab;
-  final bool Function(EditorPanelTabDragData data) canAcceptTab;
-  final ValueChanged<EditorPanelTabDragData> onDropped;
+  final ValueListenable<PanelsInHand?> inHand;
+  final bool Function(PanelsInHand data) canAccept;
+  final ValueChanged<PanelsInHand> onDropped;
   final bool expandToFill;
 
   static const double thickness = 26;
@@ -264,14 +264,14 @@ class EditorDockDropZone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return ValueListenableBuilder<EditorPanelTabDragData?>(
-      valueListenable: draggingTab,
+    return ValueListenableBuilder<PanelsInHand?>(
+      valueListenable: inHand,
       builder: (context, dragging, _) {
-        final eligible = dragging != null && canAcceptTab(dragging);
+        final eligible = dragging != null && canAccept(dragging);
         if (!eligible) {
           return _reservedFootprint(context, colorScheme);
         }
-        return DragTarget<EditorPanelTabDragData>(
+        return DragTarget<PanelsInHand>(
           onAcceptWithDetails: (details) => onDropped(details.data),
           builder: (context, candidateData, rejectedData) {
             final hovered = candidateData.isNotEmpty;

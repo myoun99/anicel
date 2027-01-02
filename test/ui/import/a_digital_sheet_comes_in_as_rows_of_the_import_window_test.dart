@@ -45,6 +45,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_canvas_whose_frame_is_told.dart' show aCanvasToldOf;
 import '../../helpers/a_session_of_painted_rows.dart'
     show redOfCel, standUpTheCanvasOn;
 import '../../helpers/cloud_placeholder.dart';
@@ -2205,6 +2206,41 @@ void main() {
         reason: 'and the cut keeps its own way of writing its number',
       );
       expect(session.requireActiveCut.name, '012');
+    });
+
+    testWidgets('🚨…and there though the canvas is drawing that cut still, for '
+        'which a hand\'s way into it waits', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2']);
+      final session = await open(
+        tester,
+        [...pictures, writeXdts('c012.xdts', twelve)],
+        cuts: [
+          timed('1', [('1', 24)]),
+          cut('012', [
+            row('B', [('1', 24)]),
+          ]),
+        ],
+        before: (session) {
+          // The canvas's screen draws the cut's first frame for as long as
+          // the files are read, and past it. ⛔Not its picture held back: the
+          // app makes that in the time a small file takes, and the cut is
+          // open by the time its rows go in — a race the test won.
+          aCanvasToldOf(session).drawnAhead = [];
+          session.standsWithItsPicture.shownBy(Object());
+          session.selectCut(cutNamed(session, '012').id);
+          expect(session.requireActiveCut.name, '1', reason: '⛔premise');
+          session.selectFrameIndex(0);
+          expect(session.standsWithItsPicture.cutWaitedFor, isNull);
+        },
+      );
+      await import(tester);
+      expect(cutsOf(session), {
+        '1 24': ['A [0+24 1]'],
+        '012 12': [
+          'B [0+24 1]',
+          'A [0+6 1, 6+6 2] 1 2',
+        ],
+      });
     });
 
     testWidgets('…and they stay where the person sends the sheet: on the open '

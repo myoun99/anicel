@@ -251,6 +251,28 @@ layers: layers,
     );
   });
 
+  testWidgets('🎯nor is one a button on a folder that rides the base itself', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      grid(
+        layers: [
+          layer('base'),
+          createFolderLayer(
+            id: const LayerId('f'),
+            name: 'BOOK',
+          ).copyWith(attachedToLayerId: const LayerId('base')),
+        ],
+        onToggleAttachSynced: (_) {},
+      ),
+    );
+    expect(find.named('timeline-layer-attach-arrow-f'), findsOneWidget);
+    expect(
+      tester.widget(find.named('timeline-layer-attach-arrow-f')),
+      isNot(isA<RailGlyphButton>()),
+    );
+  });
+
   testWidgets('an ORGANIZER folder points the SAME way in both orientations '
       '— its direction is stack order, and the horizontal rail is handed a '
       'REVERSED list (R10 R3)', (tester) async {

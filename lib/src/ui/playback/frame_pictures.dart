@@ -333,6 +333,7 @@ class FramePictures implements PlaybackPictures {
     required this.pageOf,
     this.treeStamp,
     this.cutStoodIn,
+    this.framesInFlight,
     this.line,
     QuietTurns? quietTurns,
   }) : quietTurns = quietTurns ?? QuietTurns.instance {
@@ -367,6 +368,10 @@ class FramePictures implements PlaybackPictures {
   /// read once for as long as it stays ([_standing]). Null where the host
   /// cannot say so — then every reading stacks the frame anew.
   final Object Function()? treeStamp;
+
+  /// Whether a hand moves a frame now — a value dragged, a slider — as each
+  /// of its steps is asked for ([giveUpWhatNobodyWaitsFor]).
+  final bool Function()? framesInFlight;
 
   /// The cut the session stands in — the one cut whose frames' trees read
   /// more than their cut: the track's SE rows join its frames alone, and
@@ -1355,14 +1360,30 @@ class FramePictures implements PlaybackPictures {
     DemandedPicture picture, {
     required bool Function() shouldAbort,
     Object? canvas,
-  }) => _make(
-    () => nodes,
-    picture,
-    shouldAbort: shouldAbort,
-    due: () => true,
-    shownNow: true,
-    canvas: canvas,
-  );
+  }) {
+    giveUpWhatNobodyWaitsFor();
+    return _make(
+      () => nodes,
+      picture,
+      shouldAbort: shouldAbort,
+      due: () => true,
+      shownNow: true,
+      canvas: canvas,
+    );
+  }
+
+  /// Has the frame on its way given up where nobody waits for it any more
+  /// ([EngineFramePictureStore.giveUpTheUnwanted]) — asked as a screen asks
+  /// for another, and as a hand lets a value go ([framesInFlight]).
+  ///
+  /// ⛔Not while the hand moves it: the value it stands on is another by the
+  /// time any picture of it is made, and given up at each none would ever be
+  /// seen. What was begun is shown as it comes.
+  void giveUpWhatNobodyWaitsFor() {
+    if (!(framesInFlight?.call() ?? false)) {
+      store.giveUpTheUnwanted();
+    }
+  }
 
   /// 🚨THE PICTURE A PANEL IS CUT FROM (F-533-Q8, 유저 2026-11-05: 「프레임
   /// 그림에서 잘라 쓴다」 · 「최대한 하나로 통합」): the frame [nodes] stack for

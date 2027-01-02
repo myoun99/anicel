@@ -176,6 +176,10 @@ flutter:
         - asset: assets/fonts/BIZUDPGothic-Regular.ttf
         - asset: assets/fonts/BIZUDPGothic-Bold.ttf
           weight: 700
+    # The app's own icons, made from their drawings by tool/icon_font.
+    - family: Anicel Icons
+      fonts:
+        - asset: assets/fonts/AnicelIcons.ttf
     - family: Nanum Gothic
       fonts:
         - asset: assets/fonts/NanumGothic-Regular.ttf

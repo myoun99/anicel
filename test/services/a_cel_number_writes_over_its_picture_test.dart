@@ -20,7 +20,6 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/rgba_color.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
-import 'package:anicel/src/models/timeline_repeat.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import 'package:anicel/src/services/playback/cut_frame_composite_signature.dart';
@@ -75,8 +74,8 @@ void main() {
         duration: 1,
         name: frameName,
       ),
-      // A cel after it: the one at frame 0 is no row's last (F-735 — that
-      // writes 「end」 after its number).
+      // A number after it: the one at frame 0 is not the row's last (F-781 —
+      // that writes 「end」 under it).
       Frame(id: const FrameId('g'), duration: 1, name: '2'),
     ],
     timeline: {
@@ -361,8 +360,8 @@ void main() {
     );
   });
 
-  test('🗣️F-735 (유저 2026-12-20): the row\'s last cel writes end after its '
-      'number, and its head ring round it', () {
+  test('the row\'s last number writes end under it (F-781), and its head ring '
+      'round it (F-735)', () {
     CelNumberLetters lettersAt(Layer layer, int frameIndex) => preorderNodes(
       planCutFrameCompositeTree(
         cut: cutOf(layer),
@@ -371,8 +370,11 @@ void main() {
       ),
     ).whereType<_Number>().single.letters;
     final row = drawing(effects: [number('n')]);
-    expect(lettersAt(row, 0).text, 'A1');
-    expect(lettersAt(row, 4).text, 'A2end');
+    expect((lettersAt(row, 0).text, lettersAt(row, 0).under), ('A1', null));
+    expect(
+      (lettersAt(row, 4).text, lettersAt(row, 4).under),
+      ('A2', (holdIn: null)),
+    );
     final ringed = row.copyWith(
       frames: [
         for (final frame in row.frames)
@@ -386,33 +388,27 @@ void main() {
     ));
   });
 
-  test('🗣️F-735: a held cel\'s film tree writes the sheet\'s hold word in the '
-      'notation picked now, kept trees too', () {
+  test('the only number\'s film tree writes the sheet\'s hold word in the '
+      'notation picked now, kept trees too (F-735)', () {
     addTearDown(
       () => AppLanguageSettings.settings.value = const AppLanguageSettings(),
     );
-    final held = rederiveRunBehaviors(
+    final cut = cutOf(
       drawing(effects: [number('n')]).copyWith(
         timeline: {
-          0: const TimelineExposure.drawing(
-            FrameId('f'),
-            length: 4,
-            endEdge: TimelineRunEdgeMark(mode: TimelineRunEdgeMode.hold),
-          ),
+          0: const TimelineExposure.drawing(FrameId('f'), length: 4),
         },
       ),
-      drawnFrameCount: 24,
     );
-    final cut = cutOf(held);
     CelNumberLetters read() => preorderNodes(filmTreeOf(cut, 0))
         .whereType<CompositeCelNumber<CutFrameCompositeRow>>()
         .single
         .letters;
-    expect((read().text, read().holdIn), ('A1', AppLanguage.ja));
+    expect((read().text, read().under), ('A1', (holdIn: AppLanguage.ja)));
     AppLanguageSettings.settings.value = const AppLanguageSettings(
       notationLanguage: AppLanguage.ko,
     );
-    expect((read().text, read().holdIn), ('A1', AppLanguage.ko));
+    expect((read().text, read().under), ('A1', (holdIn: AppLanguage.ko)));
   });
 
   test('unkeyed, the letters stand where a row stands at rest — the '

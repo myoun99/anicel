@@ -3,15 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../models/bitmap_surface.dart';
-import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/cel_photo.dart';
-import '../../models/viewport_point.dart';
 import '../../models/brush_edit_session_state.dart';
 import '../../services/brush_stroke_commit_data.dart';
+import '../../services/canvas_flood_fill.dart';
+import '../../services/canvas_read_source.dart';
 import '../../services/guide_stroke_input.dart' show ShiftLine;
 import '../../services/canvas_selection_paint_clip.dart';
 import '../../services/canvas_selection_region.dart';
+import '../../services/canvas_selection_shape.dart';
 import '../../services/selection_clip.dart';
 import '../../services/commands/brush_stroke_history_command.dart';
 import '../../services/history_manager.dart';
@@ -21,70 +22,32 @@ import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/canvas_press.dart'
     show canvasPenTailAction, canvasPressDraws;
 import '../canvas/canvas_touch_contacts.dart' show CanvasTouchContacts;
+import '../canvas/content_gradient_scope.dart';
 import '../canvas/draw_through_transform.dart';
 import '../canvas/interactive_brush_edit_canvas_view.dart';
+import '../canvas/shape_show.dart';
+import '../canvas/text/cel_text_tool.dart' show CelTextCel;
 import '../canvas/picture_up_view.dart' show PaperViews;
 import '../canvas/stroke_in_flight.dart';
-import '../canvas/view_hand.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../playback/frame_picture_view.dart' show LiveCelScreen;
 import '../session/sheet_photo_hold.dart';
 import '../sheet_painting.dart' show SheetDeviceGrid;
 import '../widgets/cursor_notice.dart' show cursorNotices;
+import '../widgets/followed.dart';
+import 'sheet_fill.dart';
 import 'sheet_image_cache.dart' show SheetImageLookup;
+import 'sheet_ink_marks.dart';
+import 'sheet_marks_seat.dart';
+import 'sheet_ink_strokes.dart';
 import 'sheet_photo_boxes.dart';
 import 'sheet_photos.dart' show SheetPhotosPainter;
+import 'sheet_last_stroke.dart';
+import 'sheet_reads.dart';
 import 'sheet_shape_targets.dart';
 import 'sheet_stroke_across.dart';
+import 'sheet_view_hands.dart';
 import 'sheet_windows.dart';
-
-/// Each ink window's live stroke, by window — the one its view writes into
-/// ([SheetInkLayer]) and its screen shows ([SheetInkScreens]); a picture's
-/// is its own ([SheetPictureWindow.overlay]). Held by the sheet's host,
-/// above both: let go with it, after every view and screen under it (the
-/// conte's pictures' law, `ConteTabHost._strokes`).
-final class SheetInkStrokes {
-  final Map<String, ActiveStrokeOverlayModel> _byWindow = {};
-
-  /// [window]'s stroke — made the first time it is asked for.
-  ActiveStrokeOverlayModel of(SheetWindow window) =>
-      window.overlay ??
-      _byWindow.putIfAbsent(window.id, ActiveStrokeOverlayModel.new);
-
-  void dispose() {
-    for (final stroke in _byWindow.values) {
-      stroke.dispose();
-    }
-    _byWindow.clear();
-  }
-}
-
-/// Holds a sheet's strokes ([SheetInkStrokes]) for the life of the paper
-/// it stands over, handed to [builder] — the views that write them and the
-/// screens that show them both under it, so the strokes are let go after
-/// every one of them.
-class SheetInkStrokesHold extends StatefulWidget {
-  const SheetInkStrokesHold({super.key, required this.builder});
-
-  final Widget Function(BuildContext context, SheetInkStrokes strokes)
-  builder;
-
-  @override
-  State<SheetInkStrokesHold> createState() => _SheetInkStrokesHoldState();
-}
-
-class _SheetInkStrokesHoldState extends State<SheetInkStrokesHold> {
-  final SheetInkStrokes _strokes = SheetInkStrokes();
-
-  @override
-  void dispose() {
-    _strokes.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(context, _strokes);
-}
 
 /// 🚨★★★A SHEET'S INK AS IT SHOWS, THE BRUSH ON OR OFF (F-215, 유저
 /// 2026-10-01: 「허용 on하면 칸 잉크는 선명해지고 살짝오른쪽이동 … 대체
@@ -156,15 +119,17 @@ class SheetInkScreens extends StatefulWidget {
 
 class _SheetInkScreensState extends State<SheetInkScreens> {
   /// Each window's cel as its screen shows it, by window — the painter
-  /// kept while the window's surface is the one it was made over: one
-  /// handed anew is a frame stood anew on its screen.
-  final Map<String, ({BitmapSurface over, BitmapSurfacePainter painter})>
-  _painters = {};
+  /// kept while it paints what it was made of ([SheetInkStrokes.paintedOn]):
+  /// one handed anew is a frame stood anew on its screen.
+  final Map<String, BitmapSurfacePainter> _painters = {};
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) => ListenableBuilder(
-      listenable: widget.inkChanges,
+      listenable: Listenable.merge([
+        widget.inkChanges,
+        widget.strokes.heldMoved,
+      ]),
       builder: (context, _) => _screens(context, box.biggest),
     ),
   );
@@ -259,20 +224,11 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
     ({Rect shows, Size panel}) at,
     Set<String> showing,
   ) {
-    final kept = _painters[window.id];
-    // By its cel too: a painter draws its own cel's row and no other's.
-    final painter =
-        kept != null &&
-            identical(kept.over, surface) &&
-            kept.painter.lineage == window.key.cel
-        ? kept.painter
-        : BitmapSurfacePainter(
-            surface: surface,
-            overlayModel: widget.strokes.of(window),
-            showTransparentBackground: false,
-            lineage: window.key.cel,
-          );
-    _painters[window.id] = (over: surface, painter: painter);
+    final painter = _painters[window.id] = widget.strokes.paintedOn(
+      window,
+      surface,
+      kept: _painters[window.id],
+    );
     showing.add(window.id);
     final (:shows, :panel) = at;
     return Positioned.fromRect(
@@ -384,6 +340,9 @@ class SheetInkLayer extends StatefulWidget {
     required this.inkChanges,
     required this.strokes,
     required this.anEditMayBegin,
+    this.beforeLanding,
+    this.textCelOf,
+    this.reads,
     this.imageFor,
     this.imageRepaint,
     this.photoHold,
@@ -421,10 +380,23 @@ class SheetInkLayer extends StatefulWidget {
   final void Function(SheetWindow window, BrushStrokeCommitData strokeData)
   onStrokeCommitted;
 
+  /// Told a step is landing on a window's cel, before it does and in the
+  /// same step — where what it lands in is made or named (the conte's
+  /// block). Null where every cel stands already.
+  final ValueChanged<SheetWindow>? beforeLanding;
+
+  /// A window's cel, for a text — null in a host that sets none, and where
+  /// its picture would not read.
+  final CelTextCel? Function(SheetWindow window)? textCelOf;
+
   /// Whether a mark on [window]'s cel may begin — asked by a press that
   /// would draw there, a stroke's or a shape's (`aSheetEditMayBegin`). Null
   /// where nothing refuses.
   final bool Function(SheetWindow window)? anEditMayBegin;
+
+  /// What the bucket and the eyedropper read of the sheet — null on one no
+  /// tool reads.
+  final SheetReads? reads;
 
   /// What says the surfaces of [windows] moved — a stroke, an undo, a redo,
   /// a restored file ([SheetInkController]).
@@ -458,7 +430,59 @@ class SheetInkLayer extends StatefulWidget {
 }
 
 class _SheetInkLayerState extends State<SheetInkLayer>
-    implements SheetStrokeGround {
+    implements SheetMarksSeat {
+  /// What its panel's tools find and mark here.
+  late final SheetMarksOnTheInk _marks = SheetMarksOnTheInk(this);
+
+  @override
+  RenderBox? get box => switch (mounted ? context.findRenderObject() : null) {
+    final RenderBox box when box.hasSize => box,
+    _ => null,
+  };
+
+  @override
+  CanvasViewport get viewport => widget.viewport;
+
+  @override
+  BrushToolState get tool => widget.brushToolState.value;
+
+  @override
+  SheetReads? get reads => widget.reads;
+
+  @override
+  SheetImageLookup? get photoFiles => widget.imageFor;
+
+  @override
+  Listenable get inkChanges => widget.inkChanges;
+
+  @override
+  CelTextCel? textCelOf(SheetWindow window) => widget.textCelOf?.call(window);
+
+  @override
+  void beforeLanding(SheetWindow window) => widget.beforeLanding?.call(window);
+
+  @override
+  SheetInkStrokes get strokes => widget.strokes;
+
+  @override
+  double get paperScale => _shapeTargets?.paperScale ?? 1;
+
+  @override
+  SelectionClip? keepsAt(List<SheetWindow> windows, int index) =>
+      _marks.keepsAt(windows, index);
+
+  /// What [window] keeps of a stroke begun on it now — nothing of one
+  /// begun outside what is selected.
+  SelectionClip _keepsNow(SheetWindow window) =>
+      keepsAt(widget.windows, widget.windows.indexOf(window)) ??
+      SelectionClip.outline(_nowhere);
+
+  static final _nowhere = CanvasSelectionRegion.shape(
+    CanvasSelectionShape.rect(left: 0, top: 0, right: 0, bottom: 0),
+  );
+
+  void _tellMarks() => _shapeTargets?.inkMoved();
+
   /// The windows whose view has the stroke in flight.
   final Set<String> _stroking = <String>{};
 
@@ -467,12 +491,27 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   /// ([HistoryGestures.open]).
   HistoryLine? _stroke;
 
-  /// Each window's view's hand for a shape (F-420), counted: a view built
-  /// anew comes up before the one it replaces goes down, and the one going
-  /// down must not take the new one's away ([ViewHand] — this count came
-  /// first; the main canvas panel's, which took the last word, lost its
-  /// shapes for a session, F-419).
-  final Map<String, ViewHand<ShapeShow>> _shapeShows = {};
+  /// What each window's view holds up.
+  final SheetViewHands _hands = SheetViewHands();
+
+  /// What a hand holds over the sheet, landed for a save — the stroke in
+  /// flight, a fill let go of, the text its panel holds — and what of it is
+  /// still worked out.
+  Future<void>? _landForASave() {
+    final coming = [
+      ..._hands.landForASave(),
+      ?_shapeTargets?.landsText?.call(),
+    ];
+    return coming.isEmpty ? null : Future.wait(coming);
+  }
+
+  /// The last stroke drawn here, for 확정 to lay again.
+  late final SheetLastStroke _last = SheetLastStroke(
+    ground: this,
+    underWay: () => _stroke != null,
+    history: () => widget.history,
+    commit: _lay,
+  );
 
   /// Each window's line Shift holds past a stroke ([ShiftLine], I-121) —
   /// its own, as its view draws in its own cel. Each asks whether Shift is
@@ -495,6 +534,53 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     () => SheetStrokeAcross(from: window.id, ground: this),
   );
 
+  /// Each window's fill past itself, as [_across] its stroke's.
+  final Map<String, SheetFillAcross> _fillsAcross = {};
+
+  SheetFillAcross _fillAcrossFrom(SheetWindow window) =>
+      _fillsAcross.putIfAbsent(
+        window.id,
+        () => SheetFillAcross(from: window.id, seat: this),
+      );
+
+  @override
+  List<SheetWindow> get fillWindows => _everyWindowOf(widget);
+
+  static List<SheetWindow> _everyWindowOf(SheetInkLayer layer) =>
+      layer.reads?.windows() ?? layer.windows;
+
+  @override
+  ShapeShow? showOn(SheetWindow window) => _hands.shapeOf(window.id).now;
+
+  @override
+  GradientRangeHold? holdOn(SheetWindow window) =>
+      _hands.rangeOf(window.id).now;
+
+  @override
+  GradientRangeHold? get heldRange => _hands.heldRange;
+
+  @override
+  void asOneStep(VoidCallback landings) =>
+      widget.history.runAsOneStep(BrushStrokeHistoryCommand.label, landings);
+
+  FloodFillOptions get _fillOptions => tool.fillOptions;
+
+  /// 🗣️유저 2026-12-30 (sheets-ink-takes-the-canvas-tools-Q2): 「그림칸
+  /// 안에서 칠하는거랑 밖에서 칠하는건 나누는게 좋을듯」 — one pressed in a
+  /// picture stays its canvas's, and one read as the layer stops at every
+  /// picture's edge. An outline the hand drew reads nothing: it covers what
+  /// it was drawn over, as a stroke does — and so the shape tool's inside.
+  @override
+  bool fillReaches(SheetWindow window, {required SheetWindow from}) =>
+      switch (widget.brushToolState.value.tool) {
+        CanvasTool.fillShape || CanvasTool.shape => true,
+        CanvasTool.fill =>
+          from is SheetInkWindow &&
+              (window is SheetInkWindow ||
+                  _fillOptions.source == CanvasReadSource.display),
+        _ => false,
+      };
+
   @override
   List<SheetWindow> get strokeWindows => widget.windows;
 
@@ -513,25 +599,79 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   @override
   void refuse(String why) => cursorNotices.show(why);
 
-  /// The answer this layer gives it — one closure, so the layer takes back
-  /// the answer it gave and no other.
-  late final ContentShapeTarget? Function(Offset global) _shapeAnswer =
-      _shapeTargetAt;
+  /// Whether the bucket pours here, as the windows were last built with it:
+  /// the one thing of the brush a window is built from (H40 ②).
+  late bool _fills = _fillsNow;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final targets = SheetShapeScope.maybeOf(context);
-    if (!identical(targets, _shapeTargets)) {
-      _shapeTargets?.stopAnswering(_shapeAnswer);
-      _shapeTargets = targets
-        ?..answerWith(_shapeAnswer, takes: _photoTakesPressAt);
+  /// It reads the sheet, so ink over what is not read — a viewer's page —
+  /// takes none: its panel moves the page under it (`inkTakesTool`).
+  bool get _fillsNow =>
+      widget.brushToolState.value.tool == CanvasTool.fill &&
+      widget.reads != null;
+
+  void _hearTool() {
+    if (widget.brushToolState.value.tool != CanvasTool.eyedropper) {
+      _marks.forgetColours();
+    }
+    if (_fills != _fillsNow) {
+      setState(() => _fills = _fillsNow);
     }
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.brushToolState.addListener(_hearTool);
+    widget.imageRepaint?.addListener(_marks.forgetColours);
+    widget.inkChanges.addListener(_tellMarks);
+    widget.history.holds(_landForASave);
+  }
+
+  @override
+  void didUpdateWidget(SheetInkLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _last.windowsMoved(_everyWindowOf(oldWidget));
+    if (!identical(oldWidget.history, widget.history)) {
+      oldWidget.history.letsGo(_landForASave);
+      widget.history.holds(_landForASave);
+    }
+    if (!identical(oldWidget.inkChanges, widget.inkChanges)) {
+      oldWidget.inkChanges.removeListener(_tellMarks);
+      widget.inkChanges.addListener(_tellMarks);
+    }
+    if (!identical(oldWidget.imageRepaint, widget.imageRepaint)) {
+      oldWidget.imageRepaint?.removeListener(_marks.forgetColours);
+      widget.imageRepaint?.addListener(_marks.forgetColours);
+    }
+    if (!identical(oldWidget.brushToolState, widget.brushToolState)) {
+      oldWidget.brushToolState.removeListener(_hearTool);
+      widget.brushToolState.addListener(_hearTool);
+      _fills = _fillsNow;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = SheetShapeScope.maybeOf(context);
+    _last.slot = scope?.lastStroke;
+    _shapeTargets = followed(
+      _shapeTargets,
+      scope?.targets,
+      leaves: (targets) => targets.stopAnswering(_marks),
+      joins: (targets) => targets.answerWith(_marks),
+    );
+  }
+
+  @override
   void dispose() {
-    _shapeTargets?.stopAnswering(_shapeAnswer);
+    widget.brushToolState.removeListener(_hearTool);
+    widget.imageRepaint?.removeListener(_marks.forgetColours);
+    widget.inkChanges.removeListener(_tellMarks);
+    _shapeTargets?.stopAnswering(_marks);
+    widget.strokes.shows(null);
+    widget.history.letsGo(_landForASave);
+    _last.gone();
     for (final line in _shiftLines.values) {
       line.letGo();
     }
@@ -541,12 +681,16 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     super.dispose();
   }
 
-  /// Whether the tool in hand lays strokes in the windows — the painting
-  /// tools (F-420). Under the shape tool the canvas's own drag takes the
-  /// press; under any other the press moves the sheet, and no window may
-  /// lay the brush's stroke for a tool that is not the brush.
+  /// Whether the tool in hand marks through the windows' own views — the
+  /// painting tools (F-420), the bucket, and whatever holds a range for its
+  /// gradient, which the next press drags. Under the shape tool the canvas's
+  /// own drag takes the press; under any other the press moves the sheet,
+  /// and no window may lay the brush's stroke for a tool that is not the
+  /// brush.
   bool get _takesStrokes =>
-      canvasToolPaints(widget.brushToolState.value.tool);
+      canvasToolPaints(widget.brushToolState.value.tool) ||
+      _fillsNow ||
+      heldRange != null;
 
   /// The photos' boxes, asked whether a press is theirs.
   final _photoBoxes = GlobalKey();
@@ -555,7 +699,8 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   /// one they give the pointer (I-97-Q3: 「어느 도구든」). A tool's layer
   /// over the sheet stands aside for it, as the brush's view does under
   /// them.
-  bool _photoTakesPressAt(Offset global) {
+  @override
+  bool isAPhotosPress(Offset global) {
     final boxes = _photoBoxes.currentContext?.findRenderObject();
     return boxes is RenderBox &&
         boxes.hasSize &&
@@ -565,54 +710,15 @@ class _SheetInkLayerState extends State<SheetInkLayer>
         );
   }
 
-  /// What takes a shape whose press lands at [global]: the view of the
-  /// window on top there, as it would take a stroke started there,
-  /// and a point on the screen on its cel. Null off every window, on a
-  /// window that refuses the pen — which says why, as it does to a stroke —
-  /// and on one whose cel may not be marked ([SheetInkLayer.anEditMayBegin]).
-  ContentShapeTarget? _shapeTargetAt(Offset global) {
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) {
-      return null;
-    }
-    final at = box.globalToLocal(global);
-    final window = sheetInkOwnerAt(widget.windows, _paperOf(at));
-    if (window == null) {
-      return null;
-    }
-    if (window.refusal != null) {
-      _refuseAt(at);
-      return null;
-    }
-    if (!mayMark(window)) {
-      return null;
-    }
-    final show = _shapeShows[window.id]?.now;
-    return show == null
-        ? null
-        : (
-            show: show,
-            onTheCel: (global) =>
-                _onTheCel(window, box.globalToLocal(global)),
-          );
-  }
-
-  /// [position], a point of this layer, on [window]'s cel — the way a
-  /// press there reaches its view: back through the view's laying
-  /// ([SheetWindow.viewLaidBy]) and its viewport. Null where the laying
-  /// has no way back.
-  CanvasPoint? _onTheCel(SheetWindow window, Offset position) {
-    var inView = position;
-    if (window.viewLaidBy(widget.viewport) case final laid?) {
-      final back = Matrix4.tryInvert(laid);
-      if (back == null) {
-        return null;
-      }
-      inView = MatrixUtils.transformPoint(back, position);
-    }
-    return window
-        .inkViewport(widget.viewport)
-        .viewportToCanvas(ViewportPoint(x: inView.dx, y: inView.dy));
+  /// The panel's gradient line as [window]'s view drags it.
+  GradientLine _gradientLineOn(SheetWindow window, ContentGradientScope line) {
+    RenderBox box() => context.findRenderObject()! as RenderBox;
+    return ContentGradientLine(
+      line,
+      global: (point) => box().localToGlobal(viewport.shownOf(window, point)),
+      onTheCel: (global) =>
+          viewport.onTheCelOf(window, box().globalToLocal(global)),
+    );
   }
 
   void _windowStroking(String id, {required bool active}) {
@@ -635,9 +741,28 @@ class _SheetInkLayerState extends State<SheetInkLayer>
 
   /// The stroke [window] took, confined to [keeps] of its surface as it
   /// stands NOW — the canvas selection's funnel — or whole where the window
-  /// keeps it all.
+  /// keeps it all. The last drawing action from here on, as one with what
+  /// else lands in its step.
   @override
   void land(
+    SheetWindow window,
+    SelectionClip keeps,
+    BrushStrokeCommitData strokeData,
+  ) {
+    if (_put(window, keeps, strokeData) case final landed?) {
+      _last.landed(window, landed);
+    }
+  }
+
+  @override
+  void put(
+    SheetWindow window,
+    SelectionClip keeps,
+    BrushStrokeCommitData laid,
+  ) => _put(window, keeps, laid);
+
+  /// What of [strokeData] landed — null for nothing.
+  BrushStrokeCommitData? _put(
     SheetWindow window,
     SelectionClip keeps,
     BrushStrokeCommitData strokeData,
@@ -648,20 +773,22 @@ class _SheetInkLayerState extends State<SheetInkLayer>
       surface: celOf(window),
     );
     if (landed != null) {
-      widget.onStrokeCommitted(window, landed);
+      _lay(window, landed);
     }
+    return landed;
   }
 
-  /// [position], a point of this layer, on the paper.
-  Offset _paperOf(Offset position) {
-    final viewport = widget.viewport;
-    return (position - Offset(viewport.panX, viewport.panY)) / viewport.zoom;
+  /// [stroke] laid in [window]'s cel, that cel made first where there is
+  /// none — each time: an undo takes away the one a stroke made.
+  void _lay(SheetWindow window, BrushStrokeCommitData stroke) {
+    beforeLanding(window);
+    widget.onStrokeCommitted(window, stroke);
   }
 
   /// Whether a press at [position], a point of this layer, is [window]'s:
   /// it is the window on top there ([sheetInkOwnerAt]).
   bool _owns(SheetWindow window, Offset position) => identical(
-    sheetInkOwnerAt(widget.windows, _paperOf(position)),
+    sheetInkOwnerAt(widget.windows, viewport.paperOf(position)),
     window,
   );
 
@@ -679,16 +806,6 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     }
   }
 
-  /// The refusal of the window a press at [position] lands on, at the
-  /// cursor — the canvas's notice for a press on an empty cell it may not
-  /// fill.
-  void _refuseAt(Offset position) {
-    if (sheetInkOwnerAt(widget.windows, _paperOf(position))?.refusal
-        case final refusal?) {
-      refuse(refusal);
-    }
-  }
-
   /// A window taken away mid-stroke never reports the stroke's end, and
   /// the pen would stay down for good. After the frame: this runs during
   /// build, and the flag's listeners rebuild widgets.
@@ -696,10 +813,9 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   /// A window gone takes its hand for a shape with it too, once no view of
   /// it holds one up — and its line.
   void _releaseWindowsGone(Set<String> mountedIds) {
-    _shapeShows.removeWhere(
-      (id, hand) => hand.now == null && !mountedIds.contains(id),
-    );
+    _hands.releaseGone(mountedIds);
     _across.removeWhere((id, _) => !mountedIds.contains(id));
+    _fillsAcross.removeWhere((id, _) => !mountedIds.contains(id));
     _shiftLines.removeWhere((id, line) {
       if (mountedIds.contains(id)) {
         return false;
@@ -737,8 +853,7 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     final regions = sheetInkRegions(windows);
     final keeping = [
       for (var index = 0; index < windows.length; index += 1)
-        if (regions[index] case final region?)
-          (index: index, window: windows[index], region: region),
+        if (regions[index] != null) (index: index, window: windows[index]),
     ];
     _releaseWindowsGone({for (final entry in keeping) entry.window.id});
     // Where each shows its own (F-216) — what it keeps past the edges of
@@ -765,13 +880,13 @@ class _SheetInkLayerState extends State<SheetInkLayer>
               event,
               penTailActive: canvasPenTailAction() != null,
             )) {
-          _refuseAt(event.localPosition);
+          _marks.refuseAt(event.localPosition);
         }
       },
       child: Stack(
         children: [
-          for (final (:index, window: _, :region) in keeping)
-            Positioned.fill(child: _framed(context, shown[index], region)),
+          for (final (:index, window: _) in keeping)
+            Positioned.fill(child: _framed(context, shown[index])),
           // The photos over every window's brush (I-97-Q3): a press on one
           // is the photo's, and no stroke starts there.
           if (hold != null)
@@ -813,11 +928,7 @@ class _SheetInkLayerState extends State<SheetInkLayer>
 
   /// [shown]'s window in its frame: showing its own where [shown] says,
   /// hearing the presses it owns, its photos under its brush view.
-  Widget _framed(
-    BuildContext context,
-    SheetInkShown shown,
-    CanvasSelectionRegion region,
-  ) {
+  Widget _framed(BuildContext context, SheetInkShown shown) {
     final window = shown.window;
     return _InkWindowFrame(
       shows: shown.shows,
@@ -854,15 +965,15 @@ class _SheetInkLayerState extends State<SheetInkLayer>
             ),
           ),
           RepaintBoundary(
-            child: _laidAs(window, widget.viewport, _view(window, region)),
+            child: _laidAs(window, widget.viewport, _view(window)),
           ),
         ],
       ),
     );
   }
 
-  /// [window]'s brush view: a stroke it takes kept to [region] of its
-  /// surface.
+  /// [window]'s brush view: a stroke it takes kept to what the window
+  /// keeps of its surface ([_keepsNow]).
   ///
   /// The brush is read as it is, a pixel of its size a pixel of the
   /// surface — the canvas's own reading (유저 2026-09-30, H50: 「원본
@@ -871,8 +982,8 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   /// ↩️The conte's paper read it at the pictures' scale (F-217) while a
   /// stroke crossed from a picture onto the paper, and so scaled a brush
   /// drew too thin to hold together.
-  Widget _view(SheetWindow window, CanvasSelectionRegion region) {
-    final keeps = SelectionClip.outline(region);
+  Widget _view(SheetWindow window) {
+    final gradient = ContentGradientScope.maybeOf(context);
     return InteractiveBrushEditCanvasView(
       key: ValueKey<String>('${widget.keyPrefix}-ink-${window.id}'),
       celNow: () => celOf(window),
@@ -880,7 +991,7 @@ class _SheetInkLayerState extends State<SheetInkLayer>
       pictureId: window.key.pictureId,
       inputSettings: () => widget.brushToolState.value.toInputSettings(),
       viewport: window.inkViewport(widget.viewport),
-      selectionNow: () => keeps,
+      selectionNow: () => _keepsNow(window),
       anEditMayBegin: () => mayMark(window),
       // The sheet paper is painted below this stack; an opaque
       // background here would cover it.
@@ -891,15 +1002,24 @@ class _SheetInkLayerState extends State<SheetInkLayer>
       overlayModel: widget.strokes.of(window),
       paintsContent: false,
       // F-420: the shape tool's drag lands what it traced in this view.
-      shapeShow: _shapeShows.putIfAbsent(window.id, ViewHand.new),
+      shapeShow: _hands.shapeOf(window.id),
+      strokeLander: _hands.landerOf(window.id),
+      gradientRangeHold: _hands.rangeOf(window.id),
       shiftLine: _shiftLines.putIfAbsent(window.id, _aShiftLine),
       goesOn: _acrossFrom(window),
+      fillGoesOn: _fillAcrossFrom(window),
+      fillRangeAt: _fills && widget.reads != null
+          ? (point, symmetry) => _marks.fillRangeOn(window, point, symmetry)
+          : null,
+      fillsContinuously: () => _fillOptions.continuous,
+      fillGradient: gradient?.inHand,
+      gradientLine: gradient == null ? null : _gradientLineOn(window, gradient),
       onActiveStrokeChanged: (stroke) => _windowStroking(
         window.id,
         active: stroke != StrokeInFlight.none,
       ),
       onSourceStrokeCommitted: (strokeData) =>
-          land(window, keeps, strokeData),
+          land(window, _keepsNow(window), strokeData),
     );
   }
 }

@@ -38,6 +38,7 @@ void main() {
         case CompositeLeaf(payload: CanvasNameTagRow()):
           break;
         case CompositeGroup<CanvasStackRow>(:final children):
+        case CompositePassing<CanvasStackRow>(:final children):
         case CompositeAdjustment<CanvasStackRow>(:final children):
         case CompositeBackdropBlend<CanvasStackRow>(:final children):
         case CompositeClip<CanvasStackRow>(:final children):

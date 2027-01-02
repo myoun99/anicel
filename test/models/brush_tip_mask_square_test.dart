@@ -30,6 +30,36 @@ void main() {
     expect(mask.alpha, [0, 10, 0, 0, 20, 0, 0, 30, 0]);
   });
 
+  test('turned a quarter, its left side is on top — the smaller read of it '
+      'too', () {
+    final small = BrushTipMask.square(
+      id: 'tip',
+      pixels: Uint8List.fromList([9, 8]),
+      width: 1,
+      height: 2,
+    );
+    final large = BrushTipMask.square(
+      id: 'tip',
+      pixels: Uint8List.fromList([1, 2, 3, 4, 5, 6]),
+      width: 2,
+      height: 3,
+    );
+    final turned = BrushTipMask(
+      id: 'tip',
+      size: large.size,
+      width: large.width,
+      height: large.height,
+      alpha: large.alpha,
+      lesser: small,
+    ).turnedAQuarter;
+
+    expect((turned.width, turned.height), (3, 2));
+    expect(turned.picture, [5, 3, 1, 6, 4, 2]);
+    expect((turned.lesser!.width, turned.lesser!.height), (2, 1));
+    expect(turned.lesser!.picture, [8, 9]);
+    expect(turned.id, 'tip');
+  });
+
   test('a square is copied as it is', () {
     final mask = BrushTipMask.square(
       id: 'square',

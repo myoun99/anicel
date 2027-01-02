@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show immutable;
+
 import '../core/bounded_memo.dart';
+import 'brush_paper_levels.dart';
 
 /// Longest mask side kept when an imported image becomes a mask; larger
 /// sources are downscaled so the tip library stays a reasonable size on
@@ -58,27 +61,105 @@ final Float64List alphaByteOnUnit = Float64List.fromList([
 /// separable per-axis lattice, so anything that changed what a texel means
 /// at sample time would cost every textured brush its fast path.
 BrushTipMask brushTipMaskWithLevels(
-  BrushTipMask mask, {
-  bool invert = false,
-  double brightness = 0.0,
-  double contrast = 0.0,
-}) {
-  if (!invert && brightness == 0.0 && contrast == 0.0) {
-    return mask;
-  }
-  final scale = 1.0 + contrast.clamp(-1.0, 1.0);
-  final shift = brightness.clamp(-1.0, 1.0);
-  final adjusted = Uint8List(mask.alpha.length);
-  for (var index = 0; index < mask.alpha.length; index += 1) {
-    var coverage = mask.alpha[index] / 255.0;
-    if (invert) {
-      coverage = 1.0 - coverage;
+  BrushTipMask mask,
+  BrushMaskLevels levels,
+) => levels.areNeutral ? mask : _levelled(mask, levels.levelOf);
+
+/// How far a paper is spread about its own mean ([BrushPaperLevels.stressed]):
+/// the [density] it is laid at and its [mean], and whether it is laid by
+/// 通常, whose half goes to that mean.
+typedef BrushPaperStress = ({double density, double mean, bool overHalf});
+
+/// The mean of [mask]'s picture on 0..=1, whole bytes of it as Clip Studio
+/// takes it — a paper's own, before anything changes it.
+double brushPaperMeanOf(BrushTipMask mask) => _paperMeans[mask] ??= () {
+  var sum = 0;
+  for (var row = 0; row < mask.height; row += 1) {
+    for (var column = 0; column < mask.width; column += 1) {
+      sum += mask.alpha[row * mask.size + column];
     }
-    coverage = (coverage - 0.5) * scale + 0.5;
-    coverage = shift >= 0.0
-        ? coverage * (1.0 - shift)
-        : 1.0 - (1.0 - coverage) * (1.0 + shift);
-    adjusted[index] = (coverage * 255.0).round().clamp(0, 255);
+  }
+  return (sum ~/ (mask.width * mask.height)) / 255.0;
+}();
+
+final Expando<double> _paperMeans = Expando('brushPaperMean');
+
+/// What a brush makes of its paper: turned over ([invert]), its brightness
+/// and contrast [by] the law it came with, and spread about its mean
+/// ([stress]).
+@immutable
+class BrushMaskLevels {
+  const BrushMaskLevels({
+    this.invert = false,
+    this.brightness = 0.0,
+    this.contrast = 0.0,
+    this.by = BrushPaperLevels.scaled,
+    this.stress,
+  });
+
+  final bool invert;
+  final double brightness;
+  final double contrast;
+  final BrushPaperLevels by;
+  final BrushPaperStress? stress;
+
+  /// Whether they leave a paper as it is.
+  bool get areNeutral =>
+      !invert && brightness == 0.0 && contrast == 0.0 && stress == null;
+
+  /// What they make of one [coverage].
+  double levelOf(double coverage) {
+    final level = _lit(invert ? 1.0 - coverage : coverage);
+    final stress = this.stress;
+    if (stress == null) {
+      return level;
+    }
+    final mean = invert ? 1.0 - stress.mean : stress.mean;
+    final apart = 10.0 * stress.density * (level.clamp(0.0, 1.0) - mean);
+    return (mean + apart).clamp(0.0, 1.0) +
+        (stress.overHalf ? 0.5 - mean : 0.0);
+  }
+
+  double _lit(double coverage) {
+    final shift = brightness.clamp(-1.0, 1.0);
+    final spread = contrast.clamp(-1.0, 1.0);
+    if (by == BrushPaperLevels.scaled) {
+      final even = (coverage - 0.5) * (1.0 + spread) + 0.5;
+      return shift >= 0.0
+          ? even * (1.0 - shift)
+          : 1.0 - (1.0 - even) * (1.0 + shift);
+    }
+    // 📏In the order Clip Studio takes them, which turns with the contrast's
+    // sign: the brightness first under more, and the contrast under less.
+    return spread < 0.0
+        ? (coverage - 0.5) * (1.0 + spread) + 0.5 - shift / 2
+        : (coverage - shift / 2 - 0.5) / math.max(1.0 - spread, 1 / 255) + 0.5;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is BrushMaskLevels &&
+      other.invert == invert &&
+      other.brightness == brightness &&
+      other.contrast == contrast &&
+      other.by == by &&
+      other.stress == stress;
+
+  @override
+  int get hashCode => Object.hash(invert, brightness, contrast, by, stress);
+}
+
+BrushTipMask _levelled(
+  BrushTipMask mask,
+  double Function(double coverage) level,
+) {
+  final bytes = Uint8List.fromList([
+    for (var byte = 0; byte < 256; byte += 1)
+      (level(byte / 255.0) * 255.0).round().clamp(0, 255),
+  ]);
+  final adjusted = Uint8List(mask.alpha.length);
+  for (var index = 0; index < adjusted.length; index += 1) {
+    adjusted[index] = bytes[mask.alpha[index]];
   }
   final lesser = mask.lesser;
   return BrushTipMask(
@@ -87,14 +168,7 @@ BrushTipMask brushTipMaskWithLevels(
     width: mask.width,
     height: mask.height,
     alpha: adjusted,
-    lesser: lesser == null
-        ? null
-        : brushTipMaskWithLevels(
-            lesser,
-            invert: invert,
-            brightness: brightness,
-            contrast: contrast,
-          ),
+    lesser: lesser == null ? null : _levelled(lesser, level),
   );
 }
 
@@ -106,8 +180,8 @@ BrushTipMask brushTipMaskWithLevels(
 /// is what keeps it at one bake.
 ///
 /// The three cache questions, answered before it was written:
-/// ① The key is the WHOLE identity — the mask instance plus all three
-///    levels — so nothing can change without changing the key.
+/// ① The key is the WHOLE identity — the mask instance plus all that
+///    changes it — so nothing can change without changing the key.
 /// ② A miss costs exactly one bake, which is what the uncached call always
 ///    paid. No amplification.
 /// ③ It hangs off the mask itself, so an entry dies when its mask does and
@@ -122,12 +196,10 @@ BrushTipMask brushTipMaskWithLevels(
 /// ⚠️Neutral levels return the mask ITSELF and never touch the cache — the
 /// overwhelmingly common brush has no levels at all.
 BrushTipMask brushTipMaskWithCachedLevels(
-  BrushTipMask mask, {
-  bool invert = false,
-  double brightness = 0.0,
-  double contrast = 0.0,
-}) {
-  if (!invert && brightness == 0.0 && contrast == 0.0) {
+  BrushTipMask mask,
+  BrushMaskLevels levels,
+) {
+  if (levels.areNeutral) {
     return mask;
   }
   // A slider DRAG is a fresh value every frame and every one of them is a
@@ -135,21 +207,14 @@ BrushTipMask brushTipMaskWithCachedLevels(
   // behind afterwards.
   return _levelCache.resolve(
     mask,
-    (invert: invert, brightness: brightness, contrast: contrast),
-    () => brushTipMaskWithLevels(
-      mask,
-      invert: invert,
-      brightness: brightness,
-      contrast: contrast,
-    ),
+    levels,
+    () => brushTipMaskWithLevels(mask, levels),
   );
 }
 
 const int _levelsPerMaskLimit = 4;
 
-typedef _MaskLevels = ({bool invert, double brightness, double contrast});
-
-final BoundedMemoOn<_MaskLevels, BrushTipMask> _levelCache = BoundedMemoOn(
+final BoundedMemoOn<BrushMaskLevels, BrushTipMask> _levelCache = BoundedMemoOn(
   'brushTipMaskLevels',
   _levelsPerMaskLimit,
 );
@@ -241,6 +306,32 @@ class BrushTipMask {
     final lesser? when lesser.size >= size => lesser,
     _ => this,
   };
+
+  /// This picture turned a quarter, clockwise — as large, under the same
+  /// [id].
+  BrushTipMask get turnedAQuarter {
+    final own = picture;
+    final turned = BrushTipMask.square(
+      id: id,
+      width: height,
+      height: width,
+      pixels: Uint8List.fromList([
+        for (var x = 0; x < width; x += 1)
+          for (var y = height - 1; y >= 0; y -= 1) own[y * width + x],
+      ]),
+    );
+    final lesser = this.lesser;
+    return lesser == null
+        ? turned
+        : BrushTipMask(
+            id: id,
+            size: turned.size,
+            width: turned.width,
+            height: turned.height,
+            alpha: turned.alpha,
+            lesser: lesser.turnedAQuarter,
+          );
+  }
 
   /// The smaller there is of it.
   BrushTipMask get least => lesser ?? this;

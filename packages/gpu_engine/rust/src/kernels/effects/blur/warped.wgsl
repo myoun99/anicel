@@ -25,9 +25,12 @@
 // before the next ones: the patch turns over there, or is not near. Or that is
 // WARPED_BY_PIXEL, where the net lies over itself (`warped/lapped.rs`), and the
 // word after it how far on from its block's first place the pixels before the
-// next ones begin, row after row and six i32s each: where one is drawn from,
-// and the ways from there to the pixel beside it and to the one under it, 8192
-// to the pixel — or WARPED_FOLDED, that nothing is drawn on it.
+// next ones begin, row after row and eight words each: where one is drawn
+// from, and the ways from there to the pixel beside it and to the one under
+// it, 8192 to the pixel — or WARPED_FOLDED, that nothing is drawn on it —; and
+// how much of it is, of 65536, and how far on from that first place what the
+// rest of it is drawn from is told, as it is — 0 where nothing is: an edge of
+// the net goes through it.
 //
 // Needs round.wgsl before it.
 
@@ -72,6 +75,9 @@ struct WarpedPlace {
   across: vec2<i32>,
   down: vec2<i32>,
   drawn: bool,
+  // How much of the pixel that is, of 65536, and where the rest is told.
+  part: u32,
+  rest: u32,
 }
 
 // Where the pixel `own` of a block is drawn from, by its places 2^`bits`
@@ -100,19 +106,20 @@ fn warped_place(own: vec2<u32>, upper: u32, row: u32, bits: u32) -> WarpedPlace 
     warped_way(across, bits),
     warped_way(down, bits),
     table_word(upper + 2u) != WARPED_FOLDED,
+    65536u,
+    0u,
   );
 }
 
-// Where the pixel `own` of a block is drawn from, by those of its cell alone,
-// 2^`bits` a side from `first` on.
-fn warped_alone(own: vec2<u32>, first: u32, bits: u32) -> WarpedPlace {
-  let part = own & vec2<u32>((1u << bits) - 1u);
-  let at = first + 6u * ((part.y << bits) + part.x);
+// Where a pixel is drawn from that is told by itself, `at` that.
+fn warped_alone(at: u32) -> WarpedPlace {
   return WarpedPlace(
     warped_pair(at),
     warped_pair(at + 2u),
     warped_pair(at + 4u),
     table_word(at + 2u) != WARPED_FOLDED,
+    table_word(at + 6u),
+    table_word(at + 7u),
   );
 }
 
@@ -166,12 +173,21 @@ fn warped_at(at: vec2<i32>) -> vec4<u32> {
   let upper = known + cell.y * row + 6u * cell.x;
   var place: WarpedPlace;
   if (table_word(upper + 2u) == WARPED_BY_PIXEL) {
-    place = warped_alone(own, known + table_word(upper + 3u), bits);
+    let part = own & vec2<u32>((1u << bits) - 1u);
+    place = warped_alone(known + table_word(upper + 3u) + 8u * ((part.y << bits) + part.x));
   } else {
     place = warped_place(own, upper, row, bits);
   }
   if (!place.drawn) {
     return vec4<u32>(0u);
   }
-  return warped_drawn(place);
+  // The parts are 65536 in all, so this is 65535 · 65536 at most.
+  var sum = vec4<u32>(0u);
+  for (var sides = select(1u, 2u, place.rest != 0u); sides > 0u; sides = sides - 1u) {
+    sum += warped_drawn(place) * place.part;
+    if (sides > 1u) {
+      place = warped_alone(known + place.rest);
+    }
+  }
+  return (sum + 32768u) >> vec4<u32>(16u);
 }

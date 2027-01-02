@@ -6,6 +6,7 @@ import '../../models/canvas_viewport.dart';
 import '../../models/cut_id.dart';
 import '../../models/sheet_marks.dart';
 import '../../models/timesheet_ink_keys.dart';
+import '../../models/timesheet_words.dart';
 import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
@@ -14,8 +15,12 @@ import '../effective_device_pixel_ratio.dart';
 import '../playback/frame_picture_view.dart' show LiveCelScreen;
 import '../session/sheet_photo_hold.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
+import '../sheet/sheet_reads.dart';
 import '../sheet/sheet_ink_layer.dart';
+import '../sheet/sheet_ink_strokes.dart';
 import '../sheet/sheet_windows.dart';
+import '../text/app_face.dart' show appFaceOf;
+import 'paint_timesheet_page.dart';
 import 'timesheet_document_painter.dart';
 import 'timesheet_ink_controller.dart';
 
@@ -129,6 +134,7 @@ class TimesheetInkLayer extends StatelessWidget {
     required this.strokeActive,
     required this.strokes,
     required this.anEditMayBegin,
+    required this.words,
     this.imageFor,
     this.imageRepaint,
     this.photoHold,
@@ -154,6 +160,9 @@ class TimesheetInkLayer extends StatelessWidget {
   /// Forwarded to [SheetInkLayer.anEditMayBegin].
   final bool Function(SheetWindow window)? anEditMayBegin;
 
+  /// The words the sheet prints, as the tools that read it do.
+  final TimesheetWords words;
+
   /// Forwarded to [SheetInkLayer.imageFor] and [SheetInkLayer.imageRepaint].
   final SheetImageLookup? imageFor;
   final Listenable? imageRepaint;
@@ -161,14 +170,37 @@ class TimesheetInkLayer extends StatelessWidget {
   /// Forwarded to [SheetInkLayer.photoHold].
   final SheetPhotoHold? photoHold;
 
+  /// The pages as they show ([SheetInkLayer.reads]).
+  List<SheetPaperShown> _papers(TextStyle face) => [
+    for (final page in layout.pageIndexes)
+      (
+        paper: layout.pageRect(page),
+        of: (layout.document, page, words, face),
+        prints: (canvas, scale) => paintTimesheetPage(
+          canvas,
+          document: layout.document,
+          layout: layout,
+          pageIndex: page,
+          words: words,
+          face: face,
+          width: layout.pageRect(page).width * scale,
+          height: layout.pageRect(page).height * scale,
+          imageFor: imageFor,
+        ),
+      ),
+  ];
+
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => _windowsOver(box.biggest),
-  );
+  Widget build(BuildContext context) {
+    final face = appFaceOf(DefaultTextStyle.of(context).style);
+    return LayoutBuilder(
+      builder: (context, box) => _windowsOver(box.biggest, face),
+    );
+  }
 
   /// The layer for a [box] of the panel: windows for the pages on screen
   /// only ([timesheetInkWindowsOn]).
-  Widget _windowsOver(Size box) {
+  Widget _windowsOver(Size box, TextStyle face) {
     final windows = timesheetInkWindowsOn(
       layout: layout,
       cutId: cutId,
@@ -176,6 +208,19 @@ class TimesheetInkLayer extends StatelessWidget {
     );
     return SheetInkLayer(
       windows: windows,
+      reads: (
+        windows: () => windows,
+        windowsMeeting: (paper) => timesheetInkWindowsOn(
+          layout: layout,
+          cutId: cutId,
+          shown: paper,
+        ),
+        papers: () => _papers(face),
+        // The timesheet prints no picture to press on.
+        fillOnPicture: (_, _, _) async => null,
+        colourOnPicture: (_, _, _) => null,
+        cutOnPicture: (_, _, {required takeWhatItCuts}) => null,
+      ),
       keyPrefix: 'timesheet',
       viewport: viewport,
       brushToolState: brushToolState,
@@ -185,6 +230,7 @@ class TimesheetInkLayer extends StatelessWidget {
       anEditMayBegin: anEditMayBegin,
       strokes: strokes,
       sessionStateFor: (window) => controller.sessionStateFor(null, window.key),
+      textCelOf: (window) => controller.textCelOf(null, window.key),
       onStrokeCommitted: (window, strokeData) => controller.commitStroke(
         plane: null,
         key: window.key,

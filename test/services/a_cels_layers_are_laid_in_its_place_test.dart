@@ -27,11 +27,15 @@ import 'package:flutter_test/flutter_test.dart';
 typedef _Leaf = CompositeLeaf<CutFrameCompositeRow>;
 typedef _Group = CompositeGroup<CutFrameCompositeRow>;
 typedef _Clip = CompositeClip<CutFrameCompositeRow>;
+typedef _Passing = CompositePassing<CutFrameCompositeRow>;
 
 /// 유저 2026-12-29 (card a-cel-holds-layers-of-its-own): a cel's layers are
 /// laid where its row is, one over another — passing through it, a multiply
 /// in the cel reaching what lies below the cel, wherever the row has no
-/// strength, blend or fx of its own; one picture first where it has.
+/// blend or fx of its own; one picture first where it has. At a strength
+/// they are mixed with what lies below, by a folder, the cel and the row
+/// alike (card
+/// a-passing-folder-under-full-strength-loses-the-blends-inside).
 void main() {
   const paper = CanvasSize(width: 80, height: 60);
 
@@ -285,8 +289,9 @@ void main() {
         of([layer(2, blend: multiply)]),
         of([layer(2)], opacity: 0.5),
       ]) {
-        final (group, _) = onePicture(nodesOf(cut(layers, opacity: 0.5)));
-        expect(group.opacity, 0.5);
+        // Passed through, and mixed at the row's strength.
+        final node = nodesOf(cut(layers, opacity: 0.5)).single;
+        expect((node as CompositePassing).opacity, 0.5);
       }
     });
   });
@@ -318,6 +323,15 @@ void main() {
         [(2, 1.0, normal)],
       );
       expect(nodesOf(cut(of([layer(1), layer(2)], shown: false))), isEmpty);
+    });
+
+    test('and where none shows, a strength mixes nothing', () {
+      expect(
+        nodesOf(
+          cut(of([layer(1, shown: false)], opacity: 0.5), opacity: 0.5),
+        ),
+        isEmpty,
+      );
     });
 
     test('one that clips is cut by the one it stands on, and shows nowhere '
@@ -359,20 +373,25 @@ void main() {
         (2, 1.0, normal),
         (3, 1.0, normal),
       ]);
-      for (final laying in <CelLaying>[
-        laidPlain,
-        (
-          opacity: 0.5,
-          blendMode: LayerBlendMode.passThrough,
-          isVisible: true,
-          clipsToBelow: false,
-          layerColor: null,
+      final [_, group] = nodesOf(cut(of([layer(1), folder(laidPlain)])));
+      expect((group as _Group).opacity, 1);
+      expect(laid(group.children), [(2, 1.0, normal), (3, 1.0, normal)]);
+      final [_, mixed] = nodesOf(
+        cut(
+          of([
+            layer(1),
+            folder((
+              opacity: 0.5,
+              blendMode: LayerBlendMode.passThrough,
+              isVisible: true,
+              clipsToBelow: false,
+              layerColor: null,
+            )),
+          ]),
         ),
-      ]) {
-        final [_, group] = nodesOf(cut(of([layer(1), folder(laying)])));
-        expect((group as _Group).opacity, laying.opacity);
-        expect(laid(group.children), [(2, 1.0, normal), (3, 1.0, normal)]);
-      }
+      );
+      expect((mixed as _Passing).opacity, 0.5);
+      expect(laid(mixed.members), [(2, 1.0, normal), (3, 1.0, normal)]);
       expect(
         laid(
           nodesOf(
@@ -394,13 +413,42 @@ void main() {
       );
     });
 
-    test('a cel laid at half its strength, or in a blend, is one picture at '
-        'it', () {
+    test('a cel laid in a blend is one picture at its strength', () {
       final (group, blend) = onePicture(
         nodesOf(cut(of([layer(1), layer(2)], opacity: 0.5, blend: multiply))),
       );
       expect((group.opacity, blend), (0.5, multiply));
       expect(laid(group.children), [(1, 1.0, normal), (2, 1.0, normal)]);
+    });
+
+    test('at half the cel\'s strength, or its row\'s, or both, mixed at it',
+        () {
+      List<double> strengthsOver(
+        List<CompositeNode<CutFrameCompositeRow>> nodes,
+      ) => switch (nodes) {
+        [final _Passing mixed] => [
+          mixed.opacity,
+          ...strengthsOver(mixed.members),
+        ],
+        _ => [
+          for (final (_, strength, _) in laid(nodes)) strength,
+        ],
+      };
+      final layers = [layer(1), layer(2)];
+      expect(strengthsOver(nodesOf(cut(of(layers, opacity: 0.5)))), [
+        0.5,
+        1,
+        1,
+      ]);
+      expect(strengthsOver(nodesOf(cut(of(layers), opacity: 0.4))), [
+        0.4,
+        1,
+        1,
+      ]);
+      expect(
+        strengthsOver(nodesOf(cut(of(layers, opacity: 0.5), opacity: 0.4))),
+        [0.4, 0.5, 1, 1],
+      );
     });
   });
 
@@ -465,7 +513,8 @@ void main() {
       }
     });
 
-    test('on an onion ghost of the cel too, one picture at its strength', () {
+    test('on an onion ghost of the cel too, passed through at its strength',
+        () {
       final nodes = resolveCutFrameCompositeTree(
         cut: cut(of([layer(1), layer(2, color: red)])),
         frameIndex: 0,
@@ -478,7 +527,7 @@ void main() {
           ),
         ],
       );
-      final ghost = nodes.first as _Group;
+      final ghost = nodes.first as _Passing;
       expect(ghost.opacity, 0.4);
       expect(
         [
@@ -498,13 +547,32 @@ void main() {
     const both = [(1, 1.0, normal), (2, 0.5, normal)];
 
     test('its strength and blend once, and not on each', () {
-      for (final (opacity, blend) in [(0.5, normal), (1.0, multiply)]) {
+      for (final (opacity, blend) in [(0.5, multiply), (1.0, multiply)]) {
         final (group, laidIn) = onePicture(
           nodesOf(cut(two, opacity: opacity, blend: blend)),
         );
         expect((group.opacity, laidIn), (opacity, blend));
         expect(laid(group.children), both);
       }
+    });
+
+    test('laid alone, by a tint of its own — where its strength alone mixes '
+        'them', () {
+      List<CompositeNode<CelLayerAlone>> alone(int? tint) =>
+          celLaidAlone(two, (
+            opacity: 0.5,
+            blendMode: normal,
+            effects: const [],
+            tint: tint,
+          ));
+      final group = alone(0xffc80000).single;
+      expect(
+        ((group as CompositeGroup<CelLayerAlone>).tint, group.opacity),
+        (0xffc80000, 0.5),
+      );
+      final mixed = alone(null).single as CompositePassing<CelLayerAlone>;
+      expect(mixed.opacity, 0.5);
+      expect(mixed.members, hasLength(2));
     });
 
     test('and so for a row that clips to it, whatever its look', () {

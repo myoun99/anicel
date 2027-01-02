@@ -215,8 +215,8 @@ final _pen = const BrushShape().withCurve(
 ///
 /// Each stroke lands as the brush lays a stroke ([_withStrokeOverTurns]:
 /// piled up, then laid once at its opacity) inside its wall and no further,
-/// and the picture lands where it lies through [mask] ([_throughTheLayer]):
-/// its tiles the engine's alone.
+/// and the picture lands where it lies through the layer's alpha and
+/// [mask] ([_throughTheLayer]): its tiles the engine's alone.
 ///
 /// 🚨THE PICTURE IS NOT READ BACK (card
 /// a-clip-vector-layer-is-read-back-to-be-tiled-again, 관제 2026-11-15:
@@ -278,13 +278,13 @@ BitmapSurface _pictureOn(ClipCelTarget target) => BitmapSurface(
 );
 
 /// Test seam: called as a drawn layer's picture is about to land through
-/// its mask ([_throughTheLayer]) — where a device that goes is
+/// its alpha and mask ([_throughTheLayer]) — where a device that goes is
 /// one that went as the layer was drawn.
 @visibleForTesting
 void Function()? debugBeforeTheLayerLands;
 
 /// [drawn] — a layer's strokes as the engine laid them — landed where they
-/// lie through [layer]'s mask ([ClipLayerLandsAgain._landed]): a
+/// lie through [layer]'s alpha and mask ([ClipLayerLandsAgain._landed]): a
 /// tile of the cel's for each, the engine's alone, with no wait for the GPU,
 /// and [layer] kept with each as how it is made again.
 ///
@@ -315,7 +315,7 @@ Future<Map<TileCoord, BitmapTile>> _throughTheLayer(
 
 /// [tiles] — a layer's, landed on nothing — each told its ink with no wait
 /// for the GPU here ([EngineTileLedger.toldOf]), as a stroke's are at
-/// pen-up; one the layer's mask left no ink in is let go.
+/// pen-up; one the layer's alpha or its mask left no ink in is let go.
 ///
 /// 🚨WHAT IS NOT TOLD ITS INK IS READ BACK TO SAY IT, this isolate waiting:
 /// a cel's block asks whether the cel shows anything as a frame is built
@@ -350,7 +350,7 @@ Future<Map<TileCoord, BitmapTile>> _toldTheirInk(
   return inked;
 }
 
-/// A vector layer's landing through its mask, and that very
+/// A vector layer's landing through its alpha and mask, and that very
 /// landing made again ([LandsAgain]) on the engine the app stands on once
 /// the one it was made on is gone: the layer's strokes drawn again from
 /// [_bodies] as the import drew them ([_strokesOf] · [_withStroke]) and
@@ -387,12 +387,12 @@ final class ClipLayerLandsAgain implements LandsAgain {
     return landed = _landed(
       drawn,
       asks,
-      by: (pool, cel, picture, asked) => appGpuComposite.landOnItsWay(
+      by: (pool, cel, picture, asked, opacity) => appGpuComposite.landOnItsWay(
         pool,
         cel,
         picture,
         asked,
-        opacity: _whole,
+        opacity: opacity,
         mode: GpuBlend.normal,
         mask: plane,
         unput: unput,
@@ -401,13 +401,13 @@ final class ClipLayerLandsAgain implements LandsAgain {
     );
   }
 
-  /// [drawn] landed on [asks] by [by] — made again by [again] where given;
-  /// [drawn]'s tiles let go then
+  /// [drawn] landed on [asks] by [by] at the layer's alpha — made again by
+  /// [again] where given; [drawn]'s tiles let go then
   /// ([EngineTileLedger.retire]), as [_withStroke] lets go of what a stroke
   /// lay over.
   ///
-  /// ⚠️ONE ROAD, WHATEVER THE MASK: a layer with none lands as any other does
-  /// — laid once more.
+  /// ⚠️ONE ROAD, WHATEVER THE ALPHA AND THE MASK: a layer at its whole alpha
+  /// with no mask lands as any other does — laid once more, at whole.
   List<LandedTile> _landed(
     Map<TileCoord, BitmapTile> drawn,
     List<TileAsk> asks, {
@@ -415,13 +415,14 @@ final class ClipLayerLandsAgain implements LandsAgain {
     LandsAgain? again,
   }) {
     final ledger = EngineTileLedger.instance;
+    final opacity = (_target.alpha * 65535).round();
     final landed = ledger.held((hold) {
       final picture = hold.gridOf(BrushFrameKey.noCel, drawn);
       return ledger.land(
         asks,
         // An import's raster: no hand's.
         ofTheHand: false,
-        by: (pool, cel, asked) => by(pool, cel, picture, asked),
+        by: (pool, cel, asked) => by(pool, cel, picture, asked, opacity),
         again: again,
       );
     });
@@ -456,12 +457,12 @@ final class ClipLayerLandsAgain implements LandsAgain {
       return _landed(
         drawn,
         asks,
-        by: (pool, cel, picture, asked) => composite.land(
+        by: (pool, cel, picture, asked, opacity) => composite.land(
           pool,
           cel,
           picture,
           asked,
-          opacity: _whole,
+          opacity: opacity,
           mode: GpuBlend.normal,
           mask: under,
         ),
@@ -493,11 +494,8 @@ typedef _LaysALayer =
       int cel,
       ({int x0, int y0, int columns, int rows, List<GpuTile?> tiles}) picture,
       List<GpuTileAsk> asked,
+      int opacity,
     );
-
-/// The engine's word for at whole: what a layer is fainter by is its place's
-/// in the cel (`CelLaying.opacity`).
-const int _whole = 65535;
 
 /// The canvas pixels [tiles] — of [target]'s grid — reach inside its wall:
 /// [left, top, right, bottom).
@@ -600,7 +598,7 @@ Iterable<BrushDabSequence> _strokesOf(
 /// [stroke]'s dabs, moved by [offset] and laid along it the way the pen
 /// lays them — what [clipVectorTiles] has a worker plan: the stroke's
 /// widest point is the pen's size, and each point's width rides as its
-/// pressure — carried between two readings ([BrushDabInterpolator]) and
+/// pressure — carried between two readings ([BrushDabWalk]) and
 /// turned back into a size by the pen's own dynamics
 /// ([applyBrushInputDynamics]), so a line narrows toward a thin point as a
 /// pressed pen's does.
@@ -624,28 +622,26 @@ List<BrushDab> clipVectorDabs(
     return const [];
   }
   final dabs = <BrushDab>[];
-  final interpolator = BrushDabInterpolator.of(_pen);
-  BrushDab? previous;
+  final walk = BrushDabWalk(
+    BrushDabInterpolator.of(_pen),
+    spacingOf: (_) => _pen.spacing,
+  );
   for (final point in stroke.points) {
-    final laid = interpolator.interpolate(
-      previous: previous,
-      nextRaw: BrushDab(
-        center: CanvasPoint(x: point.x + offset.x, y: point.y + offset.y),
-        color: stroke.color,
-        size: widest,
-        opacity: 1,
-        flow: _pen.flow,
-        hardness: _pen.hardness,
-        pressure: (point.width / widest).clamp(0.0, 1.0),
-        sequence: dabs.length,
+    dabs.addAll(
+      walk.to(
+        BrushDab(
+          center: CanvasPoint(x: point.x + offset.x, y: point.y + offset.y),
+          color: stroke.color,
+          size: widest,
+          opacity: 1,
+          flow: _pen.flow,
+          hardness: _pen.hardness,
+          pressure: (point.width / widest).clamp(0.0, 1.0),
+          sequence: dabs.length,
+        ),
+        firstSequence: dabs.length,
       ),
-      firstSequence: dabs.length,
-      spacingRatio: _pen.spacing,
     );
-    if (laid.isNotEmpty) {
-      dabs.addAll(laid);
-      previous = laid.last;
-    }
   }
   return BrushTipStampCache.instance.resolveDabs(
     sweptFromSizeToSize([

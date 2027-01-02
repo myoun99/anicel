@@ -28,6 +28,7 @@ import 'package:anicel/src/ui/timeline/layer_timeline_grid.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_twirls.dart';
@@ -255,6 +256,21 @@ void main() {
         start + nudge,
         reason: '$what: its top-left on the pointer',
       );
+      final (:icon, label: _) = tester
+          .widget<DragChip>(find.byType(DragChip))
+          .items
+          .single;
+      expect(
+        // In the chip: a panel's tab wears the very same widget.
+        tester.getSize(
+          find.descendant(
+            of: find.byType(DragChip),
+            matching: find.byWidget(icon),
+          ),
+        ),
+        const Size.square(14),
+        reason: '$what: its glyph the size of every chip\'s',
+      );
       await gesture.up();
       await tester.pumpAndSettle();
     }
@@ -425,8 +441,8 @@ void main() {
       nudge: const Offset(0, 12),
     );
     expect(
-      [for (final item in header) item.icon],
-      [Icons.auto_fix_high_outlined],
+      [for (final item in header) (item.icon as Icon).icon],
+      [DrawnIcons.effects],
       reason: 'an effect travels alone, under the glyph effects wear',
     );
 
@@ -560,8 +576,8 @@ void main() {
       nudge: const Offset(0, 12),
     );
     expect(
-      [for (final item in fxHeader) item.icon],
-      [Icons.auto_fix_high_outlined],
+      [for (final item in fxHeader) (item.icon as Icon).icon],
+      [DrawnIcons.effects],
     );
   });
 }

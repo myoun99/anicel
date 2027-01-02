@@ -97,7 +97,15 @@ class AnicelOpenResult {
   final List<CelRekey> celsMoved;
 
   /// Pool path → the archive entry holding that asset's bytes, for the
-  /// media that travels INSIDE the project.
+  /// media that travels INSIDE the project — each one the file HOLDS, by its
+  /// directory, as [fontEntryNames] is.
+  ///
+  /// ↩️What the document said it held, and a name whose entry was gone went
+  /// on being held: the pool stood its file there, and every save after was
+  /// refused, under any name (card
+  /// a-lost-kept-copy-is-read-from-an-original-that-has-changed). Told here,
+  /// it is a file missing — read off its original while that is still the
+  /// file it was, found again by the relink hunt, and saved without.
   ///
   /// Names, not offsets. An offset belongs to one layout and a compaction
   /// rewrites the file, so anything holding one across a save would read a
@@ -507,10 +515,13 @@ final class _CelSources {
 /// 12-24). None where the file is gone, holds nothing of the cel, or is no
 /// archive.
 final class _LastSave {
-  _LastSave(this._path);
+  _LastSave(this._path, this._keysAsSaved);
 
   /// Null before the first save, which has no file behind it.
   final String? _path;
+
+  /// The key each cel moved since was saved by (`KeysAsSaved`).
+  final Map<BrushFrameKey, BrushFrameKey> _keysAsSaved;
 
   late final AnicelZipLayout? _layout = _read(readAnicelZipLayoutFile);
 
@@ -572,7 +583,9 @@ final class _LastSave {
   }
 
   BrushFrameKey _nameOf(_CelWork work) =>
-      _layout == null ? work.named : _names.of(work.key);
+      _layout == null
+      ? work.named
+      : _names.of(_keysAsSaved[work.key] ?? work.key);
 
   /// Whether the file calls [work]'s cel what the save does.
   bool callsAsItIsNamed(_CelWork work) => _nameOf(work) == work.named;
@@ -991,6 +1004,7 @@ class AnicelFileService {
         Map<BrushFrameKey, AnicelCelFileRef> cold,
         Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
         Set<BrushFrameKey> notAsSaved,
+        Map<BrushFrameKey, BrushFrameKey> keysAsSaved,
         Map<BrushFrameKey, int> dirtyTicks,
       })
     >
@@ -1000,6 +1014,7 @@ class AnicelFileService {
       Map<BrushFrameKey, AnicelCelFileRef> cold,
       Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
       Set<BrushFrameKey> notAsSaved,
+      Map<BrushFrameKey, BrushFrameKey> keysAsSaved,
     })
     baked,
   })
@@ -1032,6 +1047,7 @@ class AnicelFileService {
         cold: union([for (final s in snapshots) s.cold]),
         fileRefs: union([for (final s in snapshots) s.fileRefs]),
         notAsSaved: {for (final s in snapshots) ...s.notAsSaved},
+        keysAsSaved: union([for (final s in snapshots) s.keysAsSaved]),
       ),
     );
   }
@@ -1514,7 +1530,7 @@ class AnicelFileService {
           cleanRefsToVerify: clean,
           dirty: written,
           filePath: filePath,
-          lastSave: _LastSave(filePath),
+          lastSave: _LastSave(filePath, baked.keysAsSaved),
           saveDirectory: saveDirectory,
           mediaToStore: mediaToStore,
           carried: carried,
@@ -1538,7 +1554,7 @@ class AnicelFileService {
         pieces: pieces,
         sources: sources,
         left: notHere,
-        lastSave: _LastSave(lastSavedIn),
+        lastSave: _LastSave(lastSavedIn, baked.keysAsSaved),
         filePath: filePath,
         saveDirectory: saveDirectory,
         mediaToStore: mediaToStore,
@@ -2728,10 +2744,9 @@ class AnicelFileService {
   /// where the file holds no entry of it, or is gone, held or torn this
   /// moment.
   ///
-  /// The entry of the name [key] wears — the cel as reopening the file
-  /// would show it: one moved to another name since the save finds what
-  /// the file holds under its new name. [key] is the cel's canonical key,
-  /// which its entry is named by — or by what the file calls it: [names]
+  /// [key] is the one the cel was saved by, whichever it has since
+  /// ([BrushFrameStore.keyAsSavedOf]). Its entry is named by it — or by what
+  /// the file calls it: [names]
   /// ([BrushFrameStore.namesIn]), or, given none, as the file says itself.
   ///
   /// ⚠️A ref no store keeps: a save that moves the file's stretches moves
@@ -2822,6 +2837,7 @@ class AnicelFileService {
       :project,
       :cels,
       :celsMoved,
+      :mediaEntryNames,
       :fontEntryNames,
       :counted,
       :countedWithin,
@@ -2889,6 +2905,11 @@ class AnicelFileService {
           project: linked?.project ?? document.project,
           cels: cels,
           celsMoved: linked?.rekeys ?? const <CelRekey>[],
+          mediaEntryNames: {
+            for (final MapEntry(key: path, value: name)
+                in document.mediaEntryNames.entries)
+              if (layout.entryNamed(name) != null) path: name,
+          },
           fontEntryNames: {
             for (final entry in layout.entries)
               if (entry.name.startsWith(anicelFontEntryPrefix)) entry.name,
@@ -2908,8 +2929,6 @@ class AnicelFileService {
     // (`Frame.nextLayerNumber`).
     countedPast(counted);
     countedWithin.forEach(countedPastWithin);
-
-    final mediaEntryNames = document.mediaEntryNames;
 
     // Media resolution, INSIDE FIRST. A copy the project carries cannot be
     // moved away or renamed out from under it, so it answers before any

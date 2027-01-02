@@ -1,3 +1,4 @@
+import '../../models/attached_placement.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -9,7 +10,7 @@ import '../command.dart';
 import '../project_lookup.dart';
 import '../project_tree_editor.dart';
 import '../project_repository.dart';
-import 'link_mirror.dart' show linkCounterpartIn, mirroredInsertionIndex;
+import 'link_mirror.dart' show linkCounterpartIn, mirroredSeat;
 
 /// 링크 복제 (L2): duplicates a layer's WHOLE attach group as a FREE
 /// group whose members share the originals' cel banks — the pictures
@@ -93,15 +94,19 @@ class LinkDuplicateLayerCommand implements Command {
     repository.updateProject((project) {
       _registryBefore = project.linkRegistry;
       final source = requireCut(project, cutId);
-      final seat = newRowPlacement(source.layers, insertionIndex);
+      final aimed = newRowPlacement(source.layers, insertionIndex);
+      final seat = (
+        index: aimed.index,
+        folderId: intoFolder ?? aimed.folderId,
+      );
       var laid = (project: project, groups: project.linkRegistry.groups);
       for (final use in _uses) {
         laid = _laid(
           laid,
           use,
-          aimedAt: use.cutId == cutId
-              ? insertionIndex
-              : mirroredInsertionIndex(
+          seat: use.cutId == cutId
+              ? seat
+              : mirroredSeat(
                   project.linkRegistry,
                   source: (
                     cutId: cutId,
@@ -112,13 +117,13 @@ class LinkDuplicateLayerCommand implements Command {
                     cutId: use.cutId,
                     layers: requireCut(project, use.cutId).layers,
                   ),
-                  folderId: _asHeldBy(
-                    project,
-                    use.cutId,
-                    intoFolder ?? seat.folderId,
+                  // The copied group's base rides none.
+                  home: (
+                    folderId: _asHeldBy(project, use.cutId, seat.folderId),
+                    rides: null,
+                    side: AttachedPlacement.above,
                   ),
                 ),
-          intoFolder: _asHeldBy(project, use.cutId, intoFolder),
         );
       }
       return laid.project.copyWith(
@@ -145,21 +150,18 @@ class LinkDuplicateLayerCommand implements Command {
           targetCutId: use,
         );
 
-  /// [use]'s group copied in its cut, the copies laid where a NEW row would
-  /// be asked for [aimedAt] — in [intoFolder] when one is named — and each
+  /// [use]'s group copied in its cut, the copies laid at [seat] and each
   /// joined to the group of the row it copies.
   static ({Project project, List<LayerLinkGroup> groups}) _laid(
     ({Project project, List<LayerLinkGroup> groups}) laid,
     LinkDuplicateUse use, {
-    required int aimedAt,
-    required LayerId? intoFolder,
+    required ({int index, LayerId? folderId}) seat,
   }) {
     final group = requireAttachedGroup(
       laid.project,
       cutId: use.cutId,
       layerId: use.sourceLayerId,
     );
-    final placement = newRowPlacement(group.cut.layers, aimedAt);
     LayerId copyOf(LayerId id) =>
         use.layerIdMap[id] ?? (throw StateError('No planned copy id for $id'));
     LayerLinkMember inCut(LayerId id) =>
@@ -181,8 +183,7 @@ class LinkDuplicateLayerCommand implements Command {
           // copies onto the copied folder row. A folder pointer OUT of the
           // slice — the folder the group stood in — is the landing's: the
           // copies join the folder they are put down in.
-          folderId:
-              _copiedFolderOf(member, use) ?? intoFolder ?? placement.folderId,
+          folderId: _copiedFolderOf(member, use) ?? seat.folderId,
         ),
     ];
     var groups = laid.groups;
@@ -206,7 +207,7 @@ class LinkDuplicateLayerCommand implements Command {
           laid.project,
           use.cutId,
           (cut) => cut.copyWith(
-            layers: [...cut.layers]..insertAll(placement.index, copies),
+            layers: [...cut.layers]..insertAll(seat.index, copies),
           ),
         ) ??
         (throw StateError('Cut not found: ${use.cutId}'));

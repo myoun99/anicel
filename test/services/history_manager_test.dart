@@ -308,6 +308,53 @@ void _lineTests() {
       );
     });
 
+    test('🎯what is written into one entry is written under one step, '
+        'however the lines and the groups of it nest', () {
+      final history = HistoryManager();
+      final HistoryManager(:gestures) = history;
+      List<Object?> under(void Function(void Function() ask) writes) {
+        final seen = <Object?>[];
+        writes(() {
+          history.execute(_FakeCommand());
+          seen.add(gestures.stepUnderWay);
+        });
+        return seen;
+      }
+
+      void inALine(void Function() body) {
+        final line = gestures.open('Stroke');
+        body();
+        line.close();
+      }
+
+      void inAGroup(void Function() body) =>
+          history.runAsOneStep('Shape', body);
+
+      expect(under((ask) => ask()), [null], reason: 'a step of its own');
+      expect(history.undoCount, 1);
+      for (final (outer, inner) in [
+        (inALine, inAGroup),
+        (inAGroup, inALine),
+        (inAGroup, inAGroup),
+      ]) {
+        final steps = history.undoCount;
+        final seen = under(
+          (ask) => outer(() {
+            ask();
+            inner(ask);
+            ask();
+          }),
+        );
+        expect(history.undoCount, steps + 1);
+        expect(seen.toSet(), hasLength(1));
+        expect(seen, everyElement(isNotNull));
+        expect(gestures.stepUnderWay, isNull, reason: 'it is over');
+
+        final next = under(outer);
+        expect(next.single, isNot(same(seen.first)), reason: 'another');
+      }
+    });
+
     test('a line takes its newest steps back and forgets them — no redo', () {
       final history = HistoryManager();
       final line = history.gestures.open('Sweep');

@@ -62,9 +62,9 @@ use crate::kernels::shared::{
 
 /// A tile's side in pixels (1a ①).
 const TILE: i32 = 128;
-const HEAD_WORDS: usize = 8;
-const TILE_WORDS: usize = 8;
-const DAB_WORDS: usize = 39;
+const HEAD_WORDS: usize = 9;
+const TILE_WORDS: usize = 9;
+const DAB_WORDS: usize = 42;
 const SUMMED_WGSL: &str = include_str!("summed.wgsl");
 
 #[cfg(test)]
@@ -115,6 +115,29 @@ pub(crate) struct RoundProfile<'a> {
     pub(crate) inner: f64,
     /// Entries a row holds where the tables are square, or 0.
     pub(crate) row_length: u32,
+    /// What a flat tip's tables cannot hold.
+    pub(crate) ramp: Option<Ramp>,
+}
+
+/// The anti-alias step's ramp of a flat tip whose edge piles, over what its
+/// tables lay (dab.wgsl `dab_ramp`): from where its major axis ends, `rim`,
+/// `wide` pixels in along both its axes, in canvas pixels. A circle's lies along its radius, in its tables.
+#[derive(Clone, Copy)]
+pub(crate) struct Ramp {
+    pub(crate) rim: f64,
+    pub(crate) wide: f64,
+}
+
+impl Ramp {
+    /// Its words of a record (`DAB_RIM`), at `unit` to the pixel, of a tip
+    /// `roundness` as thick as it is long: where it ends along the major
+    /// axis, and how far the ellipse it leaves whole reaches along the major
+    /// and, stretched as the minor is, down it — nowhere on a nib thinner than
+    /// the ramp is wide, which is whole along its middle row alone.
+    fn words(&self, unit: f64, roundness: f64) -> [u32; 3] {
+        [self.rim, self.rim - self.wide, self.rim - self.wide / roundness]
+            .map(|reach| (reach.max(0.0) * unit).round() as u32)
+    }
 }
 
 /// A bitmap the kernel reads — a tip's or the paper's: `sides` texels
@@ -300,10 +323,17 @@ pub(crate) enum Shape<'a> {
 /// tiled from the canvas's origin at `scale` px a texel, and how a dab
 /// meets it, by its mode's id (dab.wgsl `dab_papered`) — a blend mode's, or
 /// one of [`paper_mode`]'s.
+///
+/// 🚨MET ONCE BY THE WHOLE STROKE where `over` says how much of it that takes
+/// (`BrushDab.textureOnStroke`): Clip Studio's own way, whose grain stands as
+/// deep however many dabs piled there (card an-imported-brushs-paper-lies-
+/// on-the-whole-stroke). None, each dab meets it at its own density, and the
+/// dabs over it fill the grain.
 pub(crate) struct Paper<'a> {
     pub(crate) texture: &'a Texture,
     pub(crate) scale: f64,
     pub(crate) mode: u32,
+    pub(crate) over: Option<f64>,
 }
 
 /// The ways a dab meets its paper that are no blend mode, as dab.wgsl names
@@ -477,6 +507,28 @@ pub(crate) struct StrokeTile {
 /// stroke reaches first, or under a view not shown before.
 pub(crate) type Written = HashSet<(i32, i32)>;
 
+/// What a pile shows and does not keep.
+///
+/// 🚨A STROKE'S LINE IS SHOWN TO THE PEN BEFORE ITS WAY THERE IS KNOWN (card
+/// a-joined-stroke-is-clip-studios-own, 유저 2026-12-31: 「빠른곡선은 클튜와
+/// 같은 식으로 바꾸고 1.0.2에 기본켬으로 넣도록」): the last of it is laid
+/// straight, and curved once the next point tells. So a pile's dabs from
+/// `kept` on go into the view alone, over what the planes hold — a step later
+/// the view is walked again where they were (`shown`), and nothing of them is
+/// left: no plane is copied to take them back, and none is rounded twice.
+#[derive(Clone, Copy)]
+pub(crate) struct Ahead<'a> {
+    /// How many of the pile's dabs stay, the first.
+    pub(crate) kept: usize,
+    /// Where the pile before showed dabs that did not.
+    pub(crate) shown: &'a [[i32; 4]],
+}
+
+impl Ahead<'_> {
+    /// Every dab stays, and the pile before showed none that did not.
+    pub(crate) const NONE: Ahead<'static> = Ahead { kept: usize::MAX, shown: &[] };
+}
+
 /// The pixels a side of a workgroup of pile.wgsl's walk takes.
 const WALK_GROUP: i32 = 8;
 
@@ -558,13 +610,13 @@ impl Plans {
         &mut self,
         encoding: &mut Encoding,
         (tiles, written): (&[StrokeTile], &Written),
-        dabs: &[Dab],
+        (dabs, ahead): (&[Dab], Ahead),
         paper: Option<&Paper>,
         second: Option<&Second>,
         more: impl Fn(&Plan) -> Option<Vec<u32>>,
     ) -> Option<&wgpu::Buffer> {
         let planned_with_more = |placed: &HashMap<u64, u32>| {
-            let mut plan = planned((tiles, written), dabs, paper, second, HEAD_WORDS, placed)?;
+            let mut plan = planned((tiles, written), (dabs, ahead), paper, second, HEAD_WORDS, placed)?;
             let words = more(&plan)?;
             plan.frame.extend(words);
             Some(plan)
@@ -722,11 +774,13 @@ impl Dabs {
     /// A mixing brush's steps run first, where `mix` has them, and colour
     /// the records of the dabs it names ([`mix::Mixes::run`]) — run where
     /// no dab reaches a tile as well: the reservoir is a chain.
+    ///
+    /// `ahead` has which of them are shown and not kept ([`Ahead`]).
     pub(crate) fn pile(
         &mut self,
         engine: &Engine,
         tiles: (&[StrokeTile], &Written),
-        dabs: &[Dab],
+        dabs: (&[Dab], Ahead),
         paper: Option<&Paper>,
         second: Option<&Second>,
         (planes, view): (&[wgpu::Buffer], &[wgpu::Buffer]),
@@ -744,7 +798,7 @@ impl Dabs {
         &mut self,
         engine: &Engine,
         (tiles, written): (&[StrokeTile], &Written),
-        dabs: &[Dab],
+        (dabs, ahead): (&[Dab], Ahead),
         (paper, second): (Option<&Paper>, Option<&Second>),
         (planes, view): (&[wgpu::Buffer], &[wgpu::Buffer]),
         pages_per_pass: usize,
@@ -791,7 +845,7 @@ impl Dabs {
         let walks = Cell::new(Vec::new());
         let mut encoding = Encoding::new(engine);
         let mut plans = self.plans.held();
-        let plan = plans.write(&mut encoding, (tiles, written), dabs, paper, second, |plan| {
+        let plan = plans.write(&mut encoding, (tiles, written), (dabs, ahead), paper, second, |plan| {
             let place = |&(dab, step): &(usize, u32)| (plan.record_at(dab) + COLOUR_AT, step);
             records.set(colours().map(place).collect());
             walks.set(plan.walks.clone());
@@ -951,10 +1005,11 @@ impl Plan {
 /// The plan dab.wgsl reads past the textures and tables, each `placed` on
 /// it: the tiles, each tile's list, the records. Every place is a word of
 /// the whole plan. A tile `written` is walked where its dabs reach alone
-/// ([`walked`]).
+/// ([`walked`]) — and where what the pile before showed ahead was
+/// ([`Ahead`]), whether a dab does or not.
 fn planned(
     (tiles, written): (&[StrokeTile], &Written),
-    dabs: &[Dab],
+    (dabs, ahead): (&[Dab], Ahead),
     paper: Option<&Paper>,
     second: Option<&Second>,
     frame_at: usize,
@@ -997,14 +1052,15 @@ fn planned(
         }
         Some(paper) => Some((paper, paper_step(paper)?)),
     };
-    let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, 0, NO_TABLE, 0];
+    let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, 0, NO_TABLE, 0, NO_TABLE];
     if let Some((paper, step)) = paper {
         let [across, down] = paper.texture.sides;
         let at = placed[&paper.texture.kept.id];
         head[1..6].copy_from_slice(&[at, across, down, step, paper.mode]);
+        head[8] = paper.over.map_or(NO_TABLE, sixteen_bit);
     }
     if let Some(second) = second {
-        head[6..].copy_from_slice(&[second.mode, sixteen_bit(second.density)]);
+        head[6..8].copy_from_slice(&[second.mode, sixteen_bit(second.density)]);
     }
     let listed: usize = lists.iter().map(Vec::len).sum();
     let records_at = frame_at + tiles.len() * TILE_WORDS + listed;
@@ -1021,11 +1077,13 @@ fn planned(
             }
         };
         let slot = u32::from(tile.at.slot);
-        let regions = list.iter().map(|&dab| dabs[dab].region);
+        let kept = list.partition_point(|&dab| dab < ahead.kept) as u32;
+        let shown = ahead.shown.iter().copied().filter(|region| reaches(tile, region));
+        let regions = list.iter().map(|&dab| dabs[dab].region).chain(shown);
         let [x0, y0, x1, y1] = walked(tile, written.contains(&(tile.column, tile.row)), regions);
         walks.push([x1 - x0, y1 - y0]);
         let walk = x0 | y0 << 8 | x1 << 16 | y1 << 24;
-        words.extend([column, row, slot, first as u32, list.len() as u32, across, down, walk]);
+        words.extend([column, row, slot, first as u32, list.len() as u32, across, down, walk, kept]);
         first += list.len();
     }
     for list in &lists {
@@ -1035,6 +1093,12 @@ fn planned(
         words.extend(record(dab, placed)?);
     }
     Some(Plan { head, frame: words, records_at, walks })
+}
+
+/// Whether `region` has a pixel on `tile`.
+fn reaches(tile: &StrokeTile, &[left, top, right, bottom]: &[i32; 4]) -> bool {
+    let (x0, y0) = (tile.column * TILE, tile.row * TILE);
+    left.max(x0) < right.min(x0 + TILE) && top.max(y0) < bottom.min(y0 + TILE)
 }
 
 /// The workgroups a pile walks on `tile` — the first across and down, and
@@ -1208,8 +1272,15 @@ fn record(dab: &Dab, placed: &HashMap<u64, u32>) -> Option<[u32; DAB_WORDS]> {
             // is 1/32 px or finer to its size of 2000.
             return fail(format!("a tip of {} entries a pixel at shift {shift}", profile.scale));
         }
+        let mut inner = (profile.inner * unit).floor() as i32;
+        if let Some(ramp) = profile.ramp {
+            let reaches = ramp.words(unit, dab.turn.roundness);
+            // A circle within the ellipse the ramp leaves whole.
+            inner = inner.min(reaches[2] as i32 - 1);
+            words[39..42].copy_from_slice(&reaches);
+        }
         words[20..26].copy_from_slice(&[
-            (profile.inner * unit).floor() as i32 as u32,
+            inner as u32,
             scale,
             point,
             profile.row_length,

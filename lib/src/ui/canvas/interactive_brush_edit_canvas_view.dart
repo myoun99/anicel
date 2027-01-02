@@ -53,7 +53,7 @@ import '../../services/guide_geometry.dart';
 import '../../services/history_run.dart';
 import '../../services/guide_stroke_input.dart';
 import '../../services/bezier_laying.dart';
-import '../../services/stroke_bends.dart';
+import '../../services/stroke_curve.dart';
 import '../../services/stroke_corners.dart';
 import '../../services/stroke_opening_arc.dart';
 import '../../services/stroke_post_correction.dart';
@@ -67,8 +67,10 @@ import 'canvas_touch_contacts.dart';
 import 'fill_range_mark.dart';
 import 'landed_now.dart';
 import 'picture_up_view.dart' show PictureUpViewScope, PicturesUpTogether;
+import 'shape_show.dart';
 import 'shown_cels.dart';
 import 'stroke_goes_on.dart';
+import 'fill_goes_on.dart';
 import 'stroke_in_flight.dart';
 import 'stroke_on_a_cel.dart';
 import 'view_hand.dart';
@@ -110,68 +112,9 @@ typedef StrokeLander = LandedNow Function();
 @visibleForTesting
 Duration shapeShowFrameShare = const Duration(microseconds: 4000);
 
-/// A shape the shape tool's drag hands this view to SHOW while it is
-/// dragged and to LAND when it is let go (유저 답 I-69-Q4ⓒ): an area laid as
-/// stamp pieces made one at a time — every call of [pieces] makes them
-/// afresh — under [blend]. [shape] is what the pieces are OF, compared by
-/// value: the same shape asked for again asks for nothing new.
-///
-/// 🚨A piece is cut ONCE, where it lands: [selection] is what the view lays
-/// the pieces through, asked when it lays them — a held picture's ghost
-/// answers with the selection the door reads for the cel on screen
-/// (brush-fidelity-Q9: the ghost is what lands). ↩️The maker cut a shape's
-/// too, so the dabs a shape landed with were cut ones: harmless at a hard
-/// outline, but under a soft one the commit re-deriving them on a cel that
-/// had moved, or 확정 laying them again, took the selection's ramp a second
-/// time (brush-fidelity-Q11). ↩️Till 2026-11-14 the ghost's pieces came
-/// through the door cut on the CPU, and laid through no selection.
-///
-/// 🚨[ready] says whether what the pieces read is at hand: a frame lays none
-/// of them till it is, and asking it may be what asks for it (card
-/// the-ui-isolate-still-waits-for-the-gpu-in-places-Q4 = A — the area's
-/// runs, told with no wait for the GPU here). The last whole shape stays up
-/// meanwhile (I-69-Q4ⓒ: a LATE shape, never a half one); a landing lays
-/// them all the same, waiting for what it reads.
-typedef ShapeArea = ({
-  Object shape,
-  Iterable<BrushDab> Function() pieces,
-  BrushBlendMode blend,
-  SelectionClip? Function() selection,
-  bool Function() ready,
-});
-
 /// The fill's gradient knobs and the sub colour — the rail swatch's back
 /// slot — a gradient may run to (I-160-Q3).
 typedef FillGradientInHand = ({FillGradientOptions options, int sub});
-
-/// What lands over a held range's gradient, in the same step as it — the
-/// shape tool's line over the inside it drew (🗣️I-190-Q4 「선 + 채움」 · Q6):
-/// [show]n over the gradient as it is dragged, and over none (null) while
-/// the range waits for its drag; [land]ed over it at the drag's lift.
-typedef OverTheGradient = ({
-  void Function(ShapeArea? gradient) show,
-  void Function(ShapeArea gradient) land,
-});
-
-/// This view's hand for a RANGE HELD FOR ITS GRADIENT (I-160: 「올가미같은것도
-/// 올가미로 범위고르고 그 다음 드래그」) — the fill's own hold
-/// ([_BrushEditFill]) handed out, published as [ShapeShow] is. An outline
-/// the shape fill closed is held here as the bucket's lift holds its flood,
-/// and the press after it lays the gradient through the bucket's own press:
-/// one hold, one drag, whoever picked the range.
-abstract interface class GradientRangeHold {
-  /// Holds [range] for its gradient, marked as the bucket's held range is
-  /// — with what lands [over] it, in the same step as the gradient, shown
-  /// over none while the range waits as the drag that closed it showed it.
-  void hold(FillRange range, {OverTheGradient? over});
-
-  /// Whether a range is held for its gradient now — the next press is its
-  /// gradient's, whichever tool's layer would have heard it.
-  bool get holdsARange;
-
-  /// Lets go of the range, laying nothing.
-  void letGo();
-}
 
 /// The line a gradient is dragged along — THE SHAPE TOOL'S LINE FROM
 /// ANOTHER START, the press that drags it (F-641): its end kept to eight
@@ -191,66 +134,6 @@ abstract interface class GradientLine {
   /// takes the one shown back, null.
   void show(({CanvasPoint from, CanvasPoint to})? drag);
 }
-
-/// This view's hand for a shape being dragged (I-69-Q4ⓒ) —
-/// [_BrushEditShapeShow] handed out, published as [StrokeLander] is.
-///
-/// A shape is an AREA ([show], [land]) or a PATH drawn as ONE stroke of the
-/// brush in hand ([showStroke], [landStroke]) — two or more points in the
-/// view's own space, laid by the stroke's own code (I-69: 「브러시 상태를
-/// 그대로 사용해서 도형그림」) — over an area where it has one (I-190-Q4).
-abstract interface class ShapeShow {
-  /// Lays [area] off screen and shows it when it is whole — the hand's
-  /// newest shape once the one being laid is done.
-  void show(ShapeArea area);
-
-  /// Lands [area] as it is shown — or, when the hand moved on from it, as
-  /// laid whole now — and answers whether anything landed.
-  bool land(ShapeArea area);
-
-  /// [show] for the stroke along [path], every dab of it at [pressure] —
-  /// full where no pen pressed it, as a shape's is — laid over [under]
-  /// where it is given: the area first, the stroke on it (🗣️I-190-Q4
-  /// 「선 + 채움」).
-  void showStroke(
-    List<CanvasPoint> path, {
-    double pressure = 1,
-    ShapeArea? under,
-  });
-
-  /// [land] for the stroke along [path] at [pressure] over [under]
-  /// ([showStroke]) — laid and landed in one go when nothing of it was laid
-  /// ahead, asking for the cel where there is none and nothing is under it
-  /// — and answers whether it is drawn, or will be once that cel is there.
-  ///
-  /// [under] and the stroke land as two commits, the area's first, with
-  /// the stroke in flight across both
-  /// ([InteractiveBrushEditCanvasView.onActiveStrokeChanged]): a host
-  /// whose history takes what lands while a stroke is in flight as one
-  /// step takes them as one (a sheet's), and any other groups them itself.
-  bool landStroke(
-    List<CanvasPoint> path, {
-    double pressure = 1,
-    ShapeArea? under,
-  });
-
-  /// Takes back whatever is shown or being laid: the drag ended without a
-  /// shape.
-  void drop();
-
-  /// The pressure a stroke of this view reads off [press] — what the click
-  /// that lands the line from the last stroke counts as pressed with
-  /// (F-513).
-  double pressureOf(PointerDownEvent press);
-}
-
-/// The view a shape lands in where the content is not one cel — a sheet's
-/// window (F-420): its [show], and a point on the screen ([Offset] global)
-/// on the cel that view draws, or null where it maps to none.
-typedef ContentShapeTarget = ({
-  ShapeShow show,
-  CanvasPoint? Function(Offset global) onTheCel,
-});
 
 class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// The commitment distance (the engine's lock slop — one number keeps
@@ -298,6 +181,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     this.guideSpace = GuideSpace.canvas,
     this.shiftLine,
     this.goesOn,
+    this.fillGoesOn,
   }) : viewport = viewport ?? CanvasViewport(),
        guides = guides ?? CutGuides.empty;
 
@@ -413,6 +297,9 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// The other cels the hand's stroke runs on into ([StrokeGoesOn]) — null
   /// where there is this one alone.
   final StrokeGoesOn? goesOn;
+
+  /// The other cels its fill comes out on ([FillGoesOn]) — null as [goesOn].
+  final FillGoesOn? fillGoesOn;
 
   /// The cel's pixels AS THEY STAND — asked at the moment they are used,
   /// never kept from the last build.
@@ -994,11 +881,17 @@ class _InteractiveBrushEditCanvasViewState
   // The State keeps the entry points its pointer handlers call.
   late final _BrushEditPressure _pressure = _BrushEditPressure(this);
 
-  /// A fill shown and not yet committed: its stamp pieces, the surface its
-  /// result tiles were made against, and those tiles ([_BrushEditFill]).
+  /// A fill shown and not yet committed: its range and the stamp pieces of
+  /// it, the surface its result tiles were made against, and those tiles
+  /// ([_BrushEditFill]).
   /// The post-frame commit lands them; a second tap while this is set is
   /// the busy case.
-  ({List<BrushDab> dabs, BitmapSurface base, List<PromotedStrokeTile> tiles})?
+  ({
+    FillRange range,
+    List<BrushDab> dabs,
+    BitmapSurface base,
+    List<PromotedStrokeTile> tiles,
+  })?
   _pendingFill;
 
   /// The press that holds the fill ([_FillPress]). The lift lays its range

@@ -10,17 +10,18 @@ import 'project.dart';
 /// (`ProjectRepository`), so no door can take one without the other.
 /// ↩️Each door swept the table for itself, and one never did: a folder
 /// dissolved in a 겸용 cut, or deleted with what it holds, left its group
-/// with no row in it. The next row added took the id the folder freed
-/// (the first free `layer-N`), so stood in that dead group ahead of its
-/// own — the first group holding a member answers for it — and every
-/// control written to a row's whole group threw on the member that was not
-/// there (🗣️F-575, 유저 2026-11-09). A file saved in that state is repaired
-/// here too, as it opens.
+/// with no row in it. The next row added took the id the folder freed (the
+/// first the project had free, before `LayerId.minted`), so stood in that
+/// dead group ahead of its own — the first group holding a member answers
+/// for it — and every control written to a row's whole group threw on the
+/// member that was not there (🗣️F-575, 유저 2026-11-09). A file saved in
+/// that state is repaired here too, as it opens.
 ///
 /// ⚠️It moves no cel. A group's pictures are kept under its first member,
 /// so a row leaving a group that STAYS has them to hand on first
-/// (`linksWithoutCuts`); a row taken out by itself has its whole group
-/// taken with it (`linkMirrorTargets`), and owes nothing here.
+/// (`linkGroupsWithout`). ↩️A row taken out by itself was said to owe
+/// nothing here, its whole group going with it: since 「그 줄만 지운다」
+/// (🗣️Q1 2026-11-23) the other uses of it in its cut stay.
 ///
 /// ⛔Every timeline's cuts: a group reaches across them (동기컷).
 Project projectWithItsLinksStanding(Project project) {

@@ -35,6 +35,7 @@ import 'the_presets_a_public_release_saved.dart';
 final List<PublicSettingsKind> publicSettingsKinds = [
   publicFxPresets,
   publicLayerColorPresets,
+  publicInnerLayerPresets,
   publicMotionPresets,
   publicExportPresets,
   publicBrushTips,
@@ -157,6 +158,7 @@ const settingsWithNoSample = {
   'camera_look_settings.json',
   'camera_path_settings.json',
   'canvas_scrollbar_settings.json',
+  'clip_import_settings.json',
   'frame_count_settings.json',
   'frame_grid_settings.json',
   'fx_path_settings.json',

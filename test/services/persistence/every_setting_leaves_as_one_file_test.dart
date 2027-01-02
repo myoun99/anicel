@@ -36,7 +36,7 @@ void main() {
       for (final entry in appSettingsEntries)
         if (!settingsBoundToThisMachine.contains(entry)) entry,
     ]);
-    expect(travellingSettingsEntries, hasLength(28));
+    expect(travellingSettingsEntries, hasLength(30));
     expect(
       appSettingsEntries.toSet().containsAll(settingsBoundToThisMachine),
       isTrue,

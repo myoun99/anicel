@@ -13,10 +13,13 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/movie_cel.dart';
+import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
+import 'package:anicel/src/services/project_lookup.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart';
+import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import '../../helpers/fake_video_backend.dart';
 import '../../helpers/placed_sound_conform.dart';
@@ -104,6 +107,202 @@ void main() {
     );
     expect(s.mediaPool.mediaAssets, hasLength(1), reason: '구워도 풀에 남음');
   });
+
+  for (final fromTheLinkedCut in [false, true]) {
+    test('🎯of a cut made 겸용 of, whose row shows nothing yet: rasterized '
+        'from ${fromTheLinkedCut ? 'that one' : 'the first'}, the movie is '
+        'its cels in both', () async {
+      final (s, layer) = await placed(frameCount: 12, fps: 12);
+      final first = s.requireActiveCut.id;
+      s.cutVerbs.createLinkedCutFromActiveCut();
+      final second = s.requireActiveCut.id;
+      Layer there() {
+        final project = s.repository.requireProject();
+        return requireLayer(
+          project,
+          cutId: second,
+          layerId: project.linkRegistry.counterpartIn(
+            cutId: first,
+            layerId: layer.id,
+            targetCutId: second,
+          )!,
+        );
+      }
+
+      Layer here() => requireLayer(
+        s.repository.requireProject(),
+        cutId: first,
+        layerId: layer.id,
+      );
+
+      expect(there().timeline, isEmpty, reason: '⛔premise');
+      expect(there().mediaReference, isNotNull, reason: '⛔premise');
+
+      expect(
+        await s.importDoors.rasterizeReferenceFrames(
+          cutId: fromTheLinkedCut ? second : first,
+          layerId: fromTheLinkedCut ? there().id : layer.id,
+        ),
+        isTrue,
+      );
+
+      expect(here().timeline, hasLength(12));
+      expect(there().timeline, isEmpty);
+      for (final row in [here(), there()]) {
+        expect(row.mediaReference, isNull);
+        expect(row.frames, hasLength(12));
+      }
+      final cut = s.repository.requireProject().tracks.first.cuts.first;
+      for (final cel in here().frames) {
+        expect(
+          s.renderCaches.celSurfaceIn(cut, here().id, PictureId.first(cel.id)),
+          isNotNull,
+        );
+      }
+      s.undo();
+      for (final row in [here(), there()]) {
+        expect(row.mediaReference, isNotNull);
+        expect(row.frames, hasLength(1));
+      }
+    });
+  }
+
+  for (final (how, :linked, :parted, :cels) in [
+    ('the same cel again', linked: true, parted: false, cels: 12),
+    ('a cel of its own', linked: false, parted: false, cels: 24),
+    ('the same cel, unlinked since', linked: true, parted: true, cels: 24),
+  ]) {
+    test('🎯shown in a second block — $how: each block is the movie\'s cels, '
+        'the movie from its start', () async {
+      final (s, layer) = await placed(frameCount: 12, fps: 12);
+      s
+        ..selectLayer(layer.id)
+        ..frameVerbs.duplicateActiveBlock(linked: linked);
+      if (parted) {
+        s.cells.unlinkCells();
+      }
+      expect(
+        [
+          for (final block in drawingBlocks(rowOf(s, layer).timeline))
+            (block.startIndex, block.length),
+        ],
+        [(0, 24), (24, 24)],
+        reason: '⛔premise',
+      );
+      final reader = FakeVideoBackend(frameCount: 12, fpsNumerator: 12);
+      debugVideoDecodeBackend = reader;
+
+      expect(
+        await s.importDoors.rasterizeReferenceFrames(
+          cutId: s.requireActiveCut.id,
+          layerId: layer.id,
+        ),
+        isTrue,
+      );
+
+      final after = rowOf(s, layer);
+      expect(after.mediaReference, isNull);
+      expect(after.frames, hasLength(cels));
+      expect(after.timeline.keys, [for (var i = 0; i < 24; i += 1) i * 2]);
+      expect({for (final block in after.timeline.values) block.length}, {2});
+      expect(
+        reader.asked,
+        [
+          for (var again = 0; again < cels; again += 12)
+            for (var frame = 0; frame < 12; frame += 1) frame,
+        ],
+        reason: 'the movie from its start, a picture of one cel read once',
+      );
+      for (final cel in after.frames) {
+        expect(
+          s.renderCaches.brushSurfaceOf(after, PictureId.first(cel.id)),
+          isNotNull,
+        );
+      }
+      if (cels == 12) {
+        for (var at = 0; at < 24; at += 2) {
+          expect(
+            after.timeline[24 + at]!.frameId,
+            after.timeline[at]!.frameId,
+          );
+        }
+      }
+      s.undo();
+      expect(rowOf(s, layer).mediaReference, isNotNull);
+    });
+  }
+
+  for (final syncFirst in [true, false]) {
+    test('🚨of a cut in two timelines and linked with another, '
+        '${syncFirst ? 'sync first' : '겸용 first'}: every use shows the '
+        'movie\'s cels, and the held one is in no bank', () async {
+      final (s, layer) = await placed(frameCount: 12, fps: 12);
+      final first = s.requireActiveCut.id;
+      final held = layer.timeline[0]!;
+      void links() {
+        s
+          ..selectCut(first)
+          ..cutVerbs.createLinkedCutFromActiveCut();
+        final there = s.repository.requireProject().linkRegistry.counterpartIn(
+          cutId: first,
+          layerId: layer.id,
+          targetCutId: s.requireActiveCut.id,
+        )!;
+        s.repository.replaceLayer(
+          layer: s.layerById(there)!.copyWith(timeline: {0: held}),
+        );
+      }
+
+      void syncs() {
+        s
+          ..selectCut(first)
+          ..selectTrackRow(s.activeTrack.id);
+        StoryboardToolbarPanelContext(s).copyFrame();
+        s.timelineVerbs.addTimeline();
+        StoryboardToolbarPanelContext(s).pasteLinkedFrame();
+        s.timelineVerbs.openTimeline(
+          s.repository.requireProject().timelines.first.id,
+        );
+      }
+
+      for (final make in syncFirst ? [syncs, links] : [links, syncs]) {
+        make();
+      }
+      s
+        ..clearFrameRangeSelection()
+        ..selectCut(first);
+      List<Layer> uses() {
+        final project = s.repository.requireProject();
+        return [
+          for (final use in project.linkRegistry
+              .groupOf(cutId: first, layerId: layer.id)!
+              .members)
+            requireLayer(project, cutId: use.cutId, layerId: use.layerId),
+        ];
+      }
+
+      expect(
+        [for (final use in uses()) use.timeline[0]?.frameId],
+        [held.frameId, held.frameId, held.frameId],
+        reason: '⛔premise',
+      );
+
+      expect(
+        await s.importDoors.rasterizeReferenceFrames(
+          cutId: first,
+          layerId: layer.id,
+        ),
+        isTrue,
+      );
+
+      for (final use in uses()) {
+        final bank = {for (final cel in use.frames) cel.id};
+        expect(bank, hasLength(12));
+        expect(bank, isNot(contains(held.frameId)));
+        expect({for (final block in use.timeline.values) ?block.frameId}, bank);
+      }
+    });
+  }
 
   test('the cels stand where the block stood, counted from the file\'s IN '
       'point', () async {

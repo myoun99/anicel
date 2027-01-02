@@ -117,86 +117,6 @@ class _WorkspaceRail {
     }
   }
 
-  /// A strip button carried to [toId] — an empty slot of any
-  /// strip, or a rail's button — with every panel it holds (🗣️I-147:
-  /// 「해당 버튼들 패널들 통째로 옮길수있도록」), as a panel dropped there
-  /// goes ([_dropIntoRailGroup]: one verb for the slot and the button).
-  ///
-  /// It lands showing, as a placed panel does ([ensureRailOpen]): open
-  /// beside the drawing, or on the top strip its front panel laid.
-  void carryGroupTo({required String fromId, required String toId}) {
-    final going = isTopSlot(toId)
-        ? floorPanelsOf(fromId, toId)
-        : _state._layout.tabsIn(fromId);
-    final front = _state._layout.activeTabIn(fromId);
-    if (front == null || going.isEmpty) {
-      return;
-    }
-    // The front, if it goes; a panel that stays behind does not land.
-    final landing = going.contains(front) ? front : going.first;
-    _state._mutatingLayout(() {
-      _placeCarried(fromId: fromId, toId: toId, front: landing);
-      _state._rebuild(() => _state._openRails.remove(fromId));
-    });
-    _landShowing(landing);
-  }
-
-  /// 🗣️I-147-Q2 a (유저 2026-10-30): onto a rail's button what it holds
-  /// JOINS that group, its front panel in front; 「상단 띠에서는 패널마다
-  /// 버튼 하나」 — into the top strip a group of several stands as a button
-  /// per panel, in the strip's empty slots; anywhere else it moves whole,
-  /// its size with it ([EditorPanelLayoutModel.moveGroup]).
-  void _placeCarried({
-    required String fromId,
-    required String toId,
-    required String front,
-  }) {
-    final layout = _state._layout;
-    final tabs = layout.tabsIn(fromId);
-    if (layout.tabsIn(toId).isNotEmpty) {
-      // ⚠️[setToolRailOnRight] appends a group the same way — two, so not
-      // one body yet (CLAUDE.md, the rule of three): the third merges them.
-      for (final tabId in tabs) {
-        layout.moveTab(
-          tabId: tabId,
-          toDockId: toId,
-          insertIndex: layout.tabsIn(toId).length,
-        );
-      }
-      layout.selectTab(toId, front);
-    } else if (isTopSlot(toId) && tabs.length > 1) {
-      for (final tabId in floorPanelsOf(fromId, toId)) {
-        if (_state._docks._emptyTopSlot() case final slot?) {
-          layout.moveTab(tabId: tabId, toDockId: slot, insertIndex: 0);
-        }
-      }
-    } else {
-      layout.moveGroup(fromDockId: fromId, toDockId: toId);
-    }
-  }
-
-  /// What of [groupId]'s panels goes up when it is carried to the top
-  /// strip's [slotId]: those that may lie on the floor
-  /// ([_WorkspaceDocks._placeHolds]); the rest stay on its side button.
-  ///
-  /// 🗣️the-onion-group-holds-five-panels-Q3 (유저 2026-12-15): 「시트 버튼에
-  /// 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」 — the stopwatch shares
-  /// the sheets' button, and stays there when the sheets go up.
-  List<String> floorPanelsOf(String groupId, String slotId) => [
-    for (final tabId in _state._layout.tabsIn(groupId))
-      if (_state._docks._placeHolds(slotId, [tabId])) tabId,
-  ];
-
-  /// [tabId], carried with its button, showing where it landed.
-  void _landShowing(String tabId) {
-    final at = _state._layout.locateTab(tabId);
-    if (at != null) {
-      ensureRailOpen(at.dockId);
-      _state._landed(tabId, at.dockId);
-    }
-    _state._layoutPersistence.scheduleLayoutSave();
-  }
-
   void _toggleRailGroup(String railId) {
     final opening = !_state._openRails.contains(railId);
     _state._mutatingLayout(
@@ -226,7 +146,10 @@ class _WorkspaceRail {
   /// already translated for the shortcut dialog.
   Widget _railHistoryControls({Axis axis = Axis.vertical}) {
     final session = _state.widget.session;
-    final selection = _state.widget.canvasSelectionCommands;
+    final hand = _state.widget.selectionInHand;
+    final canvas = _state.widget.canvasSelectionCommands;
+    // What Ctrl+D lets go of: the canvas's, or a sheet's.
+    CanvasSelectionCommands? selection() => hand?.selected ?? canvas;
     final confirm = _state.widget.confirm;
     final history = _state.widget.history;
     return SlicedListenableBuilder<_RailAnswers>(
@@ -244,7 +167,7 @@ class _WorkspaceRail {
         // it arrives on that object's own channel — the selection layer
         // mutates inside builds and gesture handlers, so its notify is
         // microtask-deferred rather than riding a session notify.
-        ?selection,
+        ?(hand ?? canvas),
       ]),
       // 🚨The buttons rebuild when an ANSWER moves, not when news arrives
       // (2026-09-26). The session notifies constantly and every stroke's
@@ -262,7 +185,7 @@ class _WorkspaceRail {
               layer != null &&
               session.onionSkin.isLayerOnionSkinEnabled(layer.id),
           canToggleOnion: session.onionSkin.canToggleOnionSkin,
-          hasMarquee: selection?.hasRegion ?? false,
+          hasMarquee: selection()?.hasRegion ?? false,
           canConfirm: confirm?.canConfirm ?? false,
           soloOn: session.visibilitySolo.layerVisibilitySoloEnabled,
         );
@@ -328,7 +251,7 @@ class _WorkspaceRail {
           // Its wording comes from the action registry by id, like its
           // three neighbours, so the button and the shortcut dialog cannot
           // end up calling it two different names.
-          if (selection != null)
+          if (canvas != null)
             RailButton(
               keyValue: 'rail-deselect-button',
               tooltip: editorActionLabel(EditorActionIds.selectionDeselect),
@@ -360,7 +283,9 @@ class _WorkspaceRail {
               // 유저 2026-08-27 「선택해제 타임라인에 중복으로 존재하는거」:
               // the timeline's copy of this button went, and its half was
               // poured in here, which nobody asked for.
-              onPressed: answers.hasMarquee ? selection.deselect : null,
+              onPressed: answers.hasMarquee
+                  ? () => selection()?.deselect()
+                  : null,
             ),
           // 🗣️확정 (유저 2026-09-24, confirm-button-Q1): 「버튼 하나 · 아이콘
           // 고정 · 할 게 없으면 회색」, and the glyph is Enter's ↵ — ⛔NOT a
@@ -530,13 +455,12 @@ class _WorkspaceRail {
       return; // Already on the requested edge.
     }
     _state._mutatingLayout(() {
-      for (final tabId in tabs) {
-        _state._layout.moveTab(
-          tabId: tabId,
-          toDockId: to,
-          insertIndex: _state._layout.tabsIn(to).length,
-        );
-      }
+      _state._layout.moveTabs(
+        tabIds: tabs,
+        front: tabs.last,
+        toDockId: to,
+        insertIndex: _state._layout.tabsIn(to).length,
+      );
     });
   }
 
@@ -618,11 +542,11 @@ class _WorkspaceRail {
       room.width -
       StripPill.margin * 2 -
       StripPill.runOf([
-        // The app's own two, the floor's, and what is laid on it.
+        // The app's own two, and the floor's.
         2,
         _state._tabs.floorTabIds().length,
-        _topGroups().length,
       ]) -
+      StripPill.ruledExtentOf(_topGroups().length) -
       (StripPill.gap + projectTabMinWidth + StripPill.pad * 2) -
       // The brush's bars stand whole where they were put.
       (barAlong == null ? 0 : StripBrushGroup.fullWidth);
@@ -677,9 +601,9 @@ class _WorkspaceRail {
         StripPill.runOf([
           2,
           _state._tabs.floorTabIds().length,
-          _topGroups().length,
           if (arrangementIn(room).historyOnTop) _historyButtons,
         ]) +
+        StripPill.ruledExtentOf(_topGroups().length) +
         StripPill.gap;
     final shared =
         room.width -
@@ -852,14 +776,6 @@ class _WorkspaceRail {
     );
   }
 
-  /// A panel dropped on a strip button JOINS that group and shows it —
-  /// dropping something out of sight would be a silent move. A top strip
-  /// button's group shows by lying on the floor ([ensureRailOpen]).
-  void _dropIntoRailGroup(String railId, EditorPanelTabDragData data) {
-    _state._placeTab(data, railId, _state._layout.tabsIn(railId).length);
-    ensureRailOpen(railId);
-  }
-
   /// One rail group's height: what it was left at, floored by what its
   /// panels need and capped by the rail.
   ///
@@ -942,12 +858,29 @@ class _WorkspaceRail {
     var contentEnd = top;
     for (final id in open) {
       run.take(_railGroupHeight(id, available));
+      run.take(_state._collapsedRows.rowExtentOf(id));
       contentEnd = run.position;
       run.take(_EditorWorkspaceState._railGroupGap);
     }
     final content = contentEnd - top;
     return (top: top, bottom: top + math.min(content, available));
   }
+
+  /// The row [railId]'s folded panel lays under it, as wide as the group:
+  /// over the artwork and outside the group's clip, as the region's is — and
+  /// in the column's room, so the next group stands under it.
+  Widget _foldedRow(
+    String railId, {
+    required double top,
+    required double height,
+  }) => Positioned(
+    key: ValueKey<String>('rail-group-row-$railId'),
+    left: 0,
+    right: 0,
+    top: top,
+    height: height,
+    child: _state._collapsedRows.rowOf(railId),
+  );
 
   /// The rail's column for the height it was given: the open groups
   /// stacked on the device grid, the gaps between them, the grip that
@@ -965,8 +898,11 @@ class _WorkspaceRail {
       for (final id in room.open) _railGroupHeight(id, railExtent),
     ];
     var content = 0.0;
-    for (final height in heights) {
-      content += height + _EditorWorkspaceState._railGroupGap;
+    final rows = [
+      for (final id in room.open) _state._collapsedRows.rowExtentOf(id),
+    ];
+    for (final (i, height) in heights.indexed) {
+      content += height + rows[i] + _EditorWorkspaceState._railGroupGap;
     }
     content -= _EditorWorkspaceState._railGroupGap;
     final controller = _state._railScrollControllers[room.right]!;
@@ -1042,12 +978,16 @@ class _WorkspaceRail {
     for (var i = 0; i < room.open.length; i += 1) {
       final top = run.position;
       final height = run.take(heights[i]);
+      final row = run.take(rows[i]);
       stand ??= _takeStandShowing(
         room.open[i],
         window,
         top: top,
-        height: height,
+        height: height + row,
       );
+      if (row > 0) {
+        children.add(_foldedRow(room.open[i], top: top + height, height: row));
+      }
       children.add(
         Positioned(
           // 🚨★★★A GROUP IS WHICH GROUP IT IS, NOT WHERE IT SITS (F-103,

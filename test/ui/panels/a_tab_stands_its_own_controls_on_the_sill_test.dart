@@ -26,7 +26,7 @@ void main() {
                 EditorPanelTab(
                   id: id,
                   label: id,
-                  icon: Icons.abc,
+                  icon: const Icon(Icons.abc),
                   builder: (context) => const SizedBox(),
                   sill: (context) =>
                       SizedBox(key: ValueKey<String>('own-$id'), width: 40),
@@ -34,7 +34,7 @@ void main() {
               EditorPanelTab(
                 id: 'c',
                 label: 'c',
-                icon: Icons.abc,
+                icon: const Icon(Icons.abc),
                 builder: (context) => const SizedBox(),
               ),
             ],
@@ -91,7 +91,7 @@ void main() {
     Future<void> pumpStrip(
       WidgetTester tester,
       double width, {
-      ValueNotifier<EditorPanelTabDragData?>? inFlight,
+      ValueNotifier<PanelsInHand?>? inFlight,
     }) => tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => RepaintBoundary(key: whole, child: child),
@@ -108,7 +108,7 @@ void main() {
                     EditorPanelTab(
                       id: id,
                       label: id,
-                      icon: Icons.abc,
+                      icon: const Icon(Icons.abc),
                       builder: (context) => const SizedBox(),
                       sillGivesWay: true,
                       sill: (context) => Row(
@@ -133,7 +133,7 @@ void main() {
                 ],
                 activeTabId: 'a',
                 onTabSelected: (_) {},
-                draggingTab: inFlight,
+                inHand: inFlight,
                 trailing: const [SizedBox(key: fold, width: 24)],
               ),
             ),
@@ -223,11 +223,12 @@ void main() {
 
     testWidgets('it hands its place to a tab in flight, as the group\'s '
         'does', (tester) async {
-      final inFlight = ValueNotifier<EditorPanelTabDragData?>(null);
+      final inFlight = ValueNotifier<PanelsInHand?>(null);
       addTearDown(inFlight.dispose);
       await pumpStrip(tester, 400, inFlight: inFlight);
-      inFlight.value = const EditorPanelTabDragData(
-        tabId: 'x',
+      inFlight.value = const PanelsInHand(
+        tabIds: ['x'],
+        front: 'x',
         fromGroupId: 'other',
       );
       await tester.pumpAndSettle();

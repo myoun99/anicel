@@ -7,6 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 final class _APictureLeftBehind implements StandingPicture {
   @override
   CanvasViewport standingFor(CanvasViewport now) => leftBehind(now);
+
+  @override
+  Object? get heldBeneath => null;
+
+  @override
+  bool get isDrawnToBeBeneath => false;
 }
 
 /// Where the picture [leaveAPictureOn] leaves stands, the paper's view

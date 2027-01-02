@@ -719,6 +719,53 @@ void main() {
         await tester.pump();
       }
     });
+
+    testWidgets('🎯a row painted again that lays what it laid, where it did, '
+        'has the screen laid no more: a step of a value carried on the '
+        'canvas paints the rows it changes nothing on', (tester) async {
+      final (row, _) = await aStrip(tester);
+      final (waited, laid, drawn) = (bounds.length, lays, row.drawnItself);
+      final paints = row.paints;
+
+      for (var step = 1; step <= 3; step += 1) {
+        row.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+        await tester.pump();
+        expect(row.paints - paints, step, reason: 'LIVENESS: painted');
+      }
+
+      expect(lays - laid, 0);
+      expect(bounds.length - waited, 0, reason: 'none is waited for');
+      expect(row.drawnItself - drawn, 0, reason: 'the frame up shows it');
+    });
+
+    for (final (what, change) in <(String, void Function(_Row row))>[
+      (
+        'another part of its tile',
+        (row) => row.layFrom(const Rect.fromLTWH(0, 0, 60, 20)),
+      ),
+      (
+        'its tile elsewhere along it',
+        (row) => row
+          ..inset = 10
+          ..layFrom(const Rect.fromLTWH(0, 0, 120, 20)),
+      ),
+      ('nothing', (row) => row.layFrom(null)),
+    ]) {
+      testWidgets('...and one that lays $what has it laid, once', (
+        tester,
+      ) async {
+        final (row, _) = await aStrip(tester);
+        final laid = lays;
+
+        change(row);
+        for (var frames = 0; frames < 4; frames += 1) {
+          await tester.pump();
+        }
+
+        expect(lays - laid, 1);
+        expect(upIn(tester, row), isTrue);
+      });
+    }
   });
 
   testWidgets('🚨a scroll past what the screen holds while its frame is on '
@@ -2892,6 +2939,25 @@ void main() {
       expect(upOf(tester).textureId, before, reason: 'none laid ahead is up');
     });
 
+    testWidgets('...and so does one that lays here what it did: what the '
+        'next page holds of it may be new', (tester) async {
+      final row = _Row(() => tile)..ahead = aTurn;
+      final scroll = await standing(tester, row);
+      await layAhead(tester);
+      expect(laidAheadOn(tester), isTrue, reason: '⛔premise: laid ahead');
+      final paints = row.paints;
+      row.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+      await tester.pump();
+      expect(row.paints, paints + 1, reason: '⛔premise: painted');
+      holding = true;
+      final before = upOf(tester).textureId;
+
+      scroll.jumpTo(180);
+      await tester.pump();
+
+      expect(upOf(tester).textureId, before, reason: 'none laid ahead is up');
+    });
+
     testWidgets('a row moved without painting after its next page was laid '
         'ahead (F-602) lets go of it: laid of the row where it stood', (
       tester,
@@ -2937,6 +3003,47 @@ void main() {
       // The row stands at the box's (190, 20), 60 × 10.
       expect(only!.contains(const Offset(220, 25)), isFalse, reason: 'its row');
       expect(only.contains(const Offset(220, 60)), isTrue, reason: 'the rest');
+
+      gates.single.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        TimelineGridScreenHost.debugShownOnly(upOf(tester)),
+        isNull,
+        reason: 'a frame laid as it lays is up',
+      );
+    });
+
+    testWidgets('...of a row that lays what it did before the turn as well: '
+        'the screen is laid again for what it lays no more', (tester) async {
+      final row = _Row(() => tile)
+        ..ahead = () {
+          final (:axis, :along, :tiles) = aTurn();
+          return (
+            axis: axis,
+            along: along,
+            tiles: [
+              ...tiles,
+              (
+                picture: bakedAnew,
+                from: const Rect.fromLTWH(0, 0, 40, 20),
+                onto: const Rect.fromLTWH(60, 0, 20, 10),
+              ),
+            ],
+          );
+        };
+      final scroll = await standing(tester, row);
+      await layAhead(tester);
+      holding = true;
+
+      scroll.jumpTo(180);
+      row.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+      await tester.pump();
+      expect(
+        TimelineGridScreenHost.debugShownOnly(upOf(tester)),
+        isNotNull,
+        reason: '⛔premise: cut out where the row lays nothing now',
+      );
 
       gates.single.complete();
       await tester.pump();

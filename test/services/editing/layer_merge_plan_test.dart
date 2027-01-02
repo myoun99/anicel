@@ -836,6 +836,35 @@ void main() {
       expect(rider.kind, LayerKind.animation, reason: 'an image no more');
     });
 
+    test('🎯an empty folder that rides one of them rides the result, with the '
+        'folder in it', () {
+      final base = row('b', {0: 'B1'});
+      for (final mode in AttachedMode.values) {
+        final riding = createFolderLayer(
+          id: const LayerId('f'),
+          name: 'f',
+        ).copyWith(attachedToLayerId: base.id, attachedMode: mode);
+        final within = createFolderLayer(
+          id: const LayerId('g'),
+          name: 'g',
+          parentId: riding.id,
+        );
+        final plan = merge(
+          cutOf([base, within, riding, row('a', {0: 'A1'})]),
+          ['a', 'b'],
+        )!;
+
+        expect(rowOf(plan.layers, 'g'), within);
+        expect(
+          rowOf(plan.layers, 'f'),
+          riding.copyWith(attachedToLayerId: plan.result.id),
+        );
+        expect({for (final picture in plan.pictures) picture.rowId}, {
+          plan.result.id,
+        });
+      }
+    });
+
     test('one taken with its base is merged, and the other rides', () {
       final base = row('a', {0: '1'});
       final plan = merge(

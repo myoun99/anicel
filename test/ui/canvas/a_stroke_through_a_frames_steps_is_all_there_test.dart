@@ -132,7 +132,10 @@ void main() {
     'lens',
     fx(EffectKind.cameraLensBlur, {'blurRadius': 9, ...values}),
   );
-  ResolvedLayerEffect plugin() => wornAt(
+  ResolvedLayerEffect plugin({
+    int by = 3,
+    Future<void> Function()? answersOnce,
+  }) => wornAt(
     'plugin',
     ResolvedLayerEffect(
       kind: EffectKind.plugin,
@@ -141,10 +144,12 @@ void main() {
       run: fxPluginRunOf(
         // Ends in a later turn, as one the GPU runs does.
         ShiftingFxPlugin(
-          by: 3,
-          answersOnce: () => Zone.root.run(
-            () => Future<void>.delayed(const Duration(milliseconds: 8)),
-          ),
+          by: by,
+          answersOnce:
+              answersOnce ??
+              () => Zone.root.run(
+                () => Future<void>.delayed(const Duration(milliseconds: 8)),
+              ),
         ),
       ),
     ),
@@ -205,11 +210,12 @@ void main() {
     addTearDown(store.dispose);
     final overlay = ActiveStrokeOverlayModel(tileSize: tileSize);
     addTearDown(overlay.dispose);
+    var handed = nodes;
     final run = runOver(
       images,
       store,
       canvasSize: canvasSize,
-      stackOf: (_) => nodes,
+      stackOf: (_) => handed,
     );
     BitmapSurface thePensCel() => BrushFrameDisplayCacheService(
       frameStore: cels,
@@ -233,7 +239,7 @@ void main() {
           run,
           key: ValueKey(store),
           picture: picture,
-          nodes: nodes,
+          nodes: handed,
           viewport: CanvasViewport(),
           live: (
             activeSurfacePainter: live,
@@ -244,6 +250,10 @@ void main() {
       ),
     );
     store.laidSoFar = () => standing.laid;
+    standing.handAnew = (nodes) {
+      handed = nodes;
+      return standing.build();
+    };
     standing.onScreen = () => shotOf(tester, screen);
     standing.framesOwn = () => switch (store.peek(
       run.pictures.keyOfStack(nodes, picture),
@@ -445,6 +455,256 @@ void main() {
         isEmpty,
         reason: 'what reads it has caught up, no dab come after',
       );
+    });
+  }
+
+  // 🚨★★★INK WAITS FOR NO LENS (관제 2026-12-31, card a-stroke-drawn-before-a-
+  // lens-picture-comes-is-not-seen): a tamaboke laid on a MacBook Neo, a
+  // stroke of 2 s begun half a second after was first seen at 2.54 s, whole.
+  for (final (ended, endsAt) in [
+    ('after the stroke has landed', 10),
+    ('while it is drawn', 4),
+  ]) {
+    testWidgets('🎯a stroke on a row an effect was just laid on is seen dab by '
+        'dab on the row as it was, the effect\'s run ended $ended, and in the '
+        'picture that comes then', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final bare = [penOn(const [])];
+      final standing = await standOn(tester, _Landings(), bare);
+      final asDrawn = <Shot>[];
+      Future<void> drawnOn(
+        _Standing standing,
+        Future<void> Function(int laid) then,
+      ) async {
+        for (final count in [2, 2, 3, 3]) {
+          await standing.dab(count);
+          await tester.pump();
+          await then(standing.laid);
+        }
+        await standing.lift();
+        await standing.build();
+        await tester.pump();
+      }
+
+      await drawnOn(
+        standing,
+        (_) async => asDrawn.add(await standing.onScreen()),
+      );
+      await theFrameIsShown(tester);
+      asDrawn.add(await standing.onScreen());
+      final worn = await standOn(tester, _Landings(), [
+        penOn([plugin()]),
+      ]);
+      await drawnOn(worn, (_) async {});
+      await theFrameIsShown(tester);
+      final withTheEffect = await worn.onScreen();
+      expect(
+        _apart(withTheEffect.rgba, asDrawn.last.rgba),
+        isNotEmpty,
+        reason: '⛔premise',
+      );
+
+      final ends = Completer<void>();
+      var runs = 0;
+      final under = await standOn(tester, _Landings(), bare);
+      await under.handAnew([
+        penOn([
+          plugin(
+            answersOnce: () {
+              runs += 1;
+              return ends.future;
+            },
+          ),
+        ]),
+      ]);
+      await _turnsFor(tester, const Duration(milliseconds: 20));
+      expect(runs, 1, reason: '⛔premise: on its way');
+      final seen = <Shot>[];
+      await drawnOn(under, (laid) async {
+        if (laid == endsAt) {
+          ends.complete();
+          await _turnsFor(tester, const Duration(milliseconds: 60));
+          await tester.pump();
+        }
+        seen.add(await under.onScreen());
+        expect(runs, 1, reason: 'the ink runs no effect');
+      });
+      if (!ends.isCompleted) {
+        seen.add(await under.onScreen());
+        ends.complete();
+      }
+      for (final (i, shot) in seen.indexed) {
+        expect(_apart(shot.rgba, asDrawn[i].rgba), isEmpty, reason: 'at $i');
+      }
+      // Frame by frame to the picture that holds both: each is all of the one
+      // or all of the other — the stroke gone from none, and in none twice.
+      final shown = <bool>[];
+      final tooLate = DateTime.now().add(waitPatience);
+      while (!shown.contains(true) && DateTime.now().isBefore(tooLate)) {
+        await _turnsFor(tester, const Duration(milliseconds: 2));
+        await tester.pump();
+        final now = (await under.onScreen()).rgba;
+        final worn = _apart(now, withTheEffect.rgba).isEmpty;
+        if (!worn) {
+          expect(
+            _apart(now, asDrawn.last.rgba),
+            isEmpty,
+            reason: 'the frame ${shown.length} on',
+          );
+        }
+        shown.add(worn);
+      }
+      expect(shown, contains(true), reason: 'LIVENESS: its picture came');
+      await theFrameIsShown(tester);
+      expect(
+        _apart((await under.onScreen()).rgba, withTheEffect.rgba),
+        isEmpty,
+      );
+    });
+  }
+
+  // Its picture came while the ink held it back, and nothing is handed anew:
+  // no cel took the stroke.
+  testWidgets('🎯a stroke let go of with none of it landed, an effect just laid '
+      'run while it was drawn, leaves the effect\'s picture', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final worn = await standOn(tester, _Landings(), [
+      penOn([plugin()]),
+    ]);
+    await theFrameIsShown(tester);
+    final withTheEffect = (await worn.onScreen()).rgba;
+    final ends = Completer<void>();
+    final standing = await standOn(tester, _Landings(), [penOn(const [])]);
+    final bare = (await standing.onScreen()).rgba;
+    expect(_apart(bare, withTheEffect), isNotEmpty, reason: '⛔premise');
+    await standing.handAnew([
+      penOn([plugin(answersOnce: () => ends.future)]),
+    ]);
+    await _turnsFor(tester, const Duration(milliseconds: 20));
+    await standing.dab(4);
+    await tester.pump();
+    ends.complete();
+    await _turnsFor(tester, const Duration(milliseconds: 60));
+    await tester.pump();
+    final drawn = (await standing.onScreen()).rgba;
+    expect(_apart(drawn, bare), isNotEmpty, reason: '⛔premise');
+    expect(_apart(drawn, withTheEffect), isNotEmpty, reason: '⛔premise');
+
+    standing.overlay.reset();
+    await theFrameIsShown(tester);
+    await tester.pump();
+    expect(_apart((await standing.onScreen()).rgba, withTheEffect), isEmpty);
+  });
+
+  // The picture of a value passed over is shown while the next is to come —
+  // but not over a stroke it has none of.
+  for (final landed in [false, true]) {
+    testWidgets('🎯the picture of a value passed over takes no stroke '
+        '${landed ? 'landed since' : 'in hand'} off the screen', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final passed = Completer<void>();
+      final ends = Completer<void>();
+      var runs = 0;
+      final standing = await standOn(tester, _Landings(), [penOn(const [])]);
+      await standing.handAnew([
+        penOn([
+          plugin(
+            answersOnce: () {
+              runs += 1;
+              return passed.future;
+            },
+          ),
+        ]),
+      ]);
+      await _turnsFor(tester, const Duration(milliseconds: 20));
+      expect(runs, 1, reason: '⛔premise: on its way');
+      await standing.handAnew([
+        penOn([plugin(by: 5, answersOnce: () => ends.future)]),
+      ]);
+      await standing.dab(4);
+      await tester.pump();
+      if (landed) {
+        await standing.lift();
+        await standing.build();
+        await tester.pump();
+      }
+      final drawn = (await standing.onScreen()).rgba;
+
+      passed.complete();
+      for (var turn = 0; turn < 12; turn += 1) {
+        await _turnsFor(tester, const Duration(milliseconds: 8));
+        await tester.pump();
+        expect(_apart((await standing.onScreen()).rgba, drawn), isEmpty);
+      }
+      expect(ends.isCompleted, isFalse, reason: '⛔premise');
+      ends.complete();
+      if (!landed) {
+        await standing.lift();
+        await standing.build();
+      }
+      await theFrameIsShown(tester);
+      expect(
+        _apart((await standing.onScreen()).rgba, drawn),
+        isNotEmpty,
+        reason: 'LIVENESS: the picture of the value come to',
+      );
+    });
+  }
+
+  for (final theEffectFirst in [true, false]) {
+    testWidgets('🎯an effect just laid and a stroke drawn before its picture '
+        'came, taken back, the ${theEffectFirst ? 'effect' : 'stroke'} first: '
+        'nothing of either is left', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final bare = [penOn(const [])];
+      final standing = await standOn(tester, _Landings(), bare);
+      Future<Uint8List> seen() async => (await standing.onScreen()).rgba;
+      final blank = await seen();
+      final celBefore = standing.thePensCel();
+      final ends = Completer<void>();
+      Future<void> theStrokeTakenBack() async {
+        standing.cels
+          ..storeBakedSurface(key, celBefore)
+          ..markCelEdited(key);
+        standing.overlay.preBlendBase = celBefore;
+        await standing.build();
+        await tester.pump();
+      }
+
+      await standing.handAnew([
+        penOn([plugin(answersOnce: () => ends.future)]),
+      ]);
+      await _turnsFor(tester, const Duration(milliseconds: 20));
+      await standing.dab(4);
+      await tester.pump();
+      await standing.lift();
+      await standing.build();
+      await tester.pump();
+      final stroke = await seen();
+      expect(_apart(stroke, blank), isNotEmpty, reason: '⛔premise');
+
+      if (theEffectFirst) {
+        await standing.handAnew(bare);
+        await tester.pump();
+        expect(_apart(await seen(), stroke), isEmpty);
+        ends.complete();
+        await theFrameIsShown(tester);
+        expect(_apart(await seen(), stroke), isEmpty);
+        await theStrokeTakenBack();
+      } else {
+        await theStrokeTakenBack();
+        expect(_apart(await seen(), blank), isEmpty);
+        ends.complete();
+        await theFrameIsShown(tester);
+        expect(_apart(await seen(), blank), isNotEmpty, reason: 'the effect');
+        await standing.handAnew(bare);
+      }
+      await theFrameIsShown(tester);
+      expect(_apart(await seen(), blank), isEmpty);
     });
   }
 
@@ -768,6 +1028,10 @@ final class _Standing {
   /// What the frame's own key answers with, if anything: what every other
   /// screen of the frame shows — a play, a shot, the frame come back to.
   late final Uint8List? Function() framesOwn;
+
+  /// The canvas built with the frame's rows as they are now.
+  late final Future<void> Function(List<CompositeNode<CanvasStackRow>> nodes)
+  handAnew;
 
   /// How many dabs are laid.
   int laid = 0;

@@ -12,11 +12,11 @@ class _BrushEditStroke {
 
   final _InteractiveBrushEditCanvasViewState _state;
 
-  /// The pen's line bent between points far apart (F-749): made at
-  /// pointer-down where the settings say so
+  /// The pen's line as Clip Studio curves it through its points (F-749):
+  /// made at pointer-down where the settings say so
   /// ([AppInputSettings.curvesFastStrokes]), none otherwise, and fed AFTER
   /// the lock.
-  StrokeBends? _bends;
+  StrokeCurve? _curve;
 
   /// A stroke begins under [event]: the pointer is ours, the settings are
   /// the tool's (or the eraser's on a mapped tail), the stabiliser, the
@@ -173,7 +173,7 @@ class _BrushEditStroke {
       length: length,
     );
     _state._readings = _state._readings.withPressure(pressure);
-    _state._pendingOverlayDabs.clear();
+    _state._overlay.letGoOfWhatWaits();
     _state._standOnTheCel();
   }
 
@@ -229,7 +229,7 @@ class _BrushEditStroke {
       length: length,
     );
     _state._onTheCel.open(strokeSettings);
-    _state._pendingOverlayDabs.clear();
+    _state._overlay.letGoOfWhatWaits();
     _state._standOnTheCel();
     _state.widget.goesOn?.begins(
       strokeSettings,
@@ -319,11 +319,8 @@ class _BrushEditStroke {
       start: (position: at, readings: _readings),
       at: startedAt,
     );
-    _bends = AppInput.settings.value.curvesFastStrokes
-        ? StrokeBends(
-            start: (position: at, readings: _readings),
-            zoom: _state.widget.viewport.zoom,
-          )
+    _curve = AppInput.settings.value.curvesFastStrokes
+        ? StrokeCurve(start: (position: at, readings: _readings))
         : null;
   }
 
@@ -342,13 +339,17 @@ class _BrushEditStroke {
     _state._readings = pen;
   }
 
-  /// Lays the line the [way] it went, with what it reads along it.
+  /// Lays the line the [way] it went, with what it reads along it: through
+  /// every corner it keeps, and then to where it got to ([StrokeStabilizer]).
   void _paintSteadied(List<PenPoint> way) {
-    for (final point in way) {
+    for (final (index, point) in way.indexed) {
       paintReading(
         point.readings,
         () => advanceStrokeThroughGuides(point.position),
       );
+      if (index < way.length - 1) {
+        _goesThrough(_curve?.turns() ?? const []);
+      }
     }
   }
 
@@ -450,6 +451,10 @@ class _BrushEditStroke {
     _paintSteadied(_state._stabilizer?.finish() ?? const []);
   }
 
+  /// The pen lifted, and the line goes no further than it is shown: what was
+  /// shown of it ahead stays ([StrokeCurve.finish]).
+  void finishTheCurve() => _goesThrough(_curve?.finish() ?? const []);
+
   /// The line the pen drew, laid again as this same stroke — from nothing,
   /// on its own dice, so its scatter and jitter roll as they did — before
   /// it lands: its wobble taken out by its 後補正, its end going out by its
@@ -473,7 +478,11 @@ class _BrushEditStroke {
     if (drawn == null || settings == null) {
       return;
     }
-    final line = _postCorrected(drawn, settings.shape.correction);
+    // The wobble is the pen's: it is taken out of the line as it was before
+    // it was curved, which rounds the corners the 後補正 may have to keep.
+    final went = _curve?.points ?? drawn;
+    final corrected = _postCorrected(went, settings.shape.correction);
+    final line = identical(corrected, went) ? drawn : corrected;
     if (identical(line, drawn) && !settings.shape.inAndOut.goesOut) {
       return;
     }
@@ -566,16 +575,24 @@ class _BrushEditStroke {
   }
 
   /// The pen's line goes on to [canvasPosition], where it is steadied and
-  /// locked already: straight — or bent the way the hand turns, where the
-  /// two points stand far apart and it is asked for ([StrokeBends]). All of
-  /// it now, either way: the line ends where the pen is.
+  /// locked already: straight — or curved through the points as it is asked
+  /// for ([StrokeCurve]), its last half shown and not laid yet. All of it is
+  /// seen now, either way: the line ends where the pen is.
   void drawTo(CanvasPoint canvasPosition) {
-    final bends = _bends;
-    if (bends == null) {
+    final curve = _curve;
+    if (curve == null) {
       advanceStrokeTo(canvasPosition);
       return;
     }
-    final way = bends.to((position: canvasPosition, readings: _readings));
+    final (:stays, :ahead) = curve.to(
+      (position: canvasPosition, readings: _readings),
+    );
+    _goesThrough(stays);
+    _state._overlay.looksAhead(ahead);
+  }
+
+  /// The line goes on through [way], as it was worked out.
+  void _goesThrough(List<PenPoint> way) {
     for (final point in way) {
       paintReading(point.readings, () => advanceStrokeTo(point.position));
     }
@@ -629,9 +646,9 @@ class _BrushEditStroke {
     _state._strokeLock = null;
     _state._stabilizer = null;
     _stopTheBeats();
-    _bends = null;
+    _curve = null;
     _state._drawn = null;
-    _state._pendingOverlayDabs.clear();
+    _state._overlay.letGoOfWhatWaits();
     _state.widget.goesOn?.ends();
   }
 }

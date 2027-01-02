@@ -15,7 +15,9 @@ import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
 import '../session/sheet_photo_hold.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
+import '../sheet/sheet_reads.dart';
 import '../sheet/sheet_ink_layer.dart';
+import '../sheet/sheet_ink_strokes.dart';
 import '../sheet/sheet_ink_controller.dart';
 import '../sheet/sheet_windows.dart';
 import 'conte_picture_ink.dart';
@@ -160,6 +162,7 @@ class ConteInkLayer extends StatelessWidget {
     required this.strokeActive,
     required this.strokes,
     required this.anEditMayBegin,
+    required this.readsOn,
     this.pictures,
     this.pictureWindows = const [],
     this.unwrittenInkIdOf,
@@ -193,6 +196,9 @@ class ConteInkLayer extends StatelessWidget {
   /// Forwarded to [SheetInkLayer.anEditMayBegin].
   final bool Function(SheetWindow window)? anEditMayBegin;
 
+  /// What the tools that read these windows read ([SheetInkLayer.reads]).
+  final SheetReads Function(List<SheetWindow> windows)? readsOn;
+
   /// The cels the pictures draw into, and the windows they draw through
   /// ([contePictures]).
   final ContePictureInkController? pictures;
@@ -221,13 +227,15 @@ class ConteInkLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final windows = conteSheetWindows(
+      pages,
+      pictureWindows: pictureWindows,
+      unwrittenInkIdOf: unwrittenInkIdOf,
+      refusalOf: refusalOf,
+    );
     return SheetInkLayer(
-      windows: conteSheetWindows(
-        pages,
-        pictureWindows: pictureWindows,
-        unwrittenInkIdOf: unwrittenInkIdOf,
-        refusalOf: refusalOf,
-      ),
+      windows: windows,
+      reads: readsOn?.call(windows),
       keyPrefix: 'conte',
       viewport: viewport,
       brushToolState: brushToolState,
@@ -242,8 +250,12 @@ class ConteInkLayer extends StatelessWidget {
         final CanvasSize size => pictures!.sessionStateFor(size, window.key),
         _ => controller.sessionStateFor(null, window.key),
       },
+      beforeLanding: beforeLanding,
+      textCelOf: (window) => switch (window.plane) {
+        final CanvasSize size => pictures!.textCelOf(size, window.key),
+        _ => controller.textCelOf(null, window.key),
+      },
       onStrokeCommitted: (window, strokeData) {
-        beforeLanding?.call(window);
         if (window case SheetPictureWindow(plane: final CanvasSize size)) {
           pictures!.commitStroke(
             plane: size,

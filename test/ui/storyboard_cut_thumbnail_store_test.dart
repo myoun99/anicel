@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/app_camera_look_settings.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/brush_frame_cache_invalidation.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/camera_pose.dart';
@@ -21,6 +22,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_color.dart';
+import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project_background.dart';
@@ -761,6 +763,69 @@ void main() {
           2,
         );
       });
+    }
+
+    testWidgets('another notation picked re-renders: the only number\'s word '
+        'is in it (F-781)', (tester) async {
+      addTearDown(
+        () => AppLanguageSettings.settings.value = const AppLanguageSettings(),
+      );
+      final base = cut();
+      expect(
+        await renderCountAfter(tester, () => base, () {
+          AppLanguageSettings.settings.value = const AppLanguageSettings(
+            notationLanguage: AppLanguage.ko,
+          );
+          return base;
+        }),
+        2,
+      );
+    });
+
+    Layer named(Layer row, {String name = '1', InbetweenMark? mark}) =>
+        row.copyWith(
+          frames: [
+            row.frames.first.copyWith(name: name, headMark: mark),
+            ...row.frames.skip(1),
+          ],
+        );
+    for (final (what, edited) in <(String, Layer Function(Layer))>[
+      ('a cel\'s name', (row) => named(row, name: '2')),
+      ('the mark round it', (row) => named(row, mark: InbetweenMark.one)),
+      ('its row\'s name', (row) => row.copyWith(name: 'another')),
+      (
+        'what a row linked with it shows',
+        (row) => row.copyWith(celsShownBeside: {const FrameId('beside')}),
+      ),
+    ]) {
+      for (final numbered in [true, false]) {
+        testWidgets('$what ${numbered ? 're-renders a cut that writes its '
+                  'numbers (F-781)' : 'is no part of a picture that writes '
+                  'none'}', (tester) async {
+          Cut of(Layer Function(Layer) as) {
+            final base = cut();
+            final row = named(base.layers.single).copyWith(
+              effects: [
+                if (numbered)
+                  LayerEffect(
+                    id: const EffectId('n'),
+                    kind: EffectKind.celNumber,
+                  ),
+              ],
+            );
+            return base.copyWith(layers: [as(row)]);
+          }
+
+          expect(
+            await renderCountAfter(
+              tester,
+              () => of((row) => row),
+              () => of(edited),
+            ),
+            numbered ? 2 : 1,
+          );
+        });
+      }
     }
 
     /// A cut whose one cel holds [layers].

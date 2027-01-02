@@ -40,6 +40,8 @@ const STEP_QUAD: u32 = 8u;
 const STEP_WITHIN: u32 = 9u;
 const STEP_CLOSE_MATTE: u32 = 10u;
 const STEP_STILL: u32 = 11u;
+const STEP_OPEN_COPY: u32 = 12u;
+const STEP_CLOSE_MIXED: u32 = 13u;
 
 // One pass: the steps it runs, the stack depth it takes, the output tiles
 // it covers and the words each takes in the plan, where in the plan its
@@ -258,8 +260,9 @@ override composite_normal_only: bool = false;
 // green-frames-is-slow-on-the-tab, 2026-12-13).
 override composite_with_outlines: bool = true;
 
-// Whether a step the pass meets cuts a buffer by a matte's picture
-// (mod.rs's `matted`): a pass with none has it compiled out, as an
+// Whether a step the pass meets closes a buffer as few plans do — it cuts
+// one by a matte's picture, or mixes one with what it was opened on
+// (mod.rs's `matted`): a pass with none has the two compiled out, as an
 // outline's cover is.
 override composite_with_mattes: bool = true;
 
@@ -628,7 +631,7 @@ fn composite(
     // each call out whole).
     var outlined = 0u;
     if (composite_with_outlines && (kind == STEP_QUAD || kind == STEP_WITHIN)) {
-      outlined = outline_cover(plan[at + 6u], x, y);
+      outlined = outline_cover(plan[at + 6u], x, y) ^ plan[at + 7u];
     }
     switch (kind) {
       case STEP_ROW: {
@@ -651,6 +654,11 @@ fn composite(
         stack[top] = head;
         top += 1u;
         head = vec4<u32>(head.xyz, W_ONE);
+      }
+      // What lies under it, which the steps after are laid over.
+      case STEP_OPEN_COPY: {
+        stack[top] = head;
+        top += 1u;
       }
       // A buffer through its matrix runs on its bytes, rounded as a stored
       // pixel is (mod.rs's Step::Close).
@@ -700,6 +708,14 @@ fn composite(
           top -= 1u;
           let cut = stack[top];
           head = blend_settled(cut.xyz, blend_mul(cut.w, left));
+        }
+      }
+      // What a passing folder holds, laid over what lies below it, in place
+      // of that at its strength (mod.rs's Step::CloseMixed).
+      case STEP_CLOSE_MIXED: {
+        if (composite_with_mattes) {
+          top -= 1u;
+          head = blend_mixed(head, stack[top], plan[at + 2u]);
         }
       }
       // A colour over its rect, laid as a row of it is (mod.rs's

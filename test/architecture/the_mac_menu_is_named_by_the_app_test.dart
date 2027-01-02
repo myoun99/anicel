@@ -73,6 +73,42 @@ void main() {
     expect(heard, contains('super.keyDown(with: event)'));
   });
 
+  // 검증/맥 2027-01-01: ⌘A did nothing in the save window's name.
+  test('the save and open windows have the keys a name is written with, by '
+      'items nobody sees — lent while such a window has the keys', () {
+    final lent = sourceBodyOf(runner, 'final class FileWindowKeys');
+    for (final (action, key) in const [
+      ('undo:', 'z'),
+      ('cut:', 'x'),
+      ('copy:', 'c'),
+      ('paste:', 'v'),
+      ('selectAll:', 'a'),
+    ]) {
+      expect(lent, contains('("$action", "$key")'));
+    }
+    expect(lent, contains('item.isHidden = true'));
+    expect(lent, contains('item.allowsKeyEquivalentWhenHidden = true'));
+    expect(lent, contains('if note.object is NSSavePanel { self?.lend() }'));
+    expect(
+      lent,
+      contains('if note.object is NSSavePanel { self?.takeBack() }'),
+    );
+    expect(runner, contains('fileWindowKeys = FileWindowKeys()'));
+  });
+
+  // 검증/맥 2027-01-01, in the app: lent to the menu that stood, they went
+  // with it as Flutter hung a new one behind the window coming up.
+  test('the keys lent go to the menu hung in that one\'s place, till the '
+      'window gives the keys up', () {
+    final lent = sourceBodyOf(runner, 'final class FileWindowKeys');
+    final lend = sourceBodyOf(lent, 'private func lend()');
+    expect(lend, contains(r'menuChanges = NSApp.observe(\.mainMenu)'));
+    expect('putInTheMenu()'.allMatches(lend), hasLength(2));
+    final back = sourceBodyOf(lent, 'private func takeBack()');
+    expect(back, contains('menuChanges = nil'));
+    expect(back, contains('takeOut()'));
+  });
+
   test('every item asked of AppKit is one the xib holds', () {
     const actions = {'hide': 'hide:', 'quit': 'terminate:'};
     final asked = {

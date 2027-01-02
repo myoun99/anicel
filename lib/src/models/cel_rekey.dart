@@ -4,13 +4,65 @@ import 'frame.dart';
 import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
+import 'timeline_coverage.dart';
 import 'timeline_exposure.dart';
 
 /// A cel a move carries onto another row: its pixels are stored under the
 /// row that owns it, so they stay under [from] until the release re-keys
 /// them to [to] — and until then, whatever shows the cel on [to] reads them
-/// under [from] (F-313).
-typedef CelRekey = ({LayerId from, LayerId to, FrameId frameId});
+/// under [from] (F-313). There it goes by [landsAs]: its own name, or
+/// another where a row beside [from] has a cel of that one ([CelNamer]).
+typedef CelRekey = ({
+  LayerId from,
+  LayerId to,
+  FrameId frameId,
+  FrameId landsAs,
+});
+
+/// What a cel of the row [from] is called on another it is carried to: its
+/// own name, or one no cel has where another row has one of its name.
+///
+/// 🚨A CEL'S NAME IS ONE CEL'S IN ITS ROW, NOT IN ITS CUT. A row made
+/// independent of its links keeps its cels' names (`unlinkLayers`), so two
+/// rows of one cut can each hold a cel of one name, two drawings. A block
+/// carried from one onto the other left the row with two cels of one name
+/// and one picture: the other's was gone, undo and all (card
+/// inner-layers-are-proven-from-every-side ②, 2026-12-31 — a run of verbs in
+/// any order). Where the two trade places as well, each picture was written
+/// over the other before it was read.
+///
+/// ⛔ANOTHER ROW, NOT ONLY THE ONE IT LANDS ON: the row it leaves is the
+/// other's to come to next, and the synced rows riding that one keep what
+/// they had of this cel by its name — and showed it over the newcomer.
+typedef CelNamer = FrameId Function(LayerId from, FrameId cel);
+
+/// What each of [cels], carried off the row [from], is called by [namer] —
+/// null keeps every name: for lines whose cels are laid back into their rows
+/// by it.
+Map<FrameId, FrameId> celsCalledBy(
+  CelNamer? namer, {
+  required LayerId from,
+  required Iterable<FrameId> cels,
+}) => {for (final cel in cels) cel: namer?.call(from, cel) ?? cel};
+
+/// [cels] each by the name it has in [names].
+Iterable<Frame> celsNamed(
+  Iterable<Frame> cels,
+  Map<FrameId, FrameId> names,
+) => cels.map(
+  (cel) => names[cel.id] == cel.id ? cel : cel.copyWith(id: names[cel.id]),
+);
+
+/// [block] showing its cel by the name that has in [names].
+TimelineDrawingBlock blockCalled(
+  TimelineDrawingBlock block,
+  Map<FrameId, FrameId> names,
+) => names[block.frameId] == block.frameId
+    ? block
+    : TimelineDrawingBlock(
+        startIndex: block.startIndex,
+        entry: block.entry.copyWith(frameId: names[block.frameId]),
+      );
 
 /// A PICTURE a move hangs in another cel, the cels staying where they are
 /// (F-330): the pixels of [fromCel] on [fromRow] go to [toCel] on [toRow]
@@ -22,6 +74,25 @@ typedef CelPictureMove = ({
   LayerId toRow,
   FrameId toCel,
 });
+
+/// Whether [moves] trade pictures: no cel gives its own to two. [bankOf] is
+/// the bank a row's cels stand in — the one cel of two rows linked with each
+/// other is ONE giver, however many of its rows the moves name.
+///
+/// ⚠️Mine: such a landing is no trade, so the drag holds — a cel that gave
+/// twice would take two pictures back and keep one. ↩️Asked by row and cel,
+/// a band over two linked rows whose blocks stand in another order lost a
+/// picture, and its undo another (상담 2027-01-01).
+bool everyCelGivesOnce(
+  Iterable<CelPictureMove> moves, {
+  required Object Function(LayerId row) bankOf,
+}) {
+  final givesTo = <(Object, FrameId), (Object, FrameId)>{};
+  return moves.every((move) {
+    final to = (bankOf(move.toRow), move.toCel);
+    return (givesTo[(bankOf(move.fromRow), move.fromCel)] ??= to) == to;
+  });
+}
 
 /// A cel a move carries into ANOTHER CUT (I-73-cross-cut-sweep ②): a
 /// conte panel joining the cut it was dragged into, and the cels the

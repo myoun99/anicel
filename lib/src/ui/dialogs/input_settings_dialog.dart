@@ -47,7 +47,7 @@ class InputSettingsSection extends StatelessWidget {
                 onChangeEnd: (curve) => _keepPenResponse(session, curve),
               ),
             ),
-            // 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」, 「기본끔」.
+            // 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」.
             SettingsSwitchRow(
               tileKey: const ValueKey<String>('settings-curve-fast-strokes'),
               label: strings.inputCurveFastStrokes,
@@ -153,6 +153,25 @@ class InputSettingsSection extends StatelessWidget {
                 settings.copyWith(extraFingerModifier: enabled),
               ),
             ),
+            // 🗣️F-769 (유저 2027-01-01): 「이 확정 제한시간은 설정에
+            // 옵션으로」 — nothing is off: fingers are decided by a move
+            // alone.
+            _SettingsBar(
+              keyValue: 'settings-fingers-decide-after',
+              session: session,
+              settings: settings,
+              value: settings.fingersDecideAfter,
+              withValue: (settings, seconds) =>
+                  settings.copyWith(fingersDecideAfter: seconds),
+              min: 0,
+              max: 1.5,
+              divisions: 15,
+              label: strings.inputFingersDecideAfter,
+              help: strings.inputFingersDecideAfterHelp,
+              unit: 's',
+              valueTextBuilder: (seconds, derived) =>
+                  seconds == 0 ? strings.commonOff : derived,
+            ),
             // I-61-Q3 (유저 2026-10-14): 「옵션으로 on off 제공 … 기본값은
             // off」 — beside the navigation's own, which is not this one.
             SettingsSwitchRow(
@@ -162,6 +181,17 @@ class InputSettingsSection extends StatelessWidget {
               value: settings.strokeFingerModifier,
               onChanged: (enabled) => session.setInputSettings(
                 settings.copyWith(strokeFingerModifier: enabled),
+              ),
+            ),
+            // 🗣️유저 2026-12-31: 「옵션으로 두고싶어. 지금 적용대상만
+            // 기본켬이고 그 외는 끔」 — on every device.
+            SettingsSwitchRow(
+              tileKey: const ValueKey<String>('settings-curve-finger-starts'),
+              label: strings.inputCurveFingerStarts,
+              help: strings.inputCurveFingerStartsHelp,
+              value: settings.fingerStartsAreCurved,
+              onChanged: (curves) => session.setInputSettings(
+                settings.copyWith(curvesFingerStarts: curves),
               ),
             ),
             SettingsSwitchRow(
@@ -481,6 +511,8 @@ class _SettingsBar extends StatelessWidget {
     required this.label,
     this.divisions,
     this.unit = '',
+    this.help,
+    this.valueTextBuilder,
   });
 
   final String keyValue;
@@ -500,16 +532,20 @@ class _SettingsBar extends StatelessWidget {
   final String label;
   final int? divisions;
   final String unit;
+  final String? help;
+  final String Function(double value, String derived)? valueTextBuilder;
 
   @override
   Widget build(BuildContext context) => SettingsBarRow(
     barKey: ValueKey<String>(keyValue),
     label: label,
+    help: help,
     value: value,
     min: min,
     max: max,
     divisions: divisions,
     unit: unit,
+    valueTextBuilder: valueTextBuilder,
     onChanged: (value) =>
         AppInput.settings.value = withValue(AppInput.settings.value, value),
     onChangeEnd: (value) =>

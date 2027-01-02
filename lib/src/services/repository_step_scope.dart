@@ -1,3 +1,6 @@
+import '../models/attached_layer_resolve.dart' show AttachedMirrorGiven;
+import '../models/frame_id.dart';
+import '../models/layer_id.dart';
 import 'brush_frame_store.dart';
 import 'history_step_scope.dart';
 import 'project_repository.dart';
@@ -30,7 +33,11 @@ import 'project_repository.dart';
 /// ([ProjectRepository.dropAttachedMirrors]) for ②'s reason: the step's
 /// own undo takes back the base cel it made, and the pass only ever adds
 /// (관제 2026-11-12, card
-/// `undo-leaves-empty-mirror-cels-on-a-synced-attach-row`).
+/// `undo-leaves-empty-mirror-cels-on-a-synced-attach-row`). And so do those
+/// the pass gives in the undo itself: a step that carries panels and their
+/// synced rows' pictures into another cut is taken back row by row, and a
+/// row whose links are back before its base's panels are was given an empty
+/// cel for each panel that had come (2026-12-31).
 ///
 /// ⑤ A step is ONE edit of the cels too ([BrushFrameStore.asOneEdit]), and
 /// so is its undo and its redo: a step that lands many cels — a paste over
@@ -39,6 +46,19 @@ import 'project_repository.dart';
 /// pixel paste landing 127 cels): an announcement each, every one walking
 /// every picture the frames keep, cost the step about 1.5 s of its 2.5 s,
 /// and its undo and its redo as much again; as one edit, about 0.2 s.
+///
+/// ⑥ The rows the structure LET GO OF in a step come back into it with the
+/// step's undo ([ProjectRepository.bringConteRowsBack]): the rows its own
+/// undo puts in the cuts say what each wears there, and not how the next cut
+/// is given one.
+///
+/// ⑦ The rows the structure MOVED in a step stand again as they stood with
+/// the step's undo ([ProjectRepository.standRowsAsTheyStood]), in the cuts
+/// its commands did not write as in those they did.
+///
+/// ⑧ The LINK TABLE is as it was before the step with the step's undo
+/// ([ProjectRepository.linkRowsAsTheyWere]), the rows the structure gives
+/// the cuts again linked as those it took were.
 final class RepositoryStepScope implements HistoryStepScope {
   RepositoryStepScope(this._repository, {required BrushFrameStore cels})
     : _cels = cels;
@@ -52,7 +72,7 @@ final class RepositoryStepScope implements HistoryStepScope {
   @override
   void undo(void Function() write, List<Object> made) {
     final steps = made.cast<ConteWriteMade>();
-    _repository.asOneConteWrite(() {
+    final back = _repository.asOneConteWrite(() {
       _cels.asOneEdit(write);
       _repository.dropConteFills({for (final step in steps) ...step.fills});
       _repository.takeOffConteHeads([
@@ -61,15 +81,44 @@ final class RepositoryStepScope implements HistoryStepScope {
       _repository.dropAttachedMirrors([
         for (final step in steps) ...step.mirrors,
       ]);
+      // The last step first, as they are undone.
+      _repository.bringConteRowsBack([
+        for (final step in steps.reversed) ...step.forgotten,
+      ]);
+      _repository.standRowsAsTheyStood({
+        for (final step in steps.reversed) ...step.stood,
+      });
+      // The first that changed it found it as it is to be.
+      if (steps.map((step) => step.links).nonNulls.firstOrNull
+          case final links?) {
+        _repository.linkRowsAsTheyWere(links);
+      }
     });
+    final had = {
+      for (final step in steps)
+        for (final link in step.mirrorsTaken) _nameOf(link),
+    };
+    _repository.dropAttachedMirrors([
+      for (final link in back.mirrors)
+        if (!had.contains(_nameOf(link))) link,
+    ]);
   }
+
+  static (LayerId, FrameId, FrameId) _nameOf(AttachedMirrorGiven link) =>
+      (link.rowId, link.baseCel, link.cel);
 
   @override
   Object? redo(void Function() write) => _made(write);
 
   ConteWriteMade? _made(void Function() write) {
     final made = _repository.asOneConteWrite(() => _cels.asOneEdit(write));
-    return made.fills.isEmpty && made.heads.isEmpty && made.mirrors.isEmpty
+    return made.fills.isEmpty &&
+            made.heads.isEmpty &&
+            made.mirrors.isEmpty &&
+            made.mirrorsTaken.isEmpty &&
+            made.forgotten.isEmpty &&
+            made.stood.isEmpty &&
+            made.links == null
         ? null
         : made;
   }

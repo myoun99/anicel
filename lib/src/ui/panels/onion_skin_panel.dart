@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/color_swatch_button.dart';
 import '../widgets/field_slider.dart';
+import '../widgets/own_width_row.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/static_raster.dart';
 import '../layout/device_grid.dart';
@@ -104,57 +105,15 @@ class OnionSkinPanel extends StatelessWidget {
           children: [
             Row(
               children: [
-                Flexible(
-                  child: PanelFlyoutButton(
-                    key: const ValueKey<String>('onion-step-button'),
-                    label: _stepLabel(settings.step),
-                    tooltip: AppText.strings.onionPegCountHelp,
-                    expand: true,
-                    entriesBuilder: () => OnionSkinStep.values.asFlyoutChoices(
-                      current: settings.step,
-                      keyPrefix: 'onion-step-',
-                      labelOf: (step) => switch (step) {
-                        OnionSkinStep.blocks =>
-                          AppText.strings.onionStepBlocksDrawings,
-                        OnionSkinStep.frames => AppText.strings.onionStepFrames,
-                      },
-                      onPicked: (step) =>
-                          onChanged(settings.copyWith(step: step)),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: PanelFlyoutButton(
-                    key: const ValueKey<String>('onion-mode-button'),
-                    label: _modeLabel(settings.mode),
-                    tooltip: AppText.strings.onionGhostColorHelp,
-                    expand: true,
-                    entriesBuilder: () => OnionSkinMode.values.asFlyoutChoices(
-                      current: settings.mode,
-                      keyPrefix: 'onion-mode-',
-                      labelOf: _modeLabel,
-                      onPicked: (mode) =>
-                          onChanged(settings.copyWith(mode: mode)),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: PanelFlyoutButton(
-                    key: const ValueKey<String>('onion-placement-button'),
-                    label: _placementLabel(settings.placement),
-                    tooltip: AppText.strings.onionPlacementHelp,
-                    expand: true,
-                    entriesBuilder: () =>
-                        OnionSkinPlacement.values.asFlyoutChoices(
-                          current: settings.placement,
-                          keyPrefix: 'onion-placement-',
-                          labelOf: _placementLabel,
-                          onPicked: (placement) => onChanged(
-                            settings.copyWith(placement: placement),
-                          ),
-                        ),
+                Expanded(
+                  child: OwnWidthRow(
+                    gap: 6,
+                    rest: RestOfTheRow.theNarrowests,
+                    children: [
+                      _stepButton(),
+                      _modeButton(),
+                      _placementButton(),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -184,6 +143,60 @@ class OnionSkinPanel extends StatelessWidget {
       ),
     );
   }
+
+  /// Beside a button's word: what keeps it off the hairline, as in a settings
+  /// row's strip of pills — what room there is over the three share.
+  ///
+  /// 🔬In a side dock as it opens on a Galaxy Tab (260) the three have 182:
+  /// their widest English words ask 202 of it with 8 either side, and 172
+  /// with 3 (2027-01-01, the app's faces).
+  static const _besideAWord = EdgeInsets.symmetric(horizontal: 3, vertical: 4);
+
+  PanelFlyoutButton _stepButton() => PanelFlyoutButton(
+    key: const ValueKey<String>('onion-step-button'),
+    label: _stepLabel(settings.step),
+    padding: _besideAWord,
+    tooltip: AppText.strings.onionPegCountHelp,
+    expand: true,
+    entriesBuilder: () => OnionSkinStep.values.asFlyoutChoices(
+      current: settings.step,
+      keyPrefix: 'onion-step-',
+      labelOf: (step) => switch (step) {
+        OnionSkinStep.blocks => AppText.strings.onionStepBlocksDrawings,
+        OnionSkinStep.frames => AppText.strings.onionStepFrames,
+      },
+      onPicked: (step) => onChanged(settings.copyWith(step: step)),
+    ),
+  );
+
+  PanelFlyoutButton _modeButton() => PanelFlyoutButton(
+    key: const ValueKey<String>('onion-mode-button'),
+    label: _modeLabel(settings.mode),
+    padding: _besideAWord,
+    tooltip: AppText.strings.onionGhostColorHelp,
+    expand: true,
+    entriesBuilder: () => OnionSkinMode.values.asFlyoutChoices(
+      current: settings.mode,
+      keyPrefix: 'onion-mode-',
+      labelOf: _modeLabel,
+      onPicked: (mode) => onChanged(settings.copyWith(mode: mode)),
+    ),
+  );
+
+  PanelFlyoutButton _placementButton() => PanelFlyoutButton(
+    key: const ValueKey<String>('onion-placement-button'),
+    label: _placementLabel(settings.placement),
+    padding: _besideAWord,
+    tooltip: AppText.strings.onionPlacementHelp,
+    expand: true,
+    entriesBuilder: () => OnionSkinPlacement.values.asFlyoutChoices(
+      current: settings.placement,
+      keyPrefix: 'onion-placement-',
+      labelOf: _placementLabel,
+      onPicked: (placement) =>
+          onChanged(settings.copyWith(placement: placement)),
+    ),
+  );
 }
 
 /// A side of the current drawing, and what the settings keep for it.

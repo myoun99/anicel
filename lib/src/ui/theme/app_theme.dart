@@ -490,8 +490,11 @@ abstract final class AppShapes {
 /// edge, so a translucent inside would let the side's colour show through
 /// it. Such a face is drawn as [ShapeDecoration] draws it.
 class SuperellipseFace extends ShapeDecoration {
-  const SuperellipseFace({required Color super.color, required this.edge})
-    : super(shape: edge);
+  const SuperellipseFace({
+    required Color super.color,
+    required this.edge,
+    super.shadows,
+  }) : super(shape: edge);
 
   /// The shape, its side the edge — what [shape] is, typed.
   final RoundedSuperellipseBorder edge;
@@ -519,9 +522,19 @@ class _SuperellipseFacePainter extends BoxPainter {
   void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
     final side = _face.edge.side;
     final inside = Paint()..color = _face.color!;
-    final outer = _face.edge.borderRadius
-        .resolve(configuration.textDirection)
-        .toRSuperellipse(offset & configuration.size!);
+    final room = offset & configuration.size!;
+    final corners = _face.edge.borderRadius.resolve(
+      configuration.textDirection,
+    );
+    final outer = corners.toRSuperellipse(room);
+    for (final shadow in _face.shadows ?? const <BoxShadow>[]) {
+      canvas.drawRSuperellipse(
+        corners.toRSuperellipse(
+          room.shift(shadow.offset).inflate(shadow.spreadRadius),
+        ),
+        shadow.toPaint(),
+      );
+    }
     // A translucent side lies over the inside, as its stroke did.
     if (side.color.a < 1) {
       canvas.drawRSuperellipse(outer, inside);
@@ -754,6 +767,18 @@ abstract final class AppTypography {
   static TextStyle inTheAppFace(TextStyle style) => style.copyWith(
     fontFamily: familyFor(AppText.language),
     fontFamilyFallback: fallbackFor(AppText.language),
+  );
+
+  /// One line of [style], as tall as the face in front has it whichever faces
+  /// draw its words — for words laid by the foot of their line beside others.
+  ///
+  /// korean-tab-names-without-a-space-stand-a-hair-higher (검증/서피스
+  /// 2026-12-22): a line is as tall as the faces in it ask. 나눔고딕 leaves
+  /// more under its letters than BIZ UDPGothic, so a name of Hangul alone
+  /// stood a pixel or two over its neighbours.
+  static StrutStyle oneLineOf(TextStyle style) => StrutStyle.fromTextStyle(
+    inTheAppFace(style),
+    forceStrutHeight: true,
   );
 
   /// ⚠️이름이 아니라 **순서가 각 문자를 어느 폰트로 보낼지 정한다** — Flutter 는
@@ -1164,12 +1189,19 @@ ThemeData _buildAppTheme() {
       // What the delay actually bought was a beat of nothing after you had
       // already stopped and looked.
       waitDuration: Duration.zero,
-      decoration: ShapeDecoration(
+      decoration: SuperellipseFace(
         // ⛔It named [AppColors.surfaceHigh] itself — a grey, while the menu
         // beside it was charcoal. 유저 2026-08-28: 「이 색을 바탕으로 공통창
         // 다 변경하고싶어」 — a tooltip is a summoned window too.
         color: AppPopupSurface.color,
-        shape: AppShapes.container(AppShapes.wellRadius),
+        // Its edge and its shadow too: over a window of the same colour
+        // nothing told the tooltip from the words behind it (검증/서피스
+        // 2026-12-31).
+        edge: AppShapes.container(
+          AppShapes.wellRadius,
+          side: AppPopupSurface.edge,
+        ),
+        shadows: kElevationToShadow[AppPopupSurface.elevation.toInt()],
       ),
       // Its lines stand as far apart as every other text's of this size (the
       // text theme's `bodySmall`), whose words are half over and half under

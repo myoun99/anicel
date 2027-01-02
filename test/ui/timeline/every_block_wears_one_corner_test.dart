@@ -196,7 +196,7 @@ void main() {
       frameStep: true,
       colorScheme: ColorScheme.dark(),
       baseTextStyle: TextStyle(fontSize: 11),
-    ).paint(spy, FlipHudMetrics.sizeFor(FlipHudAxis.frame));
+    ).paint(spy, FlipHudMetrics.size);
     final body = spy.bodies.first;
     expect(
       body.tlRadius,

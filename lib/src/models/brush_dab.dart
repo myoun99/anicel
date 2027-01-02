@@ -4,6 +4,7 @@ import 'brush_anti_alias.dart';
 import 'brush_blend_mode.dart';
 import 'brush_stamp_image.dart';
 import 'brush_texture_mode.dart';
+import 'brush_tip_falloff.dart';
 import 'brush_tip_mask.dart';
 import 'brush_tip_shape.dart';
 import 'canvas_point.dart';
@@ -148,6 +149,7 @@ class BrushDab {
     required this.opacity,
     required this.flow,
     required this.hardness,
+    this.falloff = BrushTipFalloff.ramp,
     this.tipShape = BrushTipShape.round,
     required this.pressure,
     required this.sequence,
@@ -163,6 +165,7 @@ class BrushDab {
     this.keepsDarkest = false,
     this.textureMask,
     this.textureScale = 1.0,
+    this.textureOnStroke = false,
     this.textureDensity = 1.0,
     this.textureMode = BrushTextureMode.multiply,
     this.antiAlias = BrushAntiAlias.high,
@@ -215,6 +218,9 @@ class BrushDab {
   final double opacity;
   final double flow;
   final double hardness;
+
+  /// How it softens under a [hardness] of one ([BrushShape.falloff]).
+  final BrushTipFalloff falloff;
   final BrushTipShape tipShape;
   final double pressure;
 
@@ -301,6 +307,11 @@ class BrushDab {
   /// `textureMask.width * textureScale` canvas pixels, down by its height.
   final BrushTipMask? textureMask;
   final double textureScale;
+
+  /// Whether the whole stroke takes its paper once ([BrushShape.
+  /// textureOnStroke]), not each dab: every dab of the stroke says so, at one
+  /// [textureDensity].
+  final bool textureOnStroke;
   final double textureDensity;
 
   /// How [textureMask] meets the coverage — the multiply above, or the
@@ -345,7 +356,7 @@ class BrushDab {
   /// pixels — the step the interpolator laid it at. NULL for the dab that
   /// opens a stroke (a tap is only that), for a dab not laid along a path,
   /// and for every dab of a brush that lays its stamps whole
-  /// (`BrushShape.adjustsFlowBySpacing`).
+  /// (`BrushShape.flowBySpacing`).
   ///
   /// 🚨★★★EVERY DAB LAYS WHAT THIS STEP IS WORTH (유저 2026-10-01
   /// `one-pixel-steps-change-a-brush-with-its-size` A: 「엔진이 쌓임을 환산 —
@@ -361,7 +372,7 @@ class BrushDab {
   /// 🚨★★★A DAB IS NOT A STAMP (F-725, 유저 2026-12-19: 「지금 5%고정이라
   /// 너무 점끼리 끊김」 · 「1%도 업계표준 1%가 아닐 가능성이 있다는점」). What
   /// changes along a stroke — its pressure, its way, the ground a mixing
-  /// brush picks up — is read a dab ([BrushDabInterpolator]), and the tip is
+  /// brush picks up — is read a dab ([BrushDabWalk]), and the tip is
   /// laid between two of them as close as the spacing says, by the engine
   /// (dab.wgsl `dab_source`). A brush that deals each dab its own tip or
   /// place has none: each of its dabs is one throw
@@ -400,6 +411,7 @@ class BrushDab {
     double? opacity,
     double? flow,
     double? hardness,
+    BrushTipFalloff? falloff,
     BrushTipShape? tipShape,
     double? pressure,
     int? sequence,
@@ -415,6 +427,7 @@ class BrushDab {
     bool? keepsDarkest,
     BrushTipMask? textureMask,
     double? textureScale,
+    bool? textureOnStroke,
     double? textureDensity,
     BrushTextureMode? textureMode,
     BrushAntiAlias? antiAlias,
@@ -432,6 +445,7 @@ class BrushDab {
       opacity: opacity ?? this.opacity,
       flow: flow ?? this.flow,
       hardness: hardness ?? this.hardness,
+      falloff: falloff ?? this.falloff,
       tipShape: tipShape ?? this.tipShape,
       pressure: pressure ?? this.pressure,
       sequence: sequence ?? this.sequence,
@@ -447,6 +461,7 @@ class BrushDab {
       keepsDarkest: keepsDarkest ?? this.keepsDarkest,
       textureMask: textureMask ?? this.textureMask,
       textureScale: textureScale ?? this.textureScale,
+      textureOnStroke: textureOnStroke ?? this.textureOnStroke,
       textureDensity: textureDensity ?? this.textureDensity,
       textureMode: textureMode ?? this.textureMode,
       antiAlias: antiAlias ?? this.antiAlias,
@@ -469,6 +484,7 @@ class BrushDab {
     'opacity': opacity,
     'flow': flow,
     'hardness': hardness,
+    ...falloff.toJson(),
     // ⛔Omitted at the resting value: a brush dab is never square now, so
     // every stroke a brush records is byte-identical without this key. The
     // FILL, selection-lift and cut-stamp verbs still write it.
@@ -489,6 +505,7 @@ class BrushDab {
     if (keepsDarkest) 'keepsDarkest': true,
     if (textureMask != null) 'textureMask': textureMask!.toJson(),
     'textureScale': textureScale,
+    if (textureOnStroke) 'textureOnStroke': true,
     'textureDensity': textureDensity,
     if (textureMode != BrushTextureMode.multiply)
       'textureMode': textureMode.name,
@@ -508,6 +525,7 @@ class BrushDab {
       opacity: (json['opacity'] as num).toDouble(),
       flow: (json['flow'] as num).toDouble(),
       hardness: (json['hardness'] as num).toDouble(),
+      falloff: BrushTipFalloff.fromJson(json),
       tipShape: BrushTipShape.fromJson(json['tipShape']),
       pressure: (json['pressure'] as num).toDouble(),
       sequence: json['sequence'] as int,
@@ -530,6 +548,7 @@ class BrushDab {
           ? null
           : BrushTipMask.fromJson(json['textureMask'] as Map<String, dynamic>),
       textureScale: (json['textureScale'] as num?)?.toDouble() ?? 1.0,
+      textureOnStroke: json['textureOnStroke'] as bool? ?? false,
       textureDensity: (json['textureDensity'] as num?)?.toDouble() ?? 1.0,
       textureMode: BrushTextureMode.fromName(json['textureMode']),
       antiAlias:
@@ -557,6 +576,7 @@ class BrushDab {
           other.opacity == opacity &&
           other.flow == flow &&
           other.hardness == hardness &&
+          other.falloff == falloff &&
           other.tipShape == tipShape &&
           other.pressure == pressure &&
           other.sequence == sequence &&
@@ -572,6 +592,7 @@ class BrushDab {
           other.keepsDarkest == keepsDarkest &&
           other.textureMask == textureMask &&
           other.textureScale == textureScale &&
+          other.textureOnStroke == textureOnStroke &&
           other.textureDensity == textureDensity &&
           other.textureMode == textureMode &&
           other.antiAlias == antiAlias &&
@@ -590,6 +611,7 @@ class BrushDab {
     opacity,
     flow,
     hardness,
+    falloff,
     tipShape,
     pressure,
     sequence,
@@ -605,6 +627,7 @@ class BrushDab {
     keepsDarkest,
     textureMask,
     textureScale,
+    textureOnStroke,
     textureDensity,
     textureMode,
     antiAlias,
@@ -620,6 +643,7 @@ class BrushDab {
   String toString() =>
       'BrushDab(center: $center, color: $color, size: $size, '
       'opacity: $opacity, flow: $flow, hardness: $hardness, '
+      'falloff: $falloff, '
       'tipShape: $tipShape, pressure: $pressure, sequence: $sequence, '
       'roundness: $roundness, angleDegrees: $angleDegrees, '
       'tipMask: $tipMask)';

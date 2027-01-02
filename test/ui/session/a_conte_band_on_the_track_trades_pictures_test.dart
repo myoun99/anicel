@@ -74,7 +74,10 @@ Map<String, Object>? _band(_Rows of, {required bool onTheTrack}) {
     return span == null || band != null
         ? null
         : {
-            'rows': span.spanLayerIds,
+            'rows': [
+              for (final row in span.spanLayerIds)
+                if (row == of.mirror) 'synced' else 'conte',
+            ],
             'frames': [span.startIndex, span.endIndexExclusive],
           };
   }
@@ -86,9 +89,9 @@ Map<String, Object>? _band(_Rows of, {required bool onTheTrack}) {
     'rows': [
       for (final row in band.spanRows)
         if (row.blockLayerId == _seatOf(of, of.mirror))
-          of.mirror
+          'synced'
         else
-          of.conte,
+          'conte',
     ],
     'frames': [band.startFrame - zero, band.endFrameExclusive - zero],
   };

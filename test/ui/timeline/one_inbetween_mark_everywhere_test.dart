@@ -612,7 +612,7 @@ void main() {
 
   test('the flip window wears the mark on an unnamed block — drawn where '
       'its name would stand, at the size of that name', () {
-    final size = FlipHudMetrics.sizeFor(FlipHudAxis.frame);
+    const size = FlipHudMetrics.size;
     final unnamed = _Laid();
     flipWindow('').paint(unnamed, size);
     final named = _Laid();
@@ -728,7 +728,7 @@ void main() {
     }
 
     test('in the flip window', () {
-      final size = FlipHudMetrics.sizeFor(FlipHudAxis.frame);
+      const size = FlipHudMetrics.size;
       final unnamed = _Laid();
       flipWindow('', kind: LayerKind.image).paint(unnamed, size);
       expect(unnamed.marks, isEmpty);
@@ -864,7 +864,7 @@ void main() {
         flipWindow(
           '',
           unnamedMark: mark,
-        ).paint(flip, FlipHudMetrics.sizeFor(FlipHudAxis.frame));
+        ).paint(flip, FlipHudMetrics.size);
         expect(flip.marks.single.line, line, reason: 'the flip window');
 
         final sheet = TimesheetDocument.fromCut(

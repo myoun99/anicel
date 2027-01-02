@@ -7,6 +7,7 @@ import '../models/attached_layer_resolve.dart'
         cutWithoutAttachedMirrors;
 import '../models/audio_clip.dart';
 import '../models/cel_layers.dart';
+import '../models/cels_of_a_bank.dart' show projectWithCelsShownBeside;
 import '../models/se_name_tag.dart';
 import '../models/camera_instruction.dart';
 import '../models/canvas_size.dart';
@@ -17,7 +18,8 @@ import '../models/cut.dart';
 import '../models/cut_camera.dart';
 import '../models/cut_content_translation.dart'
     show ResizeWalk, carryCutContentModel;
-import '../models/cut_sync_alignment.dart' show projectWithItsSyncsAligned;
+import '../models/cut_sync_alignment.dart'
+    show projectWithItsSyncedContesLaid, projectWithItsSyncsAligned;
 import '../models/drawing_guide.dart';
 import '../models/cut_id.dart';
 import '../models/direction_spans_normalize.dart';
@@ -44,11 +46,14 @@ import '../models/project_font_file.dart';
 import '../models/project_frame_rate.dart';
 import '../models/transform_track.dart';
 import '../models/layer_link_standing.dart' show projectWithItsLinksStanding;
+import '../models/stacks_standing.dart';
 import '../models/track_conte_laying.dart'
     show
         ConteHeadPut,
+        ConteRowsForgotten,
         conteFillsGiven,
         conteHeadsPut,
+        conteRowsForgotten,
         cutWithoutConteFills,
         isConteFill,
         projectWithItsContesLaid,
@@ -56,7 +61,7 @@ import '../models/track_conte_laying.dart'
 import '../models/track_transitions.dart'
     show drawnFrameCountOf, transitionHandlesByCut;
 import '../models/transition_geometry.dart' show CutTransitionHandles;
-import '../models/track.dart' show TrackFx;
+import '../models/track.dart' show Track, TrackFx;
 import '../models/track_id.dart';
 import 'project_lookup.dart'
     show attachedMirrorGroupOf, layerAnywhereOrNull, requireMemoBlockAt;
@@ -88,11 +93,18 @@ typedef _Settled = ({
 /// What one [ProjectRepository.asOneConteWrite]'s laying made that the
 /// write's undo must take back: the rows it gave the cuts, the heads it
 /// put on rows that joined a conte, and the links its passes gave the
-/// synced attach rows.
+/// synced attach rows — and the rows it let go of, for the undo to bring
+/// back as they were, and how the rows it moved stood. And the links it
+/// left them without ([mirrorsTaken]): the ones that undo may give. And the
+/// link table as the write found it, where it left another ([links]).
 typedef ConteWriteMade = ({
   Set<LayerId> fills,
   List<ConteHeadPut> heads,
   List<AttachedMirrorGiven> mirrors,
+  List<AttachedMirrorGiven> mirrorsTaken,
+  List<ConteRowsForgotten> forgotten,
+  StacksStanding stood,
+  LayerLinkRegistry? links,
 });
 
 /// [cut] with [layer] inserted at [index] (appended when null) — the cut a
@@ -193,8 +205,9 @@ class ProjectRepository {
   /// structure is laid once, after the last of them, against the cuts as
   /// they stood before the first — and what that laying made is what comes
   /// back: the rows it gave the cuts ([isConteFill]), the heads it put on
-  /// rows that joined a conte ([conteHeadsPut]), and the links the synced
-  /// attach rows were given ([attachedMirrorsGiven]).
+  /// rows that joined a conte ([conteHeadsPut]), the links the synced attach
+  /// rows were given ([attachedMirrorsGiven]), the rows it let go of
+  /// ([conteRowsForgotten]) and how those it moved stood ([stacksLaidAnew]).
   ///
   /// 🚨A step that takes a row out of every cut's conte writes cut by cut
   /// (`DeleteLayerCommand`), and its undo puts them back the same way. Laid
@@ -216,7 +229,15 @@ class ProjectRepository {
   ConteWriteMade asOneConteWrite(void Function() body) {
     if (_conteStart != null) {
       body();
-      return (fills: const {}, heads: const [], mirrors: const []);
+      return (
+        fills: const {},
+        heads: const [],
+        mirrors: const [],
+        mirrorsTaken: const [],
+        forgotten: const [],
+        stood: const {},
+        links: null,
+      );
     }
     final before = _currentProject;
     Project? written;
@@ -227,10 +248,19 @@ class ProjectRepository {
       final against = _conteStart!;
       _conteStart = null;
       if (_currentProject case final project?) {
-        written = before == null
+        final aligned = before == null
             ? project
             : projectWithItsSyncsAligned(before, project);
-        final pass = _settle(written, memo: _settled, laidAgainst: against);
+        written = _linksOwed == null
+            ? aligned
+            : aligned.copyWith(linkRegistry: _linksOwed);
+        _linksOwed = null;
+        final pass = _settle(
+          written,
+          memo: _settled,
+          laidAgainst: against,
+          before: before,
+        );
         _settled = pass.settled;
         _stand(pass.project);
       }
@@ -242,12 +272,38 @@ class ProjectRepository {
           ? const []
           : conteHeadsPut(before, written, laid),
       mirrors: attachedMirrorsGiven(before, laid),
+      mirrorsTaken: attachedMirrorsGiven(laid, before),
+      forgotten: conteRowsForgotten(before, laid),
+      stood: written == null || laid == null
+          ? const {}
+          : stacksLaidAnew(before, written, laid),
+      links: before?.linkRegistry == laid?.linkRegistry
+          ? null
+          : before?.linkRegistry,
     );
   }
 
   /// The cuts as the write before the first of an [asOneConteWrite]'s left
   /// them, while one is under way — null outside one.
   Map<CutId, _Settled>? _conteStart;
+
+  /// The link table an [asOneConteWrite] leaves, where its undo asked for
+  /// one ([linkRowsAsTheyWere]).
+  LayerLinkRegistry? _linksOwed;
+
+  /// Has the [asOneConteWrite] under way leave the link table as [links] —
+  /// as it was before a step, by that step's answer — less the rows that
+  /// stand nowhere once its contes are laid.
+  ///
+  /// The undo of the step owes it (`RepositoryStepScope`), and the last of
+  /// its writes gives it: a row the structure gives a cut is there from then
+  /// on. ↩️The step's own undo put the table back before, and a link to such
+  /// a row was taken for one to a row that is gone: the conte's folder taken
+  /// away and back, the cut linked with one that is given it held it linked
+  /// with none (2027-01-02, 1.0.1 too).
+  void linkRowsAsTheyWere(LayerLinkRegistry links) {
+    _linksOwed = links;
+  }
 
   /// Takes [rows] — rows the structure gave the cuts, by
   /// [asOneConteWrite]'s answer — out of every cut that holds one, what a
@@ -282,18 +338,61 @@ class ProjectRepository {
     _updateEveryCut((cut) => cutWithoutAttachedMirrors(cut, given));
   }
 
-  /// One write of every cut of the open timeline through [update].
-  void _updateEveryCut(Cut Function(Cut cut) update) {
-    updateProject((project) {
-      final tracks = mappedOrSame(project.tracks, (track) {
+  /// Puts the rows [forgotten] names in their tracks' structures again
+  /// ([TrackConte.withRowsBack]) — rows the structure let go of, by
+  /// [asOneConteWrite]'s answer.
+  ///
+  /// The undo of the step that took them out of the cuts owes it
+  /// (`RepositoryStepScope`), and inside its one write: a row the cuts do not
+  /// hold after it the laying lets go of again.
+  void bringConteRowsBack(List<ConteRowsForgotten> forgotten) {
+    if (forgotten.isEmpty) {
+      return;
+    }
+    _updateEveryTrack(
+      (track) => forgotten
+          .where((rows) => rows.trackId == track.id)
+          .fold(
+            track,
+            (track, rows) => track.copyWith(
+              conte: track.conte.withRowsBack(rows.was, rows.keys),
+            ),
+          ),
+    );
+  }
+
+  /// Stands the rows of the cuts [stood] names as it says
+  /// ([cutStandingAs]) — as they stood before a laying moved them, by
+  /// [asOneConteWrite]'s answer.
+  ///
+  /// The undo of the step that was laid owes it (`RepositoryStepScope`),
+  /// inside its one write and after the rows the step gave are gone.
+  void standRowsAsTheyStood(StacksStanding stood) {
+    if (stood.isEmpty) {
+      return;
+    }
+    _updateEveryCut(
+      (cut) => switch (stood[cut.id]) {
+        final rows? => cutStandingAs(cut, rows),
+        null => cut,
+      },
+    );
+  }
+
+  /// One write of every cut of every timeline through [update]: a 동기컷's
+  /// conte is laid wherever it stands, so what an undo owes of it is owed
+  /// there. ↩️The open timeline's alone were written.
+  void _updateEveryCut(Cut Function(Cut cut) update) =>
+      _updateEveryTrack((track) {
         final cuts = mappedOrSame(track.cuts, update);
         return identical(cuts, track.cuts) ? track : track.copyWith(cuts: cuts);
       });
-      return identical(tracks, project.tracks)
-          ? project
-          : project.copyWith(tracks: tracks);
-    });
-  }
+
+  void _updateEveryTrack(Track Function(Track track) update) => updateProject(
+    (project) => project.withTracksOfEveryTimeline(
+      (tracks) => mappedOrSame(tracks, update),
+    ),
+  );
 
   /// Takes off each head of [heads] — heads the structure put on rows that
   /// joined a conte, by [asOneConteWrite]'s answer — from the row it was put
@@ -324,6 +423,7 @@ class ProjectRepository {
         _conteStart == null
             ? projectWithItsSyncsAligned(before, written)
             : written,
+        before: before,
       ),
     );
   }
@@ -475,14 +575,18 @@ class ProjectRepository {
   ///    row that goes by one holds the rows it follows as this write leaves
   ///    them, of the cut's rows and of the track's own. After all that
   ///    writes a key.
+  /// Last, of every row of them: WHAT ITS BANK'S OTHER ROWS SHOW
+  /// ([projectWithCelsShownBeside], F-781), read off the blocks as the rest
+  /// left them.
   /// Identity-preserving on no-ops, so an already-normal project passes
   /// through untouched.
-  Project _normalized(Project project) {
+  Project _normalized(Project project, {Project? before}) {
     final pass = _settle(
       project,
       memo: _settled,
       // Inside [asOneConteWrite] the structure waits for the last write.
       laidAgainst: _conteStart == null ? _settled : null,
+      before: before,
     );
     _settled = pass.settled;
     return pass.project;
@@ -507,15 +611,20 @@ class ProjectRepository {
   /// null — the link table held to the rows that stand, then the eight
   /// invariants over every cut [memo] does not already hold settled, and
   /// the memo the next write reads.
-  static ({Project project, Map<CutId, _Settled> settled}) _settle(
+  ///
+  /// A write's own [before] is the project it was made on: its contes are
+  /// laid through the 동기컷 ([projectWithItsSyncedContesLaid]). A project
+  /// put in place whole has none, and its open timeline alone is laid.
+  ({Project project, Map<CutId, _Settled> settled}) _settle(
     Project written, {
     required Map<CutId, _Settled> memo,
     required Map<CutId, _Settled>? laidAgainst,
+    Project? before,
   }) {
     final project = projectWithItsLinksStanding(
       laidAgainst == null
           ? written
-          : _withContesLaid(written, against: laidAgainst),
+          : _withContesLaid(written, against: laidAgainst, before: before),
     );
     final handlesByCut = transitionHandlesByCut(project);
     final framesPerSecond = project.frameRate.approximateFps;
@@ -556,12 +665,36 @@ class ProjectRepository {
         framesPerSecond: framesPerSecond,
       );
     });
-    return (
-      project: identical(tracks, project.tracks)
+    return _toldOfItsBanks(
+      identical(tracks, project.tracks)
           ? project
           : project.copyWith(tracks: tracks),
-      settled: settled,
+      settled,
     );
+  }
+
+  /// [project] with its rows told what their banks show
+  /// ([projectWithCelsShownBeside]), and [settled] with the cuts as that
+  /// leaves them. What stands here until [project] does was told by the
+  /// write that put it here.
+  ({Project project, Map<CutId, _Settled> settled}) _toldOfItsBanks(
+    Project project,
+    Map<CutId, _Settled> settled,
+  ) {
+    final told = projectWithCelsShownBeside(project, told: _currentProject);
+    for (final track in told.tracks) {
+      for (final cut in track.cuts) {
+        final (cut: _, :handles, :conteRowId, framesPerSecond: fps) =
+            settled[cut.id]!;
+        settled[cut.id] = (
+          cut: cut,
+          handles: handles,
+          conteRowId: conteRowId,
+          framesPerSecond: fps,
+        );
+      }
+    }
+    return (project: told, settled: settled);
   }
 
   /// [project] with each track's conte laid ([projectWithItsContesLaid]),
@@ -569,10 +702,17 @@ class ProjectRepository {
   static Project _withContesLaid(
     Project project, {
     required Map<CutId, _Settled> against,
-  }) => projectWithItsContesLaid(
-    project,
-    settledCut: (cutId) => against[cutId]?.cut,
-  );
+    required Project? before,
+  }) {
+    Cut? settledCut(CutId cutId) => against[cutId]?.cut;
+    return before == null
+        ? projectWithItsContesLaid(project, settledCut: settledCut)
+        : projectWithItsSyncedContesLaid(
+            project,
+            before: before,
+            settledCut: settledCut,
+          );
+  }
 
   /// Each cut as the last write left it, with the のりしろ its conte row and
   /// run edges were settled against — so a write settles only the cuts it

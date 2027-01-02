@@ -183,15 +183,24 @@ void main() {
     expect(alphaAt(c, 2, 2), greaterThan(0));
   });
 
-  test('a snapshot at the wrong canvas size is refused (no-op)', () {
+  // ↩️It was refused, the resize of the cut it was taken on being undone
+  // before it. The canvas hears of that a frame later — as it hears of
+  // another cut stood on.
+  test('a cel is read and put back on its own cut\'s paper while the canvas '
+      'stands at another\'s', () {
     final c = coordinator();
     final outcome = c.commitSourceStroke(sourceDabs: [_dab(0)])!;
-    c.resizeCanvas(const CanvasSize(width: 4, height: 4), cutId: const CutId('cut'));
+    c.adoptCanvasSize(
+      const CanvasSize(width: 4, height: 4),
+    );
+    expect(c.currentSurfaceOf(c.activeFrameKey), same(outcome.postSurface));
 
+    c.restoreSurfaceSnapshot(c.activeFrameKey, outcome.preSurface);
+    expect(c.currentSurfaceOf(c.activeFrameKey).holdsNothing, isTrue);
+    c.restoreSurfaceSnapshot(c.activeFrameKey, outcome.postSurface);
     expect(
-      () => c.restoreSurfaceSnapshot(c.activeFrameKey, outcome.postSurface),
-      throwsA(isA<AssertionError>()),
-      reason: 'debug builds assert — LIFO must unwind resizes first',
+      c.frameStore.bakedSurfaceOrNull(c.activeFrameKey),
+      same(outcome.postSurface),
     );
   });
 
@@ -206,13 +215,18 @@ void main() {
     expect(c.sessionStore.sessionOrNull(key('frame-d')), isNotNull);
   });
 
-  test('resizeCanvas reseeds the active session from the resized baked '
+  test('a canvas gone along to its cut\'s new size reseeds from the resized '
       'truth (pixels preserved, PS crop semantics)', () {
     final c = coordinator();
     c.commitSourceStroke(sourceDabs: [_dab(0)]);
     expect(alphaAt(c, 2, 2), greaterThan(0));
 
-    c.resizeCanvas(const CanvasSize(width: 12, height: 12), cutId: const CutId('cut'));
+    const larger = CanvasSize(width: 12, height: 12);
+    c.frameStore.adoptCutCanvasSize(
+      cutId: c.activeFrameKey.cutId,
+      canvasSize: larger,
+    );
+    c.adoptCanvasSize(larger);
 
     expect(
       c.currentSurfaceOf(c.activeFrameKey).canvasSize,
@@ -256,6 +270,29 @@ void main() {
       expect(
         surfaceRgbaInPlace(store.bakedSurfaceOrNull(key('frame-a'))!, 2, 2),
         isNot(0),
+      );
+    });
+
+    test('and on the cel\'s own paper, while this one\'s stands at '
+        'another\'s', () {
+      final store = BrushFrameStore();
+      final canvas = over(store);
+      final picture = over(store);
+      canvas
+        ..commitSourceStroke(sourceDabs: [_dab(0)])
+        ..adoptCanvasSize(
+          const CanvasSize(width: 4, height: 4),
+        );
+      expect(alphaAt(canvas, 2, 2), greaterThan(0), reason: '⛔전제: read');
+
+      final theirs = picture.commitSourceStroke(
+        sourceDabs: [
+          _dab(1).copyWith(center: CanvasPoint(x: 6, y: 6)),
+        ],
+      )!;
+      expect(
+        canvas.currentSurfaceOf(canvas.activeFrameKey),
+        same(theirs.postSurface),
       );
     });
 

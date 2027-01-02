@@ -20,8 +20,8 @@ import 'row_paint.dart';
 /// 「체인 위치 고정 반대 — 블러 걸고 싶은 상황을 막는 제한」); a second
 /// number is written over the first.
 ///
-/// 🚨ONE PICTURE ONLY WHERE THE TWO DO NOT DISTRIBUTE — the folder's law
-/// (`folderNeedsCompositeBuffer`): a GROUP for links after the number, a
+/// 🚨ONE PICTURE ONLY WHERE THE TWO DO NOT DISTRIBUTE — a row's strength is
+/// over its letters too: a GROUP for links after the number, a
 /// strength below 1 or a blend other than normal, and for a row that clips
 /// or is clipped to ([asOnePicture] — cut or cutting as one picture,
 /// I-92); otherwise the letters lie over the row in their place, which is
@@ -65,8 +65,8 @@ List<CompositeNode<P>> celNumberedRow<P>({
   CelLaid<P>? cel,
   LayerPlacement? placement,
 }) {
-  if (cel != null && !asOnePicture && paintsEachAlike(paint)) {
-    return cel.at(placement);
+  if (cel != null && !asOnePicture && passesThrough(paint)) {
+    return cel.passedBy(paint, placement);
   }
   CompositeNode<P> pictured(RowPaint paint) =>
       cel?.asOne(paint, placement) ?? CompositeLeaf<P>(rowOf(paint));
@@ -140,6 +140,6 @@ CelNumberLetters celNumberLettersOf(
     center: stand.center,
     scale: stand.scale,
     ring: writing.ring,
-    holdIn: writing.holdIn,
+    under: writing.under,
   );
 }

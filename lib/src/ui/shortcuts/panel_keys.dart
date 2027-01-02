@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../widgets/followed.dart';
 import '../brush/brush_tool_state.dart' show CanvasTool;
 
 /// What one panel binds for keys to press (I-40): its buttons, each under
@@ -107,11 +108,11 @@ class _PanelKeysBindingState extends State<PanelKeysBinding> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final keys = PanelKeysScope.maybeOf(context);
-    if (!identical(keys, _keys)) {
-      _keys?.unbind(this);
-      _keys = keys;
-    }
+    _keys = followed(
+      _keys,
+      PanelKeysScope.maybeOf(context),
+      leaves: (keys) => keys.unbind(this),
+    );
     _bind();
   }
 

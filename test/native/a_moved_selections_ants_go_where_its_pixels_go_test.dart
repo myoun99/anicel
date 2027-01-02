@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
+import '../helpers/ants_painted.dart';
 import '../helpers/settle_async.dart';
 import '../helpers/transform_tool_on_canvas.dart';
 import '../helpers/wait_window.dart' show theStepUnderWayLands;
@@ -32,27 +33,6 @@ import '../helpers/wait_window.dart' show theStepUnderWayLands;
 void main() {
   opensTheEnginesScreens();
 
-  /// The bounds of every outline a frame of [ants] lays its white
-  /// under-stroke along — the box's chrome, in the session's colour, is
-  /// none of them.
-  List<Rect> outlinesPainted(SelectionAntsPainter ants) {
-    final paths = <Rect>[];
-    expect(
-      (Canvas canvas) => ants.paint(canvas, const Size(800, 600)),
-      paints..everything((method, arguments) {
-        final paint = arguments.length > 1 ? arguments[1] : null;
-        if (method == #drawPath &&
-            paint is Paint &&
-            paint.style == PaintingStyle.stroke &&
-            paint.color == const Color(0xFFFFFFFF)) {
-          paths.add((arguments.first as Path).getBounds());
-        }
-        return true;
-      }),
-    );
-    return paths;
-  }
-
   /// [region]'s pixel outline moved [by] canvas pixels, on the screen of
   /// [ants]' view.
   Rect outlineOf(
@@ -64,15 +44,6 @@ void main() {
       ..translateByDouble(by?.x ?? 0, by?.y ?? 0, 0, 1);
     return region.pixelContours.path.transform(view.storage).getBounds();
   }
-
-  Matcher near(Rect rect) => predicate<Rect>(
-    (bounds) =>
-        (bounds.left - rect.left).abs() < 0.01 &&
-        (bounds.top - rect.top).abs() < 0.01 &&
-        (bounds.right - rect.right).abs() < 0.01 &&
-        (bounds.bottom - rect.bottom).abs() < 0.01,
-    'near $rect',
-  );
 
   /// The offset the floats' own pixels are drawn at — the layer draws them
   /// itself here, there being no composite behind it.
@@ -116,7 +87,7 @@ void main() {
       final by = floatsDrawnBy(tester);
 
       expect(
-        outlinesPainted(ants),
+        antsPainted(ants),
         [near(outlineOf(transformToolSquare, ants, by: by))],
       );
     }
@@ -124,7 +95,7 @@ void main() {
 
     await gesture.up();
     await tester.pump();
-    final moved = outlinesPainted(antsOnScreen(tester));
+    final moved = antsPainted(antsOnScreen(tester));
     // A whole-pixel move lands its outline where its pixels went: the
     // landing's region is the square moved by whole pixels, and a pixel's
     // centre moves with it.
@@ -132,16 +103,16 @@ void main() {
     commands.confirmPendingMove();
     await tester.pump();
     expect(
-      outlinesPainted(antsOnScreen(tester)),
+      antsPainted(antsOnScreen(tester)),
       [near(moved.single)],
       reason: 'the landing\'s first frame',
     );
     await tester.pump();
     final landed = antsOnScreen(tester);
     expect(landed.committedRegion, same(commands.region));
-    expect(outlinesPainted(landed), [near(moved.single)]);
+    expect(antsPainted(landed), [near(moved.single)]);
     expect(
-      outlinesPainted(landed),
+      antsPainted(landed),
       [near(outlineOf(commands.region!, landed))],
       reason: 'its own, told',
     );
@@ -182,7 +153,7 @@ void main() {
       reason: '⛔premise: the fraction walked lies off the pixels',
     );
 
-    expect(outlinesPainted(ants), [near(onThePixels)]);
+    expect(antsPainted(ants), [near(onThePixels)]);
     expect(
       outlineOf(ants.committedRegion!, ants),
       near(onThePixels),
@@ -213,7 +184,7 @@ void main() {
     final landed = antsOnScreen(tester);
     expect(landed.committedRegion, same(commands.region));
     expect(outlineOf(commands.region!, landed), near(onThePixels));
-    expect(outlinesPainted(landed), [near(onThePixels)]);
+    expect(antsPainted(landed), [near(onThePixels)]);
   });
 
   // The same fraction as every point of a quad or a grid moved by it: the
@@ -246,7 +217,7 @@ void main() {
       final by = floatsDrawnBy(tester);
       expect(by, CanvasPoint(x: 3, y: 0), reason: '⛔premise: rounded');
       final onThePixels = outlineOf(fractional, moving, by: by);
-      expect(outlinesPainted(moving), [near(onThePixels)]);
+      expect(antsPainted(moving), [near(onThePixels)]);
 
       commands.applyTransform();
       await tester.pump();
@@ -257,7 +228,7 @@ void main() {
       final landed = antsOnScreen(tester);
       expect(landed.committedRegion, same(commands.region));
       expect(outlineOf(commands.region!, landed), near(onThePixels));
-      expect(outlinesPainted(landed), [near(onThePixels)]);
+      expect(antsPainted(landed), [near(onThePixels)]);
     });
   }
 
@@ -299,7 +270,7 @@ void main() {
     void expectWithThePixels(WidgetTester tester) {
       final ants = antsOnScreen(tester);
       final shown = shownWith(tester);
-      expect(outlinesPainted(ants), [
+      expect(antsPainted(ants), [
         near(
           shown == null
               ? outlineOf(square, ants, by: floatsDrawnBy(tester))
@@ -355,7 +326,7 @@ void main() {
       expect(shownWith(tester), same(before), reason: '⛔premise: unshown');
 
       expect(
-        outlinesPainted(ants),
+        antsPainted(ants),
         [near(outlineOf(before, ants))],
         reason: 'the ants of the pixels shown, not of the box\'s numbers',
       );
@@ -392,7 +363,7 @@ void main() {
       expect(
         await settleAsync(
           tester,
-          () => outlinesPainted(antsOnScreen(tester)).isNotEmpty,
+          () => antsPainted(antsOnScreen(tester)).isNotEmpty,
         ),
         isTrue,
         reason: '⛔premise: the square\'s runs told',
@@ -550,7 +521,7 @@ void main() {
         reason: '⛔premise: the anchor\'s shift moves the pixels',
       );
 
-      expect(outlinesPainted(antsOnScreen(tester)), [
+      expect(antsPainted(antsOnScreen(tester)), [
         near(outlineOf(square, antsOnScreen(tester), by: by)),
       ]);
       await caughtUp(tester);
@@ -582,26 +553,26 @@ void main() {
       expect(env.commands.transformActive, isTrue, reason: '⛔premise');
 
       for (final tx in [20.0, 30.0]) {
-        final up = outlinesPainted(antsOnScreen(tester));
+        final up = antsPainted(antsOnScreen(tester));
         final waits = debugWaitsHere;
         env.commands.editTransformValues((now) => now.copyWith(tx: tx));
         await tester.pump();
         expect(
-          outlinesPainted(antsOnScreen(tester)),
+          antsPainted(antsOnScreen(tester)),
           up,
           reason: 'what was up, till the box\'s shape is told',
         );
         expect(
           await settleAsync(
             tester,
-            () => !listEquals(outlinesPainted(antsOnScreen(tester)), up),
+            () => !listEquals(antsPainted(antsOnScreen(tester)), up),
           ),
           isTrue,
           reason: 'told: up',
         );
         final ants = antsOnScreen(tester);
         expect(debugWaitsHere, waits, reason: 'a wait for the GPU at a step');
-        expect(outlinesPainted(ants), [
+        expect(antsPainted(ants), [
           near(outlineOf(ants.committedRegion!, ants)),
         ]);
       }
@@ -716,7 +687,7 @@ void main() {
     await tester.pump();
     final ants = antsOnScreen(tester);
 
-    expect(outlinesPainted(ants), [
+    expect(antsPainted(ants), [
       near(outlineOf(ants.committedRegion!, ants)),
     ]);
   });

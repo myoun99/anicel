@@ -171,6 +171,20 @@ ValueChanged<int> sessionCutFramePress(EditorSessionManager session) =>
       }
     };
 
+/// [sessionCutFramePress], of a press on a CELL: it names its row next, and
+/// stands there (`timelineRowCellsPaintArea`).
+///
+/// 🚨The frame is gone to on the WAY ([StandingCelLayers.passing]): the cel
+/// the row being left shows there is not come to. ↩️It was, and the next
+/// one stood on the layer named as that one's: from 2 in a cel of A, a
+/// press on B's cel of two stood on 1 where A's at that frame held but one
+/// (검증/서피스 2027-01-01).
+ValueChanged<int> sessionCellFramePress(EditorSessionManager session) {
+  final press = sessionCutFramePress(session);
+  return (frameIndex) =>
+      session.standingCelLayers.passing(() => press(frameIndex));
+}
+
 /// The buttons of a lane GROUP's header — its switch, its basis chip, its
 /// rasterize and its reset.
 typedef LaneGroupVerbs = ({

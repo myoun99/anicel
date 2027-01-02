@@ -21,7 +21,9 @@ import '../widgets/app_icon_button.dart';
 import '../widgets/app_scrollbar.dart';
 import '../widgets/app_tooltip.dart';
 import '../widgets/boolean_dot.dart';
+import '../widgets/drawn_icons.dart';
 import '../widgets/ellipsis_text.dart';
+import '../widgets/own_width_row.dart';
 import '../widgets/pill_strip.dart';
 import '../widgets/warning_glyph.dart';
 import 'export_cel_group_plan.dart';
@@ -992,11 +994,11 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
 }
 
 /// The icon of one of the cut's documents: its own panel's, as the
-/// workspace's tab wears it.
+/// workspace's tab wears it, without the panel's frame.
 IconData exportDocumentIcon(ExportCelKind kind) => switch (kind) {
-  ExportCelKind.envelope => Icons.mail_outline,
+  ExportCelKind.envelope => DrawnIcons.envelope,
   ExportCelKind.video => Icons.movie_outlined,
-  _ => Icons.table_chart_outlined,
+  _ => DrawnIcons.timesheet,
 };
 
 /// ONE FILE in the list — a drawing, a page of a document: the timeline's
@@ -1310,7 +1312,7 @@ class ExportCelsBand extends StatelessWidget {
   ///
   /// Where the band has not the room for all of it, the caption gives width
   /// up first — its whole, then its word — and the pills only after it, as
-  /// strips side by side do ([PillStrips]). ⚖️공통 2026-10-17 (I-105, the
+  /// strips side by side do ([OwnWidthRow]). ⚖️공통 2026-10-17 (I-105, the
   /// user's to overturn): a pill is what is pressed, and cut short, 「T.U」
   /// and 「PAN」 read alike; the caption says once what they are for.
   /// ⚠️Not room the band can make: at the window's least width the end is
@@ -1327,8 +1329,9 @@ class ExportCelsBand extends StatelessWidget {
           constraints: BoxConstraints(
             maxWidth: room.maxWidth > 8 ? room.maxWidth - 8 : 0,
           ),
-          child: PillStrips(
-            strips: [
+          child: OwnWidthRow(
+            gap: 8,
+            children: [
               // A cut with no direction drawing has nothing to offer here:
               // the caption keeps the band's shape.
               if (directions.isNotEmpty)

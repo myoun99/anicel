@@ -84,14 +84,15 @@ class _Landing {
   /// 31° and 28 to 22 and 33; with this to 18 and 17.
   static const Duration _carries = Duration(milliseconds: 16);
 
-  /// The longest the arc is carried on, ten samples: a hand that goes level
-  /// stands still along the other axis for good.
-  static const Duration _atMost = Duration(milliseconds: 41);
-
-  /// The most the arc turns either side of its chord. Past it the way on is
-  /// not the arc's any more — a turn the hand made while it was carried on —
-  /// and the arc ends at the landing's end, as it does at a corner.
-  static const double _widest = 50 * math.pi / 180;
+  /// The longest the arc is carried on, thirteen samples: a hand that goes
+  /// level stands still along the other axis for good.
+  ///
+  /// ↩️Ten till 2026-12-31. 🔬The user's own four of that day, on the phone:
+  /// at the top of the second an axis stood till the twelfth, the arc ended
+  /// two samples short of it, and the line went level into a corner of 28°.
+  /// At thirteen that opening's sharpest bend is 11°; the other three, and
+  /// the two of 2026-12-28, end where they did.
+  static const Duration _atMost = Duration(milliseconds: 54);
 
   /// How near counts as the same place, in the view's logical pixels: a third
   /// of one is the phone's own.
@@ -105,7 +106,35 @@ class _Landing {
   /// opening ([said]).
   final List<_WaitingSample> _past = [];
 
-  /// The corners of the line from the press through [_past].
+  /// How long after the phone first spoke ([_news]) its samples catch up with
+  /// the hand: some 25 to 55 px in three of them, and then one that stands or
+  /// goes back. None of them says where the hand turned, and none is an end for
+  /// the arc.
+  ///
+  /// 🔬The user's own nineteen of 2026-12-31 on the phone (the card,
+  /// 🗣️「괜찮은 획이 있고 가끔 직선인 획이 있어」): six of them opened
+  /// straight, the step back read as a corner of the hand's, and the arc
+  /// ended at the first sample there was, 46 to 96 ms from the press — their
+  /// sharpest bends 50 to 141°. Read past this, five of the six go to 1 to 17°;
+  /// the sixth, which goes 40 px one way and comes back the other, from 141 to
+  /// 110.
+  ///
+  /// Three samples would do it for those. Of the thirty-seven drawn after them
+  /// two more came round only from the seventh on — a finger rolling as it
+  /// lands goes 14 px up and then down. That sixth alone would be 57 with
+  /// four. ⚠️A corner the hand itself makes as early as that, on a stroke told
+  /// late, is cut across.
+  ///
+  /// ↩️Till then the late word held the arc's end alone (12-28), and an arc
+  /// that would turn more than 50° either side of its chord ([_turnsSharply])
+  /// went back to the landing's end: there it was that sample again.
+  static const Duration _catchesUp = Duration(milliseconds: 28);
+
+  /// Which of [_past] is the first past that.
+  int? _caughtUp;
+
+  /// The corners of the line from the press through [_past], as the hand made
+  /// them: from [_caughtUp] on.
   final StrokeCorners _corners = StrokeCorners();
 
   /// Which of [_past] the arc is carried on to, while the one after it — the
@@ -114,6 +143,35 @@ class _Landing {
 
   /// Which of [_past] the arc ends at, once that is known.
   int? _end;
+
+  /// Which of [_past] tells the way on from there: the one after it — or,
+  /// where a corner ended the arc, the first of those that waited to stand
+  /// [_tells] from it.
+  int? _onward;
+
+  /// How far a sample must stand from another to tell a way, in the view's
+  /// logical pixels: the phone gives each on a whole pixel, and one a third
+  /// off tells one of eight.
+  static const double _tells = 2;
+
+  /// How far a finger goes, at the most, before a phone tells of it and in
+  /// the samples that catch up — in the view's logical pixels. 🔬7 to 55 of
+  /// the phone's own in eighty-six strokes, and the same whether a stroke is
+  /// 2 mm across or 20 (the card, 2026-12-31).
+  static const double _hidden = 20;
+
+  /// The widest turn a stretch no longer than [_hidden] is taken to have gone
+  /// round: past it the hand comes back the way it came.
+  ///
+  /// 🗣️F-611-Q5 (유저 2026-12-31): 「둥글게 잇기」 — of a stroke a
+  /// few millimetres across that stretch is the whole of the first turn, and
+  /// whether the hand went round it or made a corner there, nothing tells.
+  /// ↩️It was taken for a corner, and small circles opened with one of 84° in
+  /// the middle of fourteen; round, 41. ⚠️The price said on the card: a small
+  /// ㄱ opens round too.
+  ///
+  /// ⛔Not of a longer one: there the corner is seen.
+  static const double _widest = 120 * math.pi / 180;
 
   /// Three landings after the press: far enough round for the hand's turn.
   static final Duration _told = _lasts * 3;
@@ -132,20 +190,35 @@ class _Landing {
     }
     if (open) {
       _end = _endKnown();
+      if (_end case final end?) {
+        _onward = _onwardFrom(end);
+      }
     }
     return _end == null;
+  }
+
+  int _onwardFrom(int end) {
+    final here = _past[end].seen;
+    final far = _past.indexWhere(
+      (sample) => (sample.seen - here).distance >= _tells,
+      end + 1,
+    );
+    return far < 0 ? _past.length - 1 : far;
   }
 
   /// Which of [_past] the arc ends at, now that its last came — null while
   /// that is to be seen.
   int? _endKnown() {
     final last = _past.last;
-    final carriedTo = _carriedTo;
-    if (carriedTo != null) {
-      return _turnsWide(_past[carriedTo], last) ? 0 : carriedTo;
+    if (_carriedTo case final carriedTo?) {
+      return _turnsSharply(_past[carriedTo], last) ? _caughtUp : carriedTo;
     }
+    if (last.at - _news.at < _catchesUp) {
+      return null;
+    }
+    final caughtUp = _caughtUp ??= _past.length - 1;
     if (_corners.add(_pointOf(last)).isNotEmpty) {
-      return 0;
+      return caughtUp;
     }
     final carried = last.at - _past.first.at;
     if (carried < _carries ||
@@ -157,6 +230,13 @@ class _Landing {
     return null;
   }
 
+  /// Whether an arc from the press to [end] would turn by a corner's turn
+  /// either side of its chord, going on to [next]: a turn the hand made while
+  /// it was carried on, that no point 8 px past it tells yet. The arc then
+  /// ends as at a corner read.
+  bool _turnsSharply(_WaitingSample end, _WaitingSample next) =>
+      StrokeCorners.turnsSharply(_press.position, end.position, next.position);
+
   /// The first the phone told of the finger once it was down.
   _WaitingSample get _news => _within.firstOrNull ?? _past.first;
 
@@ -167,22 +247,18 @@ class _Landing {
     return gone.dx.abs() < _same || gone.dy.abs() < _same;
   }
 
-  /// Whether an arc from the press to [end] would turn more than [_widest]
-  /// either side of its chord, going on to [next].
-  bool _turnsWide(_WaitingSample end, _WaitingSample next) =>
-      turnBetween(_press.position, end.position, next.position) > _widest;
-
   /// How the landing is laid, once the finger is past it — null before, and
   /// so for a tap or a flick that lifts within it: as the device reported it.
   /// A finger that lifts before the arc's end is known ends it where the
-  /// landing ends.
+  /// landing ends, or where the phone had caught up with it.
   _LaidLanding? get laid {
     if (_past.isEmpty) {
       return null;
     }
-    final end = _end ?? 0;
+    final end = _end ?? _caughtUp ?? 0;
     final past = _past[end];
-    final on = _past.elementAtOrNull(end + 1);
+    final on = _past.elementAtOrNull(_onward ?? end + 1);
+    final hidden = (past.seen - _press.seen).distance <= _hidden;
     return (
       press: _press,
       within: {..._within, ..._past.take(end)},
@@ -193,6 +269,7 @@ class _Landing {
               press: _press.position,
               past: past.position,
               next: on.position,
+              widest: hidden ? _widest : StrokeCorners.sharpest,
             ),
     );
   }
@@ -216,7 +293,7 @@ class _Landing {
     }
     final (:press, :within, :past, :arc) = landing;
     final on = [
-      for (final sample in _past.skip((_end ?? 0) + 1)) sample.position,
+      for (final sample in _past.skip(_past.indexOf(past) + 1)) sample.position,
     ];
     final laidAlong = arc == null ? [past.position] : laidBezier(arc);
     final bend = laidAlong

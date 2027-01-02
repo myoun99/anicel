@@ -12,7 +12,6 @@ import '../../models/inbetween_mark.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../models/layer_link_registry.dart' show LayerLinkMember;
 import '../../models/layer_section_defaults.dart';
 import '../../models/sheet_laying_settings.dart' show RowsNotOnSheet;
 import '../../models/sheet_memo_side.dart';
@@ -33,7 +32,7 @@ import '../../services/import/digital_sheet_directions.dart';
 import '../../services/import/digital_sheet_lines.dart';
 import '../../services/import/digital_sheet_rows.dart';
 import '../../services/import/digital_sheet_transitions.dart';
-import 'layer_id_mint.dart';
+import '../../services/project_lookup.dart' show celBankLanesOf;
 import 'session_roles.dart';
 
 /// What laying a sheet could not keep ([DigitalSheetLaying.lay]).
@@ -80,14 +79,12 @@ class DigitalSheetLaying {
     required ProjectAccess project,
     required ChangeSink changes,
     required FrameIds frameIds,
-    required LayerIdMint layerIds,
     required void Function(List<LayerId> rows) hide,
     required bool Function(Cut cut, LayerId row, FrameId cel) holdsAPicture,
     required InbetweenMark Function() unnamedMark,
   }) : _project = project,
        _changes = changes,
        _frameIds = frameIds,
-       _layerIds = layerIds,
        _hide = hide,
        _holdsAPicture = holdsAPicture,
        _unnamedMark = unnamedMark;
@@ -95,7 +92,6 @@ class DigitalSheetLaying {
   final ProjectAccess _project;
   final ChangeSink _changes;
   final FrameIds _frameIds;
-  final LayerIdMint _layerIds;
 
   /// Turns the eyes of rows off, as the layer panel's do.
   final void Function(List<LayerId> rows) _hide;
@@ -192,26 +188,19 @@ class DigitalSheetLaying {
     CutId cutId,
     List<PicturesTakenOff> off,
   ) {
-    final links = _project.repository.requireProject().linkRegistry;
-    Layer? rowOf(CutId cut, LayerId row) =>
-        _project.cutById(cut)?.layers.byId(row);
-    Set<FrameId> shownOn(LayerId row) => {
-      for (final (cut, row) in [
-        (cutId, row),
-        for (final use
-            in links.groupOf(cutId: cutId, layerId: row)?.members ??
-                const <LayerLinkMember>[])
-          (use.cutId, use.layerId),
-      ])
-        if (rowOf(cut, row) case final layer?) ...celsShownOn(layer),
-    };
+    final project = _project.repository.requireProject();
+    final rows = _project.cutById(cutId)?.layers ?? const <Layer>[];
     return [
       for (final (:row, :cels) in off)
         // Another sheet's answer may have deleted it since.
-        if (rowOf(cutId, row) case final layer?)
-          if (cels.difference(shownOn(row)).length case final count
-              when count > 0)
-            (row: layer.name, count: count),
+        if (rows.byId(row) case final layer?)
+          if (celBankLanesOf(project, cutId: cutId, layerId: row)
+              case final bank)
+            if (cels
+                    .where((cel) => !bank.exposes(cel, lane: layer.timeline))
+                    .length
+                case final count when count > 0)
+              (row: layer.name, count: count),
     ];
   }
 
@@ -417,7 +406,7 @@ class DigitalSheetLaying {
         playbackFrameCount: _positionOf(cutId).cut.duration,
         drawnFrameCount: sheet.duration,
         unnamedMark: _unnamedMark(),
-        nextLayerId: _layerIds.mint,
+        nextLayerId: LayerId.minted,
         nextFrameId: _frameIds.mintFrameId,
       );
       off.addAll(picturesTakenOff(on, laid));
@@ -431,7 +420,7 @@ class DigitalSheetLaying {
       sheet,
       marked: SheetSources.of(cut: _positionOf(cutId).cut).actionBooks,
       on: on,
-      nextLayerId: _layerIds.mint,
+      nextLayerId: LayerId.minted,
     );
     _fileRows(on, withBooks, cutId);
     return off;
@@ -539,7 +528,7 @@ class DigitalSheetLaying {
           name: name.isEmpty
               ? nextInstructionLayerName(_positionOf(cutId).cut.layers)
               : name,
-        ).copyWith(id: _layerIds.mint());
+        ).copyWith(id: LayerId.minted());
         _addRow(made, cutId);
         _layDirection(made.id, spans, cutId);
       }
@@ -594,7 +583,7 @@ class DigitalSheetLaying {
           (name.isEmpty && rows.isNotEmpty ? rows.removeAt(0) : null);
       final made = row == null
           ? Layer(
-              id: _layerIds.mint(),
+              id: LayerId.minted(),
               name: name.isEmpty ? nextSeLayerName(track.seLayers) : name,
               frames: const [],
               timeline: const {},

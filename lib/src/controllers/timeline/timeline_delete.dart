@@ -55,14 +55,21 @@ class _TimelineDelete {
 
   /// The cross-layer form (UI-R17 #8): every layer's deletions compose
   /// into ONE undo step.
+  ///
+  /// F-136: a cel another lane of the bank still exposes is not the press's
+  /// to take — the same answer the second 「1」 on a row gets.
   void deleteBlocksForLayers(Map<LayerId, List<int>> blockStartsByLayer) =>
-      _controller._editLayersAsOneStep(
-        blockStartsByLayer,
-        edit: _deletedBlocksLayer,
+      _controller.commitLayerTimelineDrags(
+        _controller.leavingTogether([
+          for (final MapEntry(key: id, value: starts)
+              in blockStartsByLayer.entries)
+            if (_controller._requireLayer(id) case final before)
+              (before: before, after: _withoutBlocks(before, starts)),
+        ]),
         description: 'Delete selected cells',
       );
 
-  Layer? _deletedBlocksLayer(Layer before, List<int> blockStartIndexes) {
+  Layer _withoutBlocks(Layer before, List<int> blockStartIndexes) {
     final nextTimeline = SplayTreeMap<int, TimelineExposure>.from(
       before.timeline,
     );
@@ -73,14 +80,8 @@ class _TimelineDelete {
       }
       nextTimeline.remove(startIndex);
     }
-    if (nextTimeline.length == before.timeline.length) {
-      return null;
-    }
-    // F-136: a cel another lane of the bank still exposes is not this row's
-    // to take — the same answer the second 「1」 on this row gets.
-    return _controller._leavingWhatItOrphaned(
-      before,
-      before.copyWith(timeline: nextTimeline),
-    );
+    return nextTimeline.length == before.timeline.length
+        ? before
+        : before.copyWith(timeline: nextTimeline);
   }
 }

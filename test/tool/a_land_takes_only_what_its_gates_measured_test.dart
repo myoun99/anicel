@@ -29,6 +29,9 @@ import '../helpers/lane_script.dart';
 /// checks; the script before these changes fails 38 of them).
 void main() {
   final codeOf = LaneScript(File('tool/lane.sh').readAsStringSync()).codeOf;
+  final greens = LaneScript(
+    File('tool/crate_greens.sh').readAsStringSync(),
+  ).codeOf;
   int at(List<String> code, String text) =>
       code.indexWhere((line) => line.contains(text));
 
@@ -37,7 +40,7 @@ void main() {
   List<int> runsIn(List<String> code) => [
     for (var i = 0; i < code.length; i++)
       if (code[i].contains(r'(cd "$p" &&') ||
-          code[i].contains('cmd_crate') ||
+          code[i].contains('crate_tests') ||
           code[i].contains('crate_gate'))
         i,
   ];
@@ -53,27 +56,46 @@ void main() {
       // Offline (관제 2026-11-06): what the lane resolved from this
       // machine's pub cache, and neither gate resolves it again.
       expect(all, contains(r'resolve_offline "$p" 3'));
-      expect(all, contains(r'(cd "$p" && flutter analyze --no-pub)'));
       expect(
         all,
-        contains('flutter test --no-pub test/architecture)'),
+        contains(r'(cd "$p" && step analyze flutter analyze --no-pub)'),
       );
+      // ↩️By `flutter test` itself till 2027-01-01: it knew no green, and a
+      // tree its owner had just run green was run again (관제).
+      expect(
+        all,
+        contains(
+          r'step tests bash "$ROOT/tool/run.sh" affected_tests \'
+          '\n'
+          r'    --files-from "$out/tests" --outside-the-line)',
+        ),
+      );
+      expect(all, contains(r'tests_of_the_land "$p" > "$out/tests"'));
+      final chosen = codeOf('tests_of_the_land').join('\n');
+      expect(
+        chosen,
+        contains("find test/architecture -name '*_test.dart'"),
+        reason: 'every one of them, and none by a list kept by hand',
+      );
+      // 관제 2027-01-01: two lanes green apart were red on each other, and
+      // no land asked what stands near.
+      expect(chosen, contains(r'--base "$TRUNK" --few 30 --list'));
       expect(all, contains(r'crate_gate "$name" "$p"'));
       final crate = codeOf('crate_gate').join('\n');
       expect(crate, contains(r'lane_touched "$p" "${CRATE_INPUTS[@]}"; then'));
       expect(
-        File('tool/lane.sh').readAsStringSync(),
+        File('tool/crate_greens.sh').readAsStringSync(),
         contains('CRATE_INPUTS=(packages/gpu_engine/rust test/fixtures'),
         reason: 'the crate, and the ledger with what else the tests read '
             'from outside the crate',
       );
       expect(
-        codeOf('crate_input').join('\n'),
-        contains(r'for path in "${CRATE_INPUTS[@]}"; do'),
+        greens('crate_input_at').join('\n'),
+        contains(r'ls-files --stage -- "${CRATE_INPUTS[@]}"'),
         reason: 'what makes a lane pay is what a green is kept for — one '
             'list (관제 2026-11-14)',
       );
-      expect(crate, contains(r'cmd_crate "$name"'));
+      expect(crate, contains(r'step engine crate_tests "$name" "$p"'));
     });
 
     // 관제 2026-11-13 (what-still-runs-on-the-cpu): the C engine went, and
@@ -107,7 +129,6 @@ void main() {
         'native_parity_tests',
         'QA_REQUIRE_NATIVE',
         'cmd_native',
-        'cmd_engine',
       ]) {
         expect(code, isNot(contains(gone)), reason: gone);
       }
@@ -166,26 +187,32 @@ void main() {
       );
     });
 
-    // 관제 2026-11-05: the grid kernel's X3507 was red in release alone — a
-    // debug build's wgpu compiles shaders with optimizations skipped.
-    test('🚨the crate\'s tests run in release as well as debug', () {
-      final crate = codeOf('cmd_crate');
-      expect(at(crate, 'for profile in debug release; do'), isNot(-1));
+    // 🗣️유저 2027-01-01 「개발용엔진을 따로 돌리는 이유가뭐야? 못합치나?」:
+    // one build for the two. ↩️debug, and release beside it since 관제
+    // 2026-11-05: the grid kernel's X3507 was red in release alone — a
+    // debug build's wgpu compiled shaders with optimizations skipped.
+    test('🚨a land asks the crate\'s tests of ONE build — the shaders the '
+        'app ships, under the assertions and the layer of a debug one', () {
       expect(
-        at(crate, r'for profile in $todo; do'),
-        greaterThan(at(crate, 'for profile in debug release; do')),
-        reason: 'each is asked, and whichever this machine has not seen '
-            'green with the same input runs',
+        codeOf('crate_gate').join('\n'),
+        contains(r'crate_tests "$name" "$p" "$head" gate '),
+      );
+      final crate = codeOf('crate_tests');
+      expect(at(crate, '*) flag=--profile=gate ;;'), isNot(-1));
+      expect(
+        at(crate, r'[ "$1" != gate ] || { shift; set -- $(gate_builds '),
+        isNot(-1),
+        reason: 'an engine that does not have that build is asked in the '
+            'two it stands for',
       );
       expect(
-        at(crate, r'[ "$profile" = release ] && flag=--release'),
-        isNot(-1),
+        codeOf('gate_builds').join('\n'),
+        allOf(contains('echo gate'), contains('echo "debug release"')),
       );
       expect(
         at(
           crate,
-          'test --locked --offline --no-fail-fast --workspace '
-          r'${flag:+"$flag"}',
+          'test --locked --offline --no-fail-fast --workspace "\$flag"',
         ),
         isNot(-1),
         reason: 'every crate of the workspace, not its default members — '
@@ -195,7 +222,7 @@ void main() {
       expect(
         at(crate, r'red="$red $profile"'),
         lessThan(at(crate, 'tests are red in')),
-        reason: 'release runs after a red debug, and the refusal names both',
+        reason: 'past a red one, and the refusal names every one',
       );
     });
 
@@ -204,7 +231,7 @@ void main() {
     // to 20:12, three lands waiting for its turn.
     test('🚨a land that holds the turn stops at its first red crate, and '
         'names what it left unasked — `crate`, holding none, runs on', () {
-      final crate = codeOf('cmd_crate');
+      final crate = codeOf('crate_tests');
       const stops = r'if [ -n "$red" ] && [ -n "$HELD_TURN" ]; then';
       final loop = at(crate, r'for profile in $todo; do');
       expect(crate[loop + 1].trim(), stops, reason: 'before a profile runs');
@@ -213,12 +240,16 @@ void main() {
       final android = crate.lastIndexWhere(
         (line) => line.contains('crate_compiles_for'),
       );
-      expect(crate[android - 3].trim(), stops, reason: 'nor the Android check');
+      expect(
+        crate[android - 3].trim(),
+        r'if [ -n "$red" ] && [ -n "$HELD_TURN" ] && [ -n "$android" ]; then',
+        reason: 'nor the Android check, where it was asked for',
+      );
       expect(
         crate[android - 2].trim(),
         r'unasked="$unasked aarch64-linux-android(compile)"',
       );
-      expect(crate[android - 1].trim(), 'else');
+      expect(crate[android - 1].trim(), r'elif [ -n "$android" ]; then');
       final refusal = crate.indexWhere(
         (line) => line.contains('tests are red in'),
       );
@@ -235,13 +266,14 @@ void main() {
     // crate compiled C (fx-plugin-sdk-publish, 2026-12-02).
     test('🚨the crate\'s tests compile for Android too, with the NDK\'s '
         'clang, whatever the profiles\' greens say', () {
-      final crate = codeOf('cmd_crate');
+      final crate = codeOf('crate_tests');
       const asked =
-          r'crate_compiles_for "$p" "$input" "$log" aarch64-linux-android \';
+          r'crate_compiles_for "$p" "$input" "$log" aarch64-linux-android '
+          r'"$commit" \';
       final whenGreen = at(crate, r'if [ -z "$todo" ]; then');
       expect(
-        at(crate.sublist(whenGreen, whenGreen + 2), asked),
-        1,
+        at(crate.sublist(whenGreen, whenGreen + 3), asked),
+        2,
         reason: 'asked when the profiles\' greens end the gate',
       );
       final afterRuns = crate.lastIndexWhere((line) => line.contains(asked));
@@ -254,14 +286,14 @@ void main() {
       expect(afterRuns, lessThan(at(crate, 'tests are red in')));
       final check = codeOf('crate_compiles_for');
       expect(
-        at(check, r'check --locked --offline --target "$target" --lib --tests)'),
+        at(check, r'check --locked --offline --target "$target" --lib --tests) >>"$log"'),
         isNot(-1),
         reason: 'a check: no Android device is asked, and no download',
       );
       expect(
         at(
           check,
-          r'&& env "CC_$var=$cc" "AR_$var=$ar" bash "$ROOT/tool/cargo_turn.sh" \',
+          r'(export "CC_$var=$cc" "AR_$var=$ar"; crate_cargo ',
         ),
         isNot(-1),
         reason: "image_encode's build script compiles libwebp for the target",
@@ -290,7 +322,7 @@ void main() {
         'machine\'s platform alone', () {
       expect(
         at(
-          codeOf('cmd_crate'),
+          codeOf('crate_tests'),
           r'cargo fetch --locked --target $(host_triple))',
         ),
         isNot(-1),
@@ -433,7 +465,7 @@ void main() {
       // stamped between its steps, and its parity run wrote a beat inside
       // the turn at every batch, till the gate went with the C engine
       // (2026-11-13).
-      final crateRun = codeOf('cmd_crate');
+      final crateRun = codeOf('crate_tests');
       expect(
         between(
           crateRun,
@@ -741,16 +773,35 @@ void main() {
   // one pays refusal 8: one list for both.
   test('⛔what the crate\'s tests read outside its tree is all in what they '
       'answer to, and nothing else is', () {
-    final kept = RegExp(r'^CRATE_INPUTS=\(([^)]*)\)', multiLine: true)
-        .firstMatch(File('tool/lane.sh').readAsStringSync())![1]!
+    final words = RegExp(r'^CRATE_INPUTS=\(([^)]*)\)', multiLine: true)
+        .firstMatch(File('tool/crate_greens.sh').readAsStringSync())![1]!
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty)
         .toList();
+    final kept = [
+      for (final word in words)
+        if (!word.startsWith("'")) word,
+    ];
+    final leftOut = [
+      for (final word in words)
+        if (word.startsWith("'")) word.substring(3, word.length - 1),
+    ];
+    expect(leftOut, [
+      'test/fixtures/public_files',
+      'assets/fonts/AnicelIcons.ttf',
+    ]);
     final read = <String>{};
     for (final file in _rustSources('packages/gpu_engine/rust')) {
       final crate = _crateOf(file.parent);
       for (final line in file.readAsLinesSync()) {
         if (line.trimLeft().startsWith('//')) continue;
+        for (final path in leftOut) {
+          expect(
+            line,
+            isNot(contains(path.split('/').last)),
+            reason: '${file.path} names what a green does not answer for',
+          );
+        }
         for (final literal in _climbingLiteral.allMatches(line)) {
           final placeholder = RegExp(r'^\{([^}]*)\}/').firstMatch(literal[2]!);
           // `{checkout}` is .cargo/config.toml's QA_CHECKOUT: the workspace's

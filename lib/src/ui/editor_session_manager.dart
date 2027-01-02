@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../services/cel_layer_preset_library.dart';
 import '../services/flutter_test_run.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/device_fx_binding.dart';
@@ -36,6 +37,7 @@ import 'canvas/after_frame_once.dart';
 
 import 'session/attach_fx_confirm.dart';
 import 'session/canvas_adjust.dart';
+import 'session/cel_layer_preset_verbs.dart';
 import 'session/unread_cels_read_again.dart';
 import 'session/unread_pictures_of.dart';
 import 'dialogs/unread_cel_window.dart' show UnreadPictures;
@@ -220,7 +222,6 @@ import 'session/block_move_commands.dart';
 import 'session/run_frames_add_drag.dart';
 import 'session/opacity_verbs.dart';
 import 'session/active_cut_edits.dart';
-import 'session/layer_id_mint.dart';
 import 'session/layer_marks.dart';
 import 'session/exposure_verbs.dart';
 import 'session/block_naming.dart';
@@ -271,6 +272,7 @@ class EditorSessionManager extends ChangeNotifier
     SheetFormLibrary? sheetForms,
     FxPresetLibrary? fxPresets,
     LayerColorPresetLibrary? layerColorPresets,
+    CelLayerPresetLibrary? celLayerPresets,
     MotionPresetLibrary? motionPresets,
     ImageCache? frameworkImageCache,
     FailedSaveCopies? failedSaveCopies,
@@ -295,6 +297,8 @@ class EditorSessionManager extends ChangeNotifier
        _ownsFxPresets = fxPresets == null,
        layerColorPresets = layerColorPresets ?? LayerColorPresetLibrary(),
        _ownsLayerColorPresets = layerColorPresets == null,
+       celLayerPresets = celLayerPresets ?? CelLayerPresetLibrary(),
+       _ownsCelLayerPresets = celLayerPresets == null,
        motionPresets = motionPresets ?? MotionPresetLibrary(),
        _ownsMotionPresets = motionPresets == null,
        appSettings = appSettings ?? (EditorAppSettings()..restore()),
@@ -359,6 +363,10 @@ class EditorSessionManager extends ChangeNotifier
     // H121 · F-642: who wrote the drag preview after a press — the one
     // channel a drag's steps reach the rows by ([PressAftermath]).
     dragPreview.addListener(_heardThePreview);
+    // A value let go of: what was begun for one before it is for no one.
+    for (final inHand in [dragPreview, opacityVerbs.dragPreview]) {
+      inHand.addListener(playbackRig.framePictures.giveUpWhatNobodyWaitsFor);
+    }
     // F-360: the rows' folds as the opened file holds them, before any
     // history change asks again.
     railView.readFolds(repository.currentProject);
@@ -506,6 +514,13 @@ class EditorSessionManager extends ChangeNotifier
 
   /// Whether [layerColorPresets] is this session's own to let go of.
   final bool _ownsLayerColorPresets;
+
+  /// The inner layer presets this device keeps — the app's one, or this
+  /// session's own, as [fxPresets] is.
+  final CelLayerPresetLibrary celLayerPresets;
+
+  /// Whether [celLayerPresets] is this session's own to let go of.
+  final bool _ownsCelLayerPresets;
 
   /// The ways of moving this device keeps — the app's one, or this
   /// session's own, as [fxPresets] is.
@@ -1169,12 +1184,6 @@ class EditorSessionManager extends ChangeNotifier
     },
   );
 
-  // ── where a new row's id comes from: its own object ─────────────────
-  //
-  // A collaborator (session/layer_id_mint.dart): the `default-layer-N`
-  // counter, and the project scan that keeps it honest.
-  late final LayerIdMint layerIds = LayerIdMint(project: this);
-
   // ── the frame clipboard: its own object, in its own file ────────────
   //
   // A collaborator (session/frame_clipboard.dart). Callers name it: a forwarder here
@@ -1271,7 +1280,6 @@ class EditorSessionManager extends ChangeNotifier
     changes: this,
     frameIds: this,
     controllers: activeCutControllers,
-    layerIds: layerIds,
     layerVerbs: layerVerbs,
     standing: standing,
     folderBands: folderBands,
@@ -1459,7 +1467,7 @@ class EditorSessionManager extends ChangeNotifier
   );
 
   // Where the user stands (Round 6): cut, row and layer.
-  late final Standing standing = Standing(project: this, selection: this, changes: this, timeline: this, controllers: activeCutControllers, rowSelectionVerbs: rowSelectionVerbs, solo: visibilitySolo, trackSe: trackSe, rangeSelections: rangeSelections, selectTrackCutAtPlayhead: selectTrackCutAtPlayhead, brushInputActive: brushInputActive, sessionDisposed: () => disposed, playbackRig: playbackRig, railView: railView, fxEnabledOf: (layerId) => effectsAndFx.isLayerFxEnabled(layerId), cutHasLayer: (cut, layerId) => activeCutSpan.cutHasLayer(cut, layerId), hasLane: (layerId, laneId) => laneVerbs.hasLane(layerId, laneId), lanesNow: (layerId, laneId) => laneVerbs.lanesNow(layerId, laneId));
+  late final Standing standing = Standing(project: this, selection: this, changes: this, timeline: this, controllers: activeCutControllers, rowSelectionVerbs: rowSelectionVerbs, solo: visibilitySolo, trackSe: trackSe, rangeSelections: rangeSelections, selectTrackCutAtPlayhead: selectTrackCutAtPlayhead, brushInputActive: brushInputActive, sessionDisposed: () => disposed, playbackRig: playbackRig, railView: railView, fxEnabledOf: (layerId) => effectsAndFx.isLayerFxEnabled(layerId), cutHasLayer: (cut, layerId) => activeCutSpan.cutHasLayer(cut, layerId), hasLane: (layerId, laneId) => laneVerbs.hasLane(layerId, laneId), lanesNow: (layerId, laneId) => laneVerbs.lanesNow(layerId, laneId), comeToTheCel: _comeToTheCel);
 
   // I-41: every door that MOVES where the user stands — the cut, the row,
   // the frame, the gap — first walks off ([HistoryPlaces.leave]): the last
@@ -1859,7 +1867,9 @@ class EditorSessionManager extends ChangeNotifier
   /// 🚨Filled in exactly the way [pixelEditing] is, from the same build — a
   /// SIBLING object rather than a name on the session. See
   /// [LiveStrokeLanding] for the rest of the reason.
-  final LiveStrokeLanding liveStrokeLanding = LiveStrokeLanding();
+  late final LiveStrokeLanding liveStrokeLanding = LiveStrokeLanding(
+    gestures: historyManager.gestures,
+  );
 
   // ── the cell verbs: their own object, in their own file ─────────────
   //
@@ -1871,7 +1881,7 @@ class EditorSessionManager extends ChangeNotifier
   //
   // A collaborator (session/pixel_verbs.dart), carved out of the cell verbs
   // when I-55 doubled the family. Callers name it, as they name [cells].
-  late final PixelVerbs pixelVerbs = PixelVerbs(project: this, selection: this, controllers: activeCutControllers, pixelEditing: pixelEditing, renderCaches: renderCaches, pixelBoard: _appClipboard.pixels, solo: visibilitySolo, brushInputActive: brushInputActive, bandRows: rangeSelections.cellBandRows, liveStrokeDraws: layerStack.liveStrokeDraws);
+  late final PixelVerbs pixelVerbs = PixelVerbs(project: this, selection: this, controllers: activeCutControllers, pixelEditing: pixelEditing, renderCaches: renderCaches, pixelBoard: _appClipboard.pixels, solo: visibilitySolo, brushInputActive: brushInputActive, bandRows: rangeSelections.cellBandRows, pickedRows: () => rowSelectionVerbs.selectedLayerIds, liveStrokeDraws: layerStack.liveStrokeDraws);
 
   /// The list's preview (I-164): what a row would do to the cels on the
   /// canvas, shown and not written — made again when a knob turns or the
@@ -2350,6 +2360,9 @@ class EditorSessionManager extends ChangeNotifier
     () => opacityVerbs.dragPreview.removeListener(
       playbackRig.prerenderScheduler.notifyEditActivity,
     ),
+    () => opacityVerbs.dragPreview.removeListener(
+      playbackRig.framePictures.giveUpWhatNobodyWaitsFor,
+    ),
     voiceRecording.dispose,
     // The move that waits let go of, before the rig that makes its
     // pictures goes.
@@ -2376,6 +2389,9 @@ class EditorSessionManager extends ChangeNotifier
       }
       if (_ownsLayerColorPresets) {
         layerColorPresets.dispose();
+      }
+      if (_ownsCelLayerPresets) {
+        celLayerPresets.dispose();
       }
       if (_ownsMotionPresets) {
         motionPresets.dispose();
@@ -2562,7 +2578,6 @@ class EditorSessionManager extends ChangeNotifier
     project: this,
     timeline: this,
     changes: this,
-    layerIds: layerIds,
     renderCaches: renderCaches,
   );
 
@@ -2778,6 +2793,7 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     changes: this,
     activeCut: _activeCutEdits,
+    selectedRowsWhere: (keep) => layerVerbs.selectedLayerIdsWhere(keep),
     laneGroupShown: (row, laneId) => activeCutControllers.layerController
         .twirls
         .laneGroupShownCommand(row, laneId),
@@ -3153,13 +3169,16 @@ class EditorSessionManager extends ChangeNotifier
   // A collaborator (session/folders_and_attachments.dart): the folder and
   // attach VERBS — grouping, dissolving, mounting, the 어태치 해제 and the
   // fold twirl — with the state each one reads.
-  late final FoldersAndAttachments folders = FoldersAndAttachments(project: this, selection: this, changes: this, controllers: activeCutControllers, layerIds: layerIds, activeCut: _activeCutEdits, handOffOnFolderFold: standing.handOffCurrentRowOnFolderFold, keepStandingShown: standing.keepStandingShown, layerVerbs: layerVerbs);
+  late final FoldersAndAttachments folders = FoldersAndAttachments(project: this, selection: this, changes: this, controllers: activeCutControllers, activeCut: _activeCutEdits, handOffOnFolderFold: standing.handOffCurrentRowOnFolderFold, keepStandingShown: standing.keepStandingShown, layerVerbs: layerVerbs);
 
   // The layer switches (Round 6): eye, mute, audio, blend mode, target kind.
   late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo);
 
   // What a hand does to the layers inside a cel.
   late final CelLayerVerbs celLayers = CelLayerVerbs(project: this, changes: this, renderCaches: renderCaches, dragPreview: dragPreview);
+
+  // The same layers in every cel a press reaches, from a preset.
+  late final CelLayerPresetVerbs celLayerPresetVerbs = CelLayerPresetVerbs(project: this, selection: this, changes: this, controllers: activeCutControllers, renderCaches: renderCaches, instances: cellInstances, layers: celLayers);
 
   // The one colour a row shows in: its switch, its colours, their preview.
   late final LayerColorVerbs layerColors = LayerColorVerbs(project: this, changes: this, controllers: activeCutControllers, dragPreview: dragPreview);
@@ -3475,7 +3494,6 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     frameIds: this,
     timeline: this,
-    layerIds: layerIds,
     acceptsPlacedFrames: acceptsPlacedFrames,
     placement: cutPlacement,
   );
@@ -3485,7 +3503,6 @@ class EditorSessionManager extends ChangeNotifier
     project: this,
     changes: this,
     frameIds: this,
-    layerIds: layerIds,
     hide: (rows) => activeCutControllers.layerController.setLayersVisible(
       layerIds: rows,
       visible: false,
@@ -3667,7 +3684,6 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     changes: this,
     frameIds: this,
-    layerIds: layerIds,
     controllers: activeCutControllers,
     frameVerbs: frameVerbs,
   );
@@ -4814,7 +4830,10 @@ class EditorSessionManager extends ChangeNotifier
       stand: then == null
           ? null
           : () {
-              _standOnFrame(frame);
+              // [then] may seat another row: the cel the one being left
+              // shows there is gone over, and the one the hand ends on is
+              // come to as [goToCut] lands.
+              standingCelLayers.passing(() => _standOnFrame(frame));
               then();
             },
     );

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppTypography;
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 
 /// Loads the app's own faces — BIZ UDPGothic and 나눔고딕, both weights, and the
@@ -50,7 +51,7 @@ final _faces = [
 
 /// The icon font as this test's own asset bundle carries it — the copy the
 /// tool puts there for `uses-material-design`, by the name the tool gives
-/// it.
+/// it — and the app's own icons, off their file (`DrawnIcons`).
 ///
 /// ↩️It was read from the SDK's cache beside the tester, as
 /// `artifacts/material_fonts/materialicons-regular.otf`: Windows and macOS
@@ -59,4 +60,7 @@ Future<void> loadIcons() async {
   final loader = FontLoader('MaterialIcons')
     ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
   await loader.load();
+  await loadFace(DrawnIcons.solo.fontFamily!, [
+    ByteData.view(File('assets/fonts/AnicelIcons.ttf').readAsBytesSync().buffer),
+  ]);
 }

@@ -55,6 +55,9 @@ class MultiRowRangeMovePlan {
 /// on a row's own frames, past where it is stated — a track's SE row
 /// holds a sound spilled in from an earlier cut at its own start (the
 /// move's commit offset), and a cut's row is where the range says.
+///
+/// A cel that lands on a row with one of its name is called what [namer]
+/// says ([namesOnto]).
 MultiRowRangeMovePlan? planMultiRowRangeMove({
   required List<Layer> orderedLayers,
   required List<LayerId> sourceLayerIds,
@@ -64,6 +67,7 @@ MultiRowRangeMovePlan? planMultiRowRangeMove({
   required int rowDelta,
   required CelBankLanes Function(LayerId layerId) bankOf,
   int Function(LayerId layerId) rangeOffsetOf = _whereTheRangeSays,
+  CelNamer? namer,
 }) {
   if (rowDelta == 0 || rangeEndIndexExclusive <= rangeStartIndex) {
     return null;
@@ -76,6 +80,7 @@ MultiRowRangeMovePlan? planMultiRowRangeMove({
     rowDelta: rowDelta,
     bankOf: bankOf,
     rangeOffsetOf: rangeOffsetOf,
+    namer: namer,
   );
   if (!planner.gather(sourceLayerIds)) {
     return null;
@@ -102,6 +107,7 @@ class _MultiRowRangeMovePlanner {
     required this.rowDelta,
     required this.bankOf,
     required this.rangeOffsetOf,
+    required this.namer,
   }) : indexById = <LayerId, int>{
          for (var i = 0; i < orderedLayers.length; i += 1)
            orderedLayers[i].id: i,
@@ -114,6 +120,7 @@ class _MultiRowRangeMovePlanner {
   final int rowDelta;
   final CelBankLanes Function(LayerId layerId) bankOf;
   final int Function(LayerId layerId) rangeOffsetOf;
+  final CelNamer? namer;
   final Map<LayerId, int> indexById;
 
   /// Gathered per source row: its selected blocks + travelling cels.
@@ -253,8 +260,36 @@ class _MultiRowRangeMovePlanner {
     _sendBack(landedOn);
 
     return MultiRowRangeMovePlan(
-      layersAfter: {for (final row in _rows.values) row.layer.id: row.after},
+      layersAfter: {for (final row in _rows.values) row.layer.id: _after(row)},
       rekeys: rekeys,
+    );
+  }
+
+  /// [row] as the move leaves it: a cel it gave to a row linked with it, or
+  /// took from one, is in the bank they share as it was
+  /// ([CelBankLanes.rows]).
+  Layer _after(_RowInHand row) {
+    final linked = bankOf(row.layer.id).rows;
+    final beside = [
+      for (final other in _rows.values)
+        if (linked.contains(other.layer.id)) other,
+    ];
+    if (beside.isEmpty) {
+      return row.after;
+    }
+    final had = {for (final cel in row.layer.frames) cel.id};
+    final stands = {
+      for (final cel in row.frames) cel.id,
+      for (final other in beside)
+        for (final block in other.timeline.values) block.frameId,
+    };
+    return row.after.copyWith(
+      frames: [
+        for (final cel in row.layer.frames)
+          if (stands.contains(cel.id)) cel,
+        for (final cel in row.frames)
+          if (!had.contains(cel.id)) cel,
+      ],
     );
   }
 
@@ -281,24 +316,48 @@ class _MultiRowRangeMovePlanner {
       return null;
     }
     final frameIds = frameIdsByLayer[from.id]!;
+    final names = _carry(frameIds, from: from.id, onto: onto.layer);
     onto.lay(
       [
         for (final (position, block) in incoming.indexed)
-          TimelineDrawingBlock(
-            startIndex: spans[position].start,
-            entry: block.entry,
+          blockCalled(
+            TimelineDrawingBlock(
+              startIndex: spans[position].start,
+              entry: block.entry,
+            ),
+            names,
           ),
       ],
-      cels: (
+      cels: _called((
         frames: framesByLayer[from.id]!,
         clips: clipsAnchoredTo(from.audioClips, frameIds),
-      ),
+      ), names),
     );
-    for (final frameId in frameIds) {
-      rekeys.add((from: from.id, to: onto.layer.id, frameId: frameId));
-    }
     return (blocks: covered, cels: lifted);
   }
+
+  /// [cels] of the row [from] carried [onto] another — and what each is
+  /// called there.
+  Map<FrameId, FrameId> _carry(
+    Iterable<FrameId> cels, {
+    required LayerId from,
+    required Layer onto,
+  }) {
+    final names = celsCalledBy(namer, from: from, cels: cels);
+    for (final MapEntry(key: cel, value: landsAs) in names.entries) {
+      rekeys.add((from: from, to: onto.id, frameId: cel, landsAs: landsAs));
+    }
+    return names;
+  }
+
+  /// [cels] and their sounds by the names they have in [names].
+  static _Lifted _called(_Lifted cels, Map<FrameId, FrameId> names) => (
+    frames: [...celsNamed(cels.frames, names)],
+    clips: [
+      for (final clip in cels.clips)
+        clip.copyWith(frameId: names[clip.frameId]),
+    ],
+  );
 
   /// The blocks [landedOn] holds, by the row they were landed on, go back
   /// to the rows the move left ([rowLandedOnGoesBackTo]) — the rows the
@@ -324,14 +383,15 @@ class _MultiRowRangeMovePlanner {
           rowDelta: rowDelta,
         ),
       );
-      back.takeBack(blocks, cels: cels);
-      for (final frame in cels.frames) {
-        rekeys.add((
-          from: orderedLayers[targetIndex].id,
-          to: back.layer.id,
-          frameId: frame.id,
-        ));
-      }
+      final names = _carry(
+        [for (final frame in cels.frames) frame.id],
+        from: orderedLayers[targetIndex].id,
+        onto: back.layer,
+      );
+      back.takeBack(
+        [for (final block in blocks) blockCalled(block, names)],
+        cels: _called(cels, names),
+      );
     }
   }
 

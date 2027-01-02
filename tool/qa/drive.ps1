@@ -12,6 +12,8 @@
 # (tool/session_hooks/guard_app_launch.sh) refuses starting the exe any
 # other way — on the machine that holds the board, where its person sits
 # (tool/session_hooks/install.dart says why there alone).
+# The app it starts cannot open the machine's clipboard (StartWithoutClipboard
+# says why): to it there is nothing copied elsewhere, and its own copies stay in it.
 # launch [client-width client-height] | act <steps...> | shot <file> [x0 y0 x1 y1] | close | kill
 # Steps (slash-separated): click:X/Y rclick:X/Y dbl:X/Y drag:X1/Y1/X2/Y2 move:X/Y
 #   key:VK/VK.. (modifiers first: 16 shift 17 ctrl 18 alt) type:text wait:ms wheel:X/Y/delta
@@ -68,6 +70,52 @@ public static class W {
     if (!CreateProcessW(null, cmd, IntPtr.Zero, IntPtr.Zero, false, flags, IntPtr.Zero, System.IO.Path.GetDirectoryName(exe), ref si, out pi)) throw new System.ComponentModel.Win32Exception();
     CloseHandle(pi.thread); CloseHandle(pi.process); return pi.pid;
   }
+  // The same start, for the app alone: it cannot open the clipboard of the
+  // person at the machine, for reading or for writing.
+  //
+  // 🗣️the-last-look-before-1-0-2 (관제 2027-01-01 「사람의 조심이 아니라
+  // 도구가 막아야 한다」): the app puts its last copy on the OS's clipboard
+  // as it leaves the front (OutgoingCopy.putOut). A driven 1.0.1 opened
+  // Windows' own save window, left the front, and a test stroke took the
+  // place of what the person had copied.
+  //
+  // A process asks for the clipboard by the right its window station's
+  // handle was opened with, and a child told of no desktop ("") stands on
+  // the station whose handle it is handed: so this one is handed a handle
+  // without that right, and no other. Every build is held alike, whatever it
+  // knows of the switches above. ⛔Not a job's WRITECLIPBOARD limit: it
+  // refuses SetClipboardData and lets EmptyClipboard through, so the
+  // person's copy would be gone with nothing in its place (measured
+  // 2027-01-01, on a station of the probe's own). ⛔Not "WinSta0\Default" or
+  // null for the desktop: the child then opens the station by its name, with
+  // every right.
+  public static int StartWithoutClipboard(string exe, string args, uint flags) {
+    const uint all = 0x37F, accessClipboard = 0x4;
+    IntPtr own = GetProcessWindowStation();
+    IntPtr station = OpenWindowStationW("WinSta0", true, all & ~accessClipboard);
+    if (station == IntPtr.Zero || !SetProcessWindowStation(station)) throw new System.ComponentModel.Win32Exception();
+    IntPtr size = IntPtr.Zero; InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+    IntPtr list = Marshal.AllocHGlobal(size), handles = Marshal.AllocHGlobal(IntPtr.Size);
+    try {
+      Marshal.WriteIntPtr(handles, station);
+      SIX si = new SIX(); si.si.cb = Marshal.SizeOf(si); si.si.flags = 1; si.si.show = 4; si.si.desktop = ""; si.list = list; PI pi;
+      var cmd = new System.Text.StringBuilder("\"" + exe + "\"" + (args == null ? "" : " " + args));
+      // PROC_THREAD_ATTRIBUTE_HANDLE_LIST, EXTENDED_STARTUPINFO_PRESENT: the
+      // station's handle is all it inherits, not this script's output pipe.
+      if (!InitializeProcThreadAttributeList(list, 1, 0, ref size)
+          || !UpdateProcThreadAttribute(list, 0, (IntPtr)0x20002, handles, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero)
+          || !CreateProcessW(null, cmd, IntPtr.Zero, IntPtr.Zero, true, flags | 0x80000, IntPtr.Zero, System.IO.Path.GetDirectoryName(exe), ref si, out pi)) throw new System.ComponentModel.Win32Exception();
+      CloseHandle(pi.thread); CloseHandle(pi.process); return pi.pid;
+    } finally { SetProcessWindowStation(own); CloseWindowStation(station); Marshal.FreeHGlobal(handles); Marshal.FreeHGlobal(list); }
+  }
+  [DllImport("user32.dll")] static extern IntPtr GetProcessWindowStation();
+  [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr OpenWindowStationW(string name, bool inherit, uint access);
+  [DllImport("user32.dll", SetLastError=true)] static extern bool SetProcessWindowStation(IntPtr h);
+  [DllImport("user32.dll")] static extern bool CloseWindowStation(IntPtr h);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, IntPtr attribute, IntPtr value, IntPtr size, IntPtr previous, IntPtr returned);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool CreateProcessW(string app, System.Text.StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref SIX si, out PI pi);
+  [StructLayout(LayoutKind.Sequential)] struct SIX { public SI si; public IntPtr list; }
   public static uint PidOf(IntPtr h) { uint p = 0; GetWindowThreadProcessId(h, out p); return p; }
   [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
@@ -111,7 +159,7 @@ switch ($Cmd) {
     # silence (audio_device's runs_silent says why there).
     $env:ANICEL_SILENT = '1'
     $before = [W]::GetForegroundWindow()
-    $appPid = [W]::Start($exe, $hand, 0); Set-Content $pidFile $appPid
+    $appPid = [W]::StartWithoutClipboard($exe, $hand, 0); Set-Content $pidFile $appPid
     if (-not (Test-MayTakeFocus)) {
       # CREATE_NO_WINDOW: the watcher shows nothing either.
       [W]::Start("$PSHOME\powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSCommandPath`" watch $appPid", 0x08000000) | Out-Null

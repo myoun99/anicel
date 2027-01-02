@@ -4,14 +4,15 @@ import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart';
+import '../../models/cel_pictures.dart' show rowWithLayersHung;
 import '../../models/cut.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../services/import/raster_cel_import.dart' show bakeCelSurface;
-import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/project_lookup.dart' show requireLayerAnywhere;
+import '../timeline/timeline_cell_exposure_state.dart' show timelineOwnCelAt;
 import '../timeline/timeline_drag_preview.dart';
 import 'render_caches.dart';
 import 'session_roles.dart';
@@ -29,8 +30,8 @@ typedef MergedDown = ({CelLayers layers, CelLayers pair, int number});
 /// out, put in order and in folders, laid and named.
 ///
 /// Each is one undo step, and the cel's wherever it is shown — a linked
-/// cut's too, by the funnel every change of a row's cels goes through
-/// ([UpdateLayerTimelineCommand]).
+/// cut's too, by the one step that hangs other layers in a cel
+/// ([StandingCelLayers.hangingStepOf]).
 class CelLayerVerbs {
   CelLayerVerbs({
     required ProjectAccess project,
@@ -67,12 +68,11 @@ class CelLayerVerbs {
       return;
     }
     final number = held.nextLayerNumber();
-    _project.standingCelLayers.pick(cel, number);
     _write(
-      row,
-      cel,
+      (row: row, cel: cel),
       held.layers.withLayerOver(over, number: number),
       'Add inner layer',
+      stoodOn: number,
     );
   }
 
@@ -99,10 +99,12 @@ class CelLayerVerbs {
         canvasSize: cut.canvasSize,
       ).forGood();
     }
-    if (copyOf.isNotEmpty) {
-      _project.standingCelLayers.pick(held.cel, copyOf.keys.last);
-    }
-    _write(held.row, held.cel, layers, 'Duplicate inner layer');
+    _write(
+      (row: held.row, cel: held.cel),
+      layers,
+      'Duplicate inner layer',
+      stoodOn: copyOf.keys.lastOrNull,
+    );
   }
 
   /// Whether what [held] holds can be taken out: the cel keeps a layer.
@@ -119,17 +121,16 @@ class CelLayerVerbs {
       return;
     }
     final stood = _project.standingCelLayers.numberIn(cel);
-    if (left.placeOf(stood) == null) {
-      final before = [for (final layer in cel.layers.layers) layer.number];
-      final under = before
-          .take(before.indexOf(stood))
-          .where((number) => left.placeOf(number) != null);
-      _project.standingCelLayers.pick(
-        held.cel,
-        under.lastOrNull ?? left.layers.first.number,
-      );
-    }
-    _write(held.row, held.cel, left, 'Delete inner layer');
+    final before = [for (final layer in cel.layers.layers) layer.number];
+    final under = before
+        .take(before.indexOf(stood) + 1)
+        .where((number) => left.placeOf(number) != null);
+    _write(
+      (row: held.row, cel: held.cel),
+      left,
+      'Delete inner layer',
+      stoodOn: under.lastOrNull ?? left.layers.first.number,
+    );
   }
 
   /// Whether [held] stands on something to be made one with.
@@ -164,8 +165,12 @@ class CelLayerVerbs {
       _keyOf(cut, held, merged.number),
       picture,
     );
-    _project.standingCelLayers.pick(held.cel, merged.number);
-    _write(held.row, held.cel, merged.layers, 'Merge inner layer down');
+    _write(
+      (row: held.row, cel: held.cel),
+      merged.layers,
+      'Merge inner layer down',
+      stoodOn: merged.number,
+    );
   }
 
   /// [held] standing at [to] instead, a place of the cel without it.
@@ -192,7 +197,9 @@ class CelLayerVerbs {
     final cel = row.frameById(held.cel);
     if (cel != null) {
       _dragPreview.value = LaneEditPreview.row(
-        row: _rowHolding(row, held.cel, _laidIn(cel.layers, held, laid)),
+        row: rowWithLayersHung(row, {
+          held.cel: _laidIn(cel.layers, held, laid),
+        }),
       );
     }
   }
@@ -247,7 +254,11 @@ class CelLayerVerbs {
   ) {
     final cel = _celOf(held.row, held.cel);
     if (cel != null) {
-      _write(held.row, held.cel, edited(cel.layers), description);
+      _write(
+        (row: held.row, cel: held.cel),
+        edited(cel.layers),
+        description,
+      );
     }
   }
 
@@ -256,32 +267,76 @@ class CelLayerVerbs {
   BrushFrameKey _keyOf(Cut cut, CelNodeHeld held, int number) => _project
       .brushFrameKeyForCut(cut, held.row, PictureId.at(held.cel, number));
 
-  static Layer _rowHolding(Layer row, FrameId cel, CelLayers layers) =>
-      row.copyWith(
-        frames: [
-          for (final frame in row.frames)
-            if (frame.id == cel) frame.copyWith(layers: layers) else frame,
-        ],
-      );
-
   Layer _rowOf(LayerId row) =>
       requireLayerAnywhere(_project.repository.requireProject(), row);
 
-  void _write(LayerId row, FrameId cel, CelLayers layers, String description) {
-    final before = _rowOf(row);
-    if (before.frameById(cel)?.layers == layers) {
-      return;
+  /// [stoodOn] is the layer the hand is left on, where it is handed on.
+  void _write(
+    ({LayerId row, FrameId cel}) of,
+    CelLayers layers,
+    String description, {
+    int? stoodOn,
+  }) {
+    if (writeRow(
+      of.row,
+      {of.cel: layers},
+      description,
+      handedOn: {of.cel: ?stoodOn},
+    )) {
+      _changes.notifyChanged();
+    }
+  }
+
+  /// [held], asked again once its row's file is taken apart into drawings:
+  /// a movie's one cel becomes one a picture of it, and the hand is then on
+  /// the layer drawn in the one that stands where [held] was seen — under
+  /// the playhead at [here], or where it is first shown.
+  CelNodeHeld? Function() heldPastItsFile(
+    CelNodeHeld held, {
+    required int here,
+  }) {
+    final before = _rowOf(held.row);
+    final seenAt = timelineOwnCelAt(before, here)?.id == held.cel
+        ? here
+        : before.timeline.entries
+              .where((block) => block.value.frameId == held.cel)
+              .firstOrNull
+              ?.key;
+    return () {
+      final row = _rowOf(held.row);
+      if (row.frameById(held.cel) != null || seenAt == null) {
+        return held;
+      }
+      return switch (timelineOwnCelAt(row, seenAt)) {
+        final cel? => (row: row.id, cel: cel.id, at: const [0]),
+        null => null,
+      };
+    };
+  }
+
+  /// [row]'s cels holding what [layers] gives each, one undo step of them
+  /// all — whether anything changed — and the hand where [handedOn] leaves
+  /// it in them ([StandingCelLayers.hangingStepOf]). Nobody is told: a caller that
+  /// writes several rows says so once.
+  bool writeRow(
+    LayerId row,
+    Map<FrameId, CelLayers> layers,
+    String description, {
+    Map<FrameId, int?> handedOn = const {},
+  }) {
+    final step = _project.standingCelLayers.hangingStepOf(
+      _project.repository,
+      _rowOf(row),
+      layers,
+      handedOn: handedOn,
+    );
+    if (step == null) {
+      return false;
     }
     _project.historyManager.runAsOneStep(
       description,
-      () => _project.historyManager.execute(
-        UpdateLayerTimelineCommand(
-          repository: _project.repository,
-          before: before,
-          after: _rowHolding(before, cel, layers),
-        ),
-      ),
+      () => _project.historyManager.execute(step),
     );
-    _changes.notifyChanged();
+    return true;
   }
 }

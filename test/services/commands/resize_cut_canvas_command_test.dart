@@ -600,7 +600,8 @@ void main() {
         history.undo,
         throwsA(
           isA<CelUnreadableNow>()
-              .having((miss) => miss.keptIn, 'kept in', CelKeptIn.runsRoom),
+              .having((miss) => miss.keptIn, 'kept in', CelKeptIn.history)
+              .having((miss) => miss.why, 'why', CelReadMiss.gone),
         ),
       );
       expect(sizes(repository), before, reason: 'no cut put back');

@@ -1,0 +1,467 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/cel_layers.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_folder.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_link_registry.dart';
+import 'package:anicel/src/models/pixel_verb_subject.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_frame_range.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/services/canvas_selection.dart';
+import 'package:anicel/src/services/canvas_selection_region.dart';
+import 'package:anicel/src/services/cel_pixel_overwrite.dart';
+import 'package:anicel/src/services/command.dart' show PressedStep;
+import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
+import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/playback/frame_picture_view.dart';
+
+import '../../helpers/wait_window.dart';
+
+/// 🗣️유저 2027-01-01 (card places-that-act-on-one-of-several-picked, Q1):
+/// 「서있거나 선택한 대상에 라고 확장하면될듯. 모두적용」 — with several LAYER
+/// rows picked and no range of frames, a pixel verb works each one's picture
+/// at the playhead, as a range works its cels: one step, a picture two rows
+/// share worked once, a row that cannot take it left as it is, and no row
+/// that is not picked touched.
+void main() {
+  const a = LayerId('row-a');
+  const b = LayerId('row-b');
+  const c = LayerId('row-c');
+  const folder = LayerId('folder');
+  const inner = LayerId('inner');
+
+  /// Where each row's ink starts: a column 20 wide of its own, y 20..40.
+  final lefts = {a: 10, b: 40, c: 70, inner: 100};
+
+  FrameId cel(LayerId row, int at) => FrameId('${row.value}-$at');
+
+  /// Two cels on every drawing row — the layers of [layersOf]'s in each —
+  /// none at the playhead on [blank], [hidden]'s eye shut, and [linked] the
+  /// two rows that are one.
+  Project rows({
+    LayerId? blank,
+    LayerId? hidden,
+    List<LayerId> linked = const [],
+    Map<LayerId, CelLayers> layersOf = const {},
+  }) {
+    final project = createDefaultProject();
+    final track = project.tracks.first;
+    final cut = track.cuts.first;
+    final row = cut.layers.firstWhere(layerAcceptsBrushInput);
+    Layer drawn(LayerId id, {LayerId? inFolder}) {
+      // A linked row shows its bank's cels: the first's.
+      final bank = linked.contains(id) ? linked.first : id;
+      return row.copyWith(
+        id: id,
+        name: id.value,
+        folderId: inFolder,
+        isVisible: id != hidden,
+        frames: [
+          for (var at = 0; at < 2; at += 1)
+            Frame(
+              id: cel(bank, at),
+              duration: 1,
+              layers: layersOf[id] ?? CelLayers.plain,
+            ),
+        ],
+        timeline: {
+          for (var at = id == blank ? 1 : 0; at < 2; at += 1)
+            at: TimelineExposure.drawing(cel(bank, at), length: 1),
+        },
+      );
+    }
+
+    return project.copyWith(
+      linkRegistry: LayerLinkRegistry(
+        groups: [
+          if (linked.isNotEmpty)
+            LayerLinkGroup(
+              id: 'one',
+              members: [
+                for (final id in linked)
+                  LayerLinkMember(
+                    trackId: track.id,
+                    cutId: cut.id,
+                    layerId: id,
+                  ),
+              ],
+            ),
+        ],
+      ),
+      tracks: [
+        track.copyWith(
+          cuts: [
+            cut.copyWith(
+              layers: [
+                drawn(a),
+                drawn(b),
+                drawn(c),
+                drawn(inner, inFolder: folder),
+                createFolderLayer(id: folder, name: 'F'),
+                for (final layer in cut.layers)
+                  if (layer.id != row.id) layer,
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  BitmapSurface columnOn(EditorSessionManager session, int left) {
+    const size = defaultCelTileSize;
+    final pixels = Uint8List(size * size * 4);
+    for (var y = 20; y < 40; y += 1) {
+      for (var x = left; x < left + 20; x += 1) {
+        pixels[(y * size + x) * 4 + 2] = 0x80;
+        pixels[(y * size + x) * 4 + 3] = 0xFF;
+      }
+    }
+    return BitmapSurface(
+      canvasSize: session.requireActiveCut.canvasSize,
+      tiles: {TileCoord(x: 0, y: 0): BitmapTile(size: size, pixels: pixels)},
+    );
+  }
+
+  /// ⛔Not `pumpAndSettle`: the marching ants of an open box never settle.
+  Future<void> pumpFrames(WidgetTester tester, [int frames = 6]) async {
+    for (var i = 0; i < frames; i += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+  }
+
+  /// Every picture of every drawing row, by the cel it is of.
+  Iterable<(String, BrushFrameKey, LayerId)> pictures(
+    EditorSessionManager session,
+  ) sync* {
+    final cut = session.requireActiveCut;
+    for (final row in lefts.keys) {
+      for (final frame in cut.layers.byId(row)!.frames) {
+        for (final layer in frame.layers.layers) {
+          final key = session.brushFrameKeyForCut(
+            cut,
+            row,
+            PictureId.at(frame.id, layer.number),
+          );
+          yield (key.pictureId.spelling, key, row);
+        }
+      }
+    }
+  }
+
+  /// Stood on [a] at frame 0, every picture inked.
+  Future<EditorSessionManager> pump(
+    WidgetTester tester,
+    Project project,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1700, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: HomePage(initialProject: project)));
+    await tester.pumpAndSettle();
+    final session = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session;
+    for (final (_, key, row) in pictures(session)) {
+      session.renderCaches.brushFrameStore.storeBakedSurface(
+        key,
+        columnOn(session, lefts[row]!),
+      );
+    }
+    session.selectLayer(a);
+    session.selectFrameIndex(0);
+    await tester.pumpAndSettle();
+    return session;
+  }
+
+  void pick(EditorSessionManager session, List<LayerId> rows) =>
+      session.rowSelection.value = [
+        for (final row in rows) LayerRowAddress(row),
+      ];
+
+  /// The left edge of each picture's ink — null where it holds none — by
+  /// the cel, as a row of its own or a linked one names it.
+  Map<String, int?> inkLefts(EditorSessionManager session) {
+    int? leftOf(BitmapSurface? surface) {
+      final pixels = surface?.tiles[TileCoord(x: 0, y: 0)]?.pixels;
+      if (pixels == null) {
+        return null;
+      }
+      for (var x = 0; x < defaultCelTileSize; x += 1) {
+        if (pixels[(30 * defaultCelTileSize + x) * 4 + 3] != 0) {
+          return x;
+        }
+      }
+      return null;
+    }
+
+    return {
+      for (final (spelling, key, _) in pictures(session))
+        spelling: leftOf(
+          session.renderCaches.brushFrameStore.bakedSurfaceOrNull(key),
+        ),
+    };
+  }
+
+  Future<void> press(
+    WidgetTester tester,
+    EditorSessionManager session,
+    PressedStep Function() step,
+  ) async {
+    final press = step();
+    await tester.runAsync(() async => press.ahead?.call((_) {}));
+    press.step();
+    await tester.pump();
+  }
+
+  Future<void> clear(WidgetTester tester, EditorSessionManager session) =>
+      press(
+        tester,
+        session,
+        () => session.pixelVerbs.pixelVerbStep(CelPixelVerb.clearPixels),
+      );
+
+  /// What [inkLefts] says after [moved]'s pictures went by [by] — or, by
+  /// none, were cleared.
+  Map<String, int?> after(
+    Map<String, int?> before,
+    Set<String> moved, {
+    int? by,
+  }) => {
+    for (final MapEntry(:key, :value) in before.entries)
+      key: !moved.contains(key)
+          ? value
+          : by == null
+          ? null
+          : value! + by,
+  };
+
+  testWidgets('🎯every picked row\'s picture at the playhead, in one step — '
+      'and no other\'s', (tester) async {
+    final session = await pump(tester, rows());
+    final before = inkLefts(session);
+    expect(before.values, everyElement(isNotNull), reason: '⛔premise: inked');
+    pick(session, [a, b]);
+    expect(session.pixelVerbs.pixelVerbSubject, PixelVerbSubject.rows);
+
+    final steps = session.historyManager.undoCount;
+    await clear(tester, session);
+
+    expect(inkLefts(session), after(before, {'row-a-0', 'row-b-0'}));
+    expect(session.historyManager.undoCount, steps + 1);
+    session.historyManager.undo();
+    await tester.pump();
+    expect(inkLefts(session), before);
+  });
+
+  testWidgets('the one row stood on, picked or not, is what it was', (
+    tester,
+  ) async {
+    final session = await pump(tester, rows());
+    final stood = session.pixelVerbs.pixelVerbCellKeys();
+    expect(stood.single.pictureId.cel, cel(a, 0), reason: '⛔premise');
+
+    pick(session, [a]);
+    expect(session.pixelVerbs.pixelVerbCellKeys(), stood);
+    expect(session.pixelVerbs.transformCellKeys(), stood);
+    expect(session.pixelVerbs.transformCelsUnderfoot(), isNull);
+  });
+
+  testWidgets('a range of frames is asked before the rows picked', (
+    tester,
+  ) async {
+    final session = await pump(tester, rows());
+    pick(session, [a, b]);
+    session.frameRangeSelection.value = const TimelineFrameRangeSelection(
+      layerId: c,
+      startIndex: 0,
+      endIndexExclusive: 2,
+    );
+    expect(session.pixelVerbs.pixelVerbSubject, PixelVerbSubject.range);
+    expect(
+      [
+        for (final key in session.pixelVerbs.pixelVerbCellKeys())
+          key.pictureId.cel,
+      ],
+      [cel(c, 0), cel(c, 1)],
+    );
+  });
+
+  // 🗣️유저 2026-08-26: 「설마 프로퍼티행에 서있는데도 레이어 그림에
+  // 적용하게한거 아니지?」
+  testWidgets('a picked property row is no picture: the row stood on is it', (
+    tester,
+  ) async {
+    final session = await pump(tester, rows());
+    session.rowSelection.value = [
+      const LaneRowAddress(b, 'opacity'),
+    ];
+    expect(session.pixelVerbs.pixelVerbSubject, PixelVerbSubject.standing);
+    expect(
+      session.pixelVerbs.pixelVerbCellKeys().single.pictureId.cel,
+      cel(a, 0),
+    );
+  });
+
+  testWidgets('a picked row with no picture there, and one that does not '
+      'show, stay as they are', (tester) async {
+    for (final project in [rows(blank: b), rows(hidden: b)]) {
+      await tester.pumpWidget(const SizedBox());
+      final session = await pump(tester, project);
+      final before = inkLefts(session);
+      pick(session, [a, b, folder]);
+
+      await clear(tester, session);
+
+      expect(inkLefts(session), after(before, {'row-a-0'}));
+    }
+  });
+
+  testWidgets('of a picture with layers, the layer stood on in each row '
+      'alone', (tester) async {
+    final two = CelLayers(
+      nodes: [CelLayer.first, const CelLayer(number: 2)],
+    );
+    final session = await pump(tester, rows(layersOf: {a: two, b: two}));
+    session.standingCelLayers
+      ..pick(cel(a, 0), 1)
+      ..pick(cel(b, 0), 2);
+    final before = inkLefts(session);
+    pick(session, [a, b]);
+
+    await clear(tester, session);
+
+    expect(
+      inkLefts(session),
+      after(before, {
+        PictureId.at(cel(a, 0), 1).spelling,
+        PictureId.at(cel(b, 0), 2).spelling,
+      }),
+    );
+  });
+
+  /// A marquee round every row's ink — what a nudge slides inside.
+  void markAll(EditorSessionManager session) =>
+      session.pixelVerbs.pixelVerbCanvas = () => (
+        region: CanvasSelectionRegion.shape(
+          CanvasSelectionShape.rect(left: 0, top: 0, right: 200, bottom: 100),
+        ),
+        argb: 0xFF000000,
+        mask: SelectionMaskOptions.none,
+      );
+
+  testWidgets('🚨a picture two picked rows share is worked once: slid by the '
+      'step, not by two', (tester) async {
+    final session = await pump(tester, rows(linked: [b, c]));
+    final before = inkLefts(session);
+    pick(session, [a, b, c]);
+    markAll(session);
+
+    await press(
+      tester,
+      session,
+      () => session.pixelVerbs.nudgeStep(dx: 7, dy: 0),
+    );
+
+    expect(inkLefts(session), after(before, {'row-a-0', 'row-b-0'}, by: 7));
+  });
+
+  group('the transform', () {
+    Future<CanvasSelectionCommands> openTheBox(WidgetTester tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await pumpFrames(tester);
+      final commands = tester
+          .widget<CanvasSelectionLayer>(find.byType(CanvasSelectionLayer).first)
+          .selectionCommands!;
+      commands.beginTransform();
+      await pumpFrames(tester);
+      expect(commands.transformActive, isTrue, reason: '⛔premise: it is open');
+      return commands;
+    }
+
+    Set<String> lifted(WidgetTester tester) => {
+      for (final key
+          in tester
+              .widget<FramePictureView>(find.byType(FramePictureView).first)
+              .live!
+              .liftedRows
+              .keys)
+        key.pictureId.cel.spelling,
+    };
+
+    Future<void> confirm(
+      WidgetTester tester,
+      CanvasSelectionCommands commands,
+    ) async {
+      await windowBehind(tester, () async => commands.applyTransform());
+      await pumpFrames(tester);
+    }
+
+    testWidgets('🎯lifts every picked row\'s picture and lands them all, in '
+        'one step — a folder\'s rows with it', (tester) async {
+      final session = await pump(tester, rows());
+      final before = inkLefts(session);
+      pick(session, [a, b, folder]);
+      await pumpFrames(tester);
+      final steps = session.historyManager.undoCount;
+
+      final commands = await openTheBox(tester);
+      expect(lifted(tester), {'row-b-0', 'inner-0'});
+      commands.editTransformValues((now) => now.copyWith(tx: 20));
+      await pumpFrames(tester);
+      await confirm(tester, commands);
+
+      expect(
+        inkLefts(session),
+        after(before, {'row-a-0', 'row-b-0', 'inner-0'}, by: 20),
+      );
+      expect(session.historyManager.undoCount, steps + 1);
+      session.historyManager.undo();
+      await pumpFrames(tester);
+      expect(inkLefts(session), before);
+    });
+
+    testWidgets('🚨lands a picture two picked rows share once', (tester) async {
+      final session = await pump(tester, rows(linked: [a, b]));
+      final before = inkLefts(session);
+      pick(session, [a, b, c]);
+      await pumpFrames(tester);
+
+      final commands = await openTheBox(tester);
+      commands.editTransformValues((now) => now.copyWith(tx: 20));
+      await pumpFrames(tester);
+      await confirm(tester, commands);
+
+      expect(inkLefts(session), after(before, {'row-a-0', 'row-c-0'}, by: 20));
+    });
+
+    testWidgets('a row picked while the box is open is lifted with it', (
+      tester,
+    ) async {
+      final session = await pump(tester, rows());
+      await openTheBox(tester);
+      expect(lifted(tester), isEmpty, reason: '⛔premise: the one stood on');
+
+      pick(session, [a, b]);
+      await pumpFrames(tester);
+
+      expect(lifted(tester), {'row-b-0'});
+    });
+  });
+}

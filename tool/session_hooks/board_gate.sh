@@ -472,7 +472,7 @@ if [ -n "$hits" ]; then
 $hits
 
 2026-08-22에 이걸로 초록인 PR이 두 시간 방치됐습니다 — 「CI 끝나면 머지하겠다」고 쓰는 것은 아무것도 안 하는 것입니다.
-1) bash tool/merge_check.sh <번호> 가 exit 0 이면 gh pr merge --squash --delete-branch, 그리고 본진·워크트리 둘 다 pull
+1) 머지는 관제만: bash tool/merge_check.sh <번호> 가 exit 0 이면 gh pr merge --merge, 그리고 본진·워크트리 둘 다 pull. 관제가 아니면 관제에게 그 번호를 말한다
 "
 fi
 

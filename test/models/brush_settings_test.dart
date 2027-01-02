@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/brush_flow_by_spacing.dart';
 import 'package:anicel/src/models/brush_input_source.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_settings.dart';
@@ -105,26 +106,114 @@ void main() {
       expect(BrushSettings.fromJson(brush.toJson()), brush);
     });
 
-    test('a brush that adjusts no flow keeps it through the round trip, and '
-        'every other writes nothing for it (Q3)', () {
-      final whole = BrushSettings(adjustsFlowBySpacing: false);
+    test('how a brush\'s flow goes by its spacing comes through the round '
+        'trip and an edit, and one that evens it writes nothing (Q3)', () {
+      for (final by in BrushFlowBySpacing.values) {
+        final brush = BrushSettings(flowBySpacing: by);
 
-      expect(whole.toJson()['adjustsFlowBySpacing'], isFalse);
+        expect(BrushSettings.fromJson(brush.toJson()).flowBySpacing, by);
+        expect(brush.copyWith(size: 30).flowBySpacing, by);
+        expect(
+          brush.shape.withMask(BrushMaskSlot.dual, null).flowBySpacing,
+          by,
+        );
+        expect(brush == BrushSettings(), by == BrushFlowBySpacing.evened);
+      }
       expect(
-        BrushSettings.fromJson(whole.toJson()).adjustsFlowBySpacing,
+        BrushSettings().toJson().keys,
+        isNot(anyOf(contains('adjustsFlowBySpacing'), contains('flowBySpacing'))),
+      );
+    });
+
+    test('a brush kept by 1.0.1 is read as it was', () {
+      BrushFlowBySpacing readFrom(Map<String, dynamic> kept) =>
+          BrushSettings.fromJson({
+            ...BrushSettings().toJson(),
+            ...kept,
+          }).flowBySpacing;
+
+      expect(readFrom({}), BrushFlowBySpacing.evened);
+      expect(
+        readFrom({'adjustsFlowBySpacing': false}),
+        BrushFlowBySpacing.whole,
+      );
+      expect(
+        BrushSettings(
+          flowBySpacing: BrushFlowBySpacing.whole,
+        ).toJson()['adjustsFlowBySpacing'],
         isFalse,
       );
-      expect(BrushSettings().toJson(), isNot(contains('adjustsFlowBySpacing')));
-      expect(
-        BrushSettings.fromJson(BrushSettings().toJson()).adjustsFlowBySpacing,
-        isTrue,
+    });
+
+    // Card an-imported-brushs-stamp-share-is-not-clip-studios.
+    test('📏a flow scaled by its spacing is Clip Studio\'s', () {
+      for (final (flow, spacing, roundness, stamp) in [
+        (0.3, 0.04, 1.0, 9),
+        (0.3, 0.05, 1.0, 11),
+        (0.3, 0.08, 1.0, 18),
+        (0.3, 0.10, 1.0, 23),
+        (0.3, 0.12, 1.0, 27),
+        (0.3, 0.30, 1.0, 69),
+        (0.8, 0.04, 1.0, 24),
+        (0.8, 0.12, 1.0, 73),
+        (1.0, 0.04, 1.0, 30),
+        // Half as thick: gaps of 2, 6 and 10 in a hundred of the size.
+        (1.0, 0.02, 0.5, 30),
+        (1.0, 0.06, 0.5, 92),
+        (1.0, 0.10, 0.5, 153),
+        // Past a third of the nib, whole.
+        (0.3, 0.50, 1.0, 76.5),
+      ]) {
+        final brush = BrushShape(
+          flow: flow,
+          spacing: spacing,
+          roundness: roundness,
+          flowBySpacing: BrushFlowBySpacing.scaled,
+        );
+        expect(
+          brush.stampFlowAt(100) * 255,
+          closeTo(stamp, 1),
+          reason: 'flow $flow, spacing $spacing, $roundness as thick',
+        );
+        for (final by in [
+          BrushFlowBySpacing.evened,
+          BrushFlowBySpacing.whole,
+        ]) {
+          expect(brush.copyWith(flowBySpacing: by).stampFlowAt(100), flow);
+        }
+      }
+    });
+
+    // 📏One stamp at 5 px and 10 % is 0.584 of one laid whole, near enough
+    // three times the pixel its gap is held to; at 20 px, 0.3 of it.
+    test('a stamp is thinned for the gap it is laid at', () {
+      const brush = BrushShape(
+        flow: 0.5,
+        spacing: 0.1,
+        leastGap: 1,
+        flowBySpacing: BrushFlowBySpacing.scaled,
       );
-      expect(whole.copyWith(size: 30).adjustsFlowBySpacing, isFalse);
+      expect(brush.stampFlowAt(5), closeTo(0.3, 1e-9));
+      expect(brush.stampFlowAt(20), closeTo(0.15, 1e-9));
+      expect(brush.stampFlowAt(2), 0.5);
       expect(
-        whole.shape.withMask(BrushMaskSlot.dual, null).adjustsFlowBySpacing,
-        isFalse,
+        brush.copyWith(leastGap: 0).stampFlowAt(5),
+        closeTo(0.15, 1e-9),
       );
-      expect(whole, isNot(BrushSettings()));
+      // Half as thick, half as far apart: as much of a stamp as a whole one's.
+      expect(
+        brush.copyWith(roundness: 0.5).stampFlowAt(5),
+        closeTo(0.3, 1e-9),
+      );
+    });
+
+    test('a brush keeps the least gap of its stamps through the round trip, '
+        'and every other writes none', () {
+      final held = BrushSettings(leastGap: 1);
+      expect(BrushSettings.fromJson(held.toJson()).leastGap, 1);
+      expect(held.shape, isNot(BrushSettings().shape));
+      expect(BrushSettings().toJson().containsKey('leastGap'), isFalse);
+      expect(held.copyWith(size: 3).leastGap, 1);
     });
 
     test('a brush that keeps its darkest dab keeps that through the round '
@@ -190,6 +279,24 @@ void main() {
       expect(() => BrushSettings(dualRoundness: 0), throwsArgumentError);
       expect(() => BrushSettings(dualSpacing: 0), throwsArgumentError);
       expect(() => BrushSettings(dualAngleJitter: 2), throwsArgumentError);
+    });
+
+    test('where a scatter throws survives the round trip, each tip\'s its '
+        'own, and none writes nothing', () {
+      final brush = BrushSettings(scatterBias: 0, dualScatterBias: -0.5);
+      final json = brush.toJson();
+      expect(BrushSettings.fromJson(json), brush);
+      expect((json['scatterBias'], json['dualScatterBias']), (0, -0.5));
+      expect(brush, isNot(BrushSettings()));
+      expect(BrushSettings().toJson().keys, isNot(contains(contains('Bias'))));
+      expect(
+        () => BrushSettings(scatterBias: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => BrushSettings(dualScatterBias: double.infinity),
+        throwsArgumentError,
+      );
     });
 
     test('the tips a turn holds survive the round trip, one writes nothing, '

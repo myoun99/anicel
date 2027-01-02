@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -18,10 +20,13 @@ import 'package:anicel/src/services/editing/default_layer_helpers.dart'
     show linkedCopyCoveringCelFor;
 import 'package:anicel/src/services/editing/rows_being_linked.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_session_of_painted_rows.dart';
+import '../../helpers/opened_session.dart';
 import '../../helpers/pill_row_clipboard.dart';
+import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/reference_to.dart';
 
 /// What a cel holds: its layers, and the red of each picture, 0 for an
@@ -397,8 +402,165 @@ void main() {
     s.selectFrameIndex(4);
     s.pasteIndependentFrameAtCurrentFrame();
     expect(ofTheMirror(), held);
+    // ↩️It kept the blocks it is shown by, its base's, as its own
+    // (2026-12-31).
+    expect(rowIn(s.requireActiveCut, mirror).timeline, isEmpty);
     s.undo();
     expect(ofTheMirror(), before);
+  });
+
+  /// Two synced rows of one cut linked with each other — one bank of cels —
+  /// the first cel of [layers] and the second of one plain layer: the row
+  /// they ride copied and pasted linked beside itself.
+  ({EditorSessionManager s, List<LayerId> pair, List<FrameId> cels})
+  linkedMirrors() {
+    final (:s, :row, other: _, :mirror, held: _) = rows();
+    final base = rowIn(s.requireActiveCut, row).timeline;
+    final links = rowIn(s.requireActiveCut, mirror).baseFrameLinks;
+    // Its first cel holds the layers.
+    sweep(s, row, from: 0, to: 0);
+    drag(s, row, onto: mirror);
+    s.rangeMove.endFrameRangeMoveDrag();
+    s.clearFrameRangeSelection();
+    s.selectLayer(row);
+    final before = rowsNow(s);
+    copyRowsWithThePill(s);
+    pasteLinkedWithThePill(s);
+    final copy = theNewRow(s, before);
+    return (
+      s: s,
+      pair: [
+        mirror,
+        s.requireActiveCut.layers
+            .singleWhere((layer) => layer.attachedToLayerId == copy)
+            .id,
+      ],
+      cels: [for (final at in [0, 2]) links[base[at]!.frameId!]!],
+    );
+  }
+
+  /// What each row of [pair] holds in each of [cels].
+  List<List<Held>> heldByEach(
+    EditorSessionManager s,
+    List<LayerId> pair,
+    List<FrameId> cels,
+  ) => [
+    for (final row in pair)
+      [for (final cel in cels) heldBy(s, s.requireActiveCut, row, cel)],
+  ];
+
+  /// The first row's first block onto the second row's second.
+  void tradeTheTwo(EditorSessionManager s, List<LayerId> pair) {
+    sweep(s, pair.first, from: 0, to: 0);
+    drag(s, pair.first, onto: pair.last, frames: 2);
+    s.rangeMove.endFrameRangeMoveDrag();
+  }
+
+  // 상담 2027-01-01: a write a row, the second gave the first one's cel its
+  // old layers back, and a save and an open let the picture of the other go.
+  test('🚨a trade between two rows of one cut linked with each other keeps '
+      'every layer of both cels, in both rows', () {
+    final (:s, :pair, :cels) = linkedMirrors();
+    final [[first, second], others] = heldByEach(s, pair, cels);
+    expect(others, [first, second], reason: '⛔premise: the one bank');
+    expect(first.layers.isPlain, isFalse, reason: '⛔premise');
+    expect(second.layers.isPlain, isTrue, reason: '⛔premise');
+
+    tradeTheTwo(s, pair);
+    expect(heldByEach(s, pair, cels), [
+      for (final _ in pair) [second, first],
+    ]);
+
+    s.historyManager.undo();
+    expect(heldByEach(s, pair, cels), [
+      for (final _ in pair) [first, second],
+    ]);
+  });
+
+  test('🚨and a save after it, opened again, has every picture of both',
+      () async {
+    final (:s, :pair, :cels) = linkedMirrors();
+    final [[first, second], _] = heldByEach(s, pair, cels);
+    tradeTheTwo(s, pair);
+
+    final folder = Directory.systemTemp.createTempSync('anicel-traded');
+    deleteAfterSessionEnds(folder);
+    final path = '${folder.path.replaceAll('\\', '/')}/project.anicel';
+    await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);
+    final opened = await openedSession(path);
+    addTearDown(opened.dispose);
+    standUpTheCanvasOn(
+      opened,
+      keyOf(
+        opened,
+        opened.requireActiveCut,
+        pair.first,
+        PictureId.first(cels.first),
+      ),
+    );
+    expect(
+      [
+        for (final row in heldByEach(opened, pair, cels))
+          [for (final cel in row) cel.reds],
+      ],
+      [
+        for (final _ in pair) [second.reds, first.reds],
+      ],
+    );
+  });
+
+  // 상담 2027-01-01 (card inner-layers-are-proven-from-every-side): the hand
+  // was left on the layer it fell to in the cel with fewer, and the next
+  // stroke went there.
+  test('🎯a trade and a paste undone stand the hand on the layer it stood on '
+      'before them, though the cel had it no more', () {
+    final (:s, :row, other: _, :mirror, held: _) = rows();
+    final cut = s.requireActiveCut;
+    final cel = rowIn(cut, row).timeline[0]!.frameId!;
+    final mirrors = rowIn(cut, mirror).baseFrameLinks[cel]!;
+    int stood(LayerId row, FrameId cel) => s.standingCelLayers.numberIn(
+      rowIn(s.requireActiveCut, row).frameById(cel)!,
+    );
+
+    /// Pressed till it steps: the first press only walks to where the edit
+    /// was made (I-41).
+    void pressed({required bool undo}) {
+      int steps() => s.historyManager.undoCount;
+      final before = steps();
+      for (var press = 0; press < 2 && steps() == before; press += 1) {
+        undo ? s.undo() : s.redo();
+      }
+      expect(steps(), before + (undo ? -1 : 1), reason: '⛔premise');
+    }
+
+    s.celLayers.standOn(cel, 3);
+
+    sweep(s, row, from: 0, to: 0);
+    drag(s, row, onto: mirror);
+    s.rangeMove.endFrameRangeMoveDrag();
+    s.selectLayer(row);
+    s.selectFrameIndex(0);
+    expect(stood(row, cel), 1, reason: '⛔premise: it has no third');
+    pressed(undo: true);
+    expect(stood(row, cel), 3);
+    pressed(undo: false);
+    expect(stood(row, cel), 1);
+
+    s.celLayers.standOn(mirrors, 3);
+    s.selectLayer(row);
+    s.selectFrameIndex(4);
+    s.copyFrameAtCurrentFrame();
+    s.selectLayer(mirror);
+    s.selectFrameIndex(0);
+    s.pasteIndependentFrameAtCurrentFrame();
+    expect(
+      heldBy(s, s.requireActiveCut, mirror, mirrors).layers.isPlain,
+      isTrue,
+      reason: '⛔premise: pasted',
+    );
+    expect(stood(mirror, mirrors), 1);
+    pressed(undo: true);
+    expect(stood(mirror, mirrors), 3);
   });
 
   test('🎯a trade with a synced row trades them all, and one undo trades '

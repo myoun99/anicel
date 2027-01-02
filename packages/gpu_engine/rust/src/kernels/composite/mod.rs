@@ -89,6 +89,9 @@ mod drawn_tests;
 mod chained_tests;
 pub(crate) mod held;
 pub(crate) mod kept;
+pub(crate) mod line;
+#[cfg(test)]
+mod line_tests;
 #[cfg(test)]
 mod made_of_tests;
 mod moved;
@@ -526,6 +529,9 @@ pub(crate) enum Step {
     /// Opens a buffer holding the one under it with its alpha made whole —
     /// a clip's scope whose rows blend with the base (CompositeOpaque).
     OpenOpaque,
+    /// Opens a buffer holding the one under it as it is: a passing folder's
+    /// ([`Step::CloseMixed`]), whose rows blend with what lies below it.
+    OpenCopy,
     /// Closes a buffer onto the one under it at `opacity` in `mode`,
     /// through colour matrix `matrix` if any: an adjustment's scope, its
     /// mix folded into the matrix (`resolveAdjustmentScopePass`). The
@@ -550,6 +556,13 @@ pub(crate) enum Step {
     /// matte, fx-masks-and-mattes-Q1 · Q4, 유저 2026-12-19). What the matte
     /// draws goes nowhere else.
     CloseMatte { luminance: bool, inverted: bool },
+    /// Closes a buffer in place of the one under it at `share` of 65535:
+    /// what is left is (1 − share) of that and `share` of what closes —
+    /// a folder that passes its rows through, at less than its whole
+    /// strength. Its rows are laid over what lies below ([`Step::OpenCopy`]),
+    /// each by its own blend, and the two are mixed: PDF 32000's non-isolated
+    /// group in Normal, Photoshop's and Clip Studio's pass-through.
+    CloseMixed { share: u32 },
     /// Closes a buffer opened on nothing ([`Step::Open`]) as the row it is
     /// the picture of: its steps, laid in the row's own space, drawn alone
     /// over the tiles `over` names there, and laid as that row is — posed
@@ -681,15 +694,18 @@ impl Paint {
 }
 
 /// The step's words of a quadrilateral laying `paint` — a cut to one where
-/// none — whose outline's words start at `outline` (outline.wgsl's
+/// none — over `outline`, whose words start at `at` (outline.wgsl's
 /// quad_colour and outline_cover): the kind, the paint's words, where the
-/// outline is. The walk's plan and the screen's draws lay them alike.
-pub(crate) fn quad_step(paint: Option<Paint>, outline: u32) -> [u32; STEP_WORDS] {
+/// outline is, and what its cover is turned over by — nothing, or all of a
+/// byte where it is all but the outline ([`Outline::all_but`]). The walk's
+/// plan and the screen's draws lay them alike.
+pub(crate) fn quad_step(paint: Option<Paint>, outline: &Outline, at: u32) -> [u32; STEP_WORDS] {
+    let turned = if outline.all_but { 255 } else { 0 };
     let Some(paint) = paint else {
-        return [9, 0, 0, 0, 0, 0, outline, 0, 0, 0, 0, 0, 0, 0];
+        return [9, 0, 0, 0, 0, 0, at, turned, 0, 0, 0, 0, 0, 0];
     };
     let [light, dark, cell, x, y] = paint.words();
-    [8, light, dark, cell, x, y, outline, 0, 0, 0, 0, 0, 0, 0]
+    [8, light, dark, cell, x, y, at, turned, 0, 0, 0, 0, 0, 0]
 }
 
 /// A convex quadrilateral of a plan's pixels: its four corners in order,
@@ -705,6 +721,8 @@ pub(crate) fn quad_step(paint: Option<Paint>, outline: u32) -> [u32; STEP_WORDS]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Outline {
     corners: [[i32; 2]; 4],
+    /// Whether it is all but the quadrilateral ([`Self::all_but`]).
+    all_but: bool,
     /// A test's: no pixel told covered whole ([`Outline::inner`]), every
     /// one summed — what the kernel lays without it.
     #[cfg(test)]
@@ -743,6 +761,7 @@ impl Outline {
         }
         let outline = Self {
             corners,
+            all_but: false,
             #[cfg(test)]
             summed_everywhere: false,
         };
@@ -751,6 +770,12 @@ impl Outline {
             return fail(format!("the quadrilateral {corners:?} is not convex"));
         }
         Some(outline)
+    }
+
+    /// All of the plan but the quadrilateral: of each pixel, what that
+    /// leaves.
+    pub(crate) fn all_but(self) -> Self {
+        Self { all_but: true, ..self }
     }
 
     /// Edge `k` (of four, round again past the last): corner `k` to the
@@ -781,11 +806,21 @@ impl Outline {
         (length > 0.0).then(|| [-ey * inward / length, ex * inward / length])
     }
 
-    /// The pixels it may cover, [left, top, right, bottom): round the
-    /// shape grown by half a pixel — where every edge's line moved half a
-    /// pixel out meets the next, its corners' mitres too —, a pixel more
-    /// each way for the normals' rounding. None where it has no area.
+    /// The pixels it may cover, [left, top, right, bottom): all a plan has
+    /// where it is all but its quadrilateral.
     fn reach(&self) -> [i32; 4] {
+        if self.all_but {
+            let far = (Self::REACH / 256) as i32;
+            return [-far, -far, far, far];
+        }
+        self.shape_reach()
+    }
+
+    /// The pixels its quadrilateral may cover, [left, top, right, bottom):
+    /// round the shape grown by half a pixel — where every edge's line moved
+    /// half a pixel out meets the next, its corners' mitres too —, a pixel
+    /// more each way for the normals' rounding. None where it has no area.
+    fn shape_reach(&self) -> [i32; 4] {
         if self.area() == 0 {
             return [0; 4];
         }
@@ -816,7 +851,7 @@ impl Outline {
         let (reach, one) = (Self::REACH as i32, NORMAL_ONE as i32);
         let area = self.area();
         let mut words = [0u32; OUTLINE_WORDS];
-        words[..4].copy_from_slice(&self.reach().map(|edge| edge as u32));
+        words[..4].copy_from_slice(&self.shape_reach().map(|edge| edge as u32));
         for k in 0..4 {
             let [ax, ay] = self.corners[k];
             let edge = match (area, self.normal(k)) {
@@ -939,10 +974,11 @@ impl Step {
     /// told as opening or closing one, where six walks each told it.
     fn nesting(&self) -> Nesting {
         match self {
-            Step::Open | Step::OpenOpaque => Nesting::Opens,
+            Step::Open | Step::OpenOpaque | Step::OpenCopy => Nesting::Opens,
             Step::Close { .. }
             | Step::CloseAtop
             | Step::CloseMatte { .. }
+            | Step::CloseMixed { .. }
             | Step::CloseRow { .. }
             | Step::CloseInPlace { .. } => Nesting::Closes,
             Step::Row { .. }
@@ -1127,6 +1163,8 @@ const TOLD_CLOSE: u32 = 5;
 const TOLD_CLOSE_ATOP: u32 = 6;
 const TOLD_PUT: u32 = 9;
 const TOLD_CLOSE_MATTE: u32 = 10;
+const TOLD_OPEN_COPY: u32 = 11;
+const TOLD_CLOSE_MIXED: u32 = 12;
 /// The word a telling ends on ([`Telling::told`]): a tile a row is laid on
 /// whose pose reads by where the tile lies is told with its own place after
 /// it, and every other with none — solids, buffers and rows moved by whole
@@ -1204,10 +1242,12 @@ impl Telling<'_> {
             }
             Step::Open => self.words.push(TOLD_OPEN),
             Step::OpenOpaque => self.words.push(TOLD_OPEN_OPAQUE),
+            Step::OpenCopy => self.words.push(TOLD_OPEN_COPY),
             Step::CloseAtop => self.words.push(TOLD_CLOSE_ATOP),
             Step::CloseMatte { luminance, inverted } => {
                 self.words.extend([TOLD_CLOSE_MATTE, u32::from(luminance), u32::from(inverted)]);
             }
+            Step::CloseMixed { share } => self.words.extend([TOLD_CLOSE_MIXED, share]),
             Step::Close { opacity, mode, matrix, chain: None } => {
                 self.words.extend([TOLD_CLOSE, opacity, mode]);
                 self.matrix(plan, matrix)?;
@@ -1372,8 +1412,10 @@ impl Plan<'_> {
             Step::Quad { outline, .. } => meets(tile, outline.reach()),
             Step::Within { .. }
             | Step::Open
+            | Step::OpenCopy
             | Step::CloseAtop
             | Step::CloseMatte { .. }
+            | Step::CloseMixed { .. }
             | Step::Close {
                 matrix: None,
                 chain: None,
@@ -1909,6 +1951,47 @@ impl Composite {
                     }
                     drop(self.chained(engine, plan, &run.parts, budget)?);
                 }
+            }
+            Some(())
+        })
+    }
+
+    /// The first chain of `plan` its hold keeps nothing of yet, run as
+    /// [`Composite::run_chains`] runs them all — and no other: with it what it
+    /// is drawn on, and nothing before that. What it puts is the hold's from
+    /// here on, so a compose of `plan` lays it and the next of these runs the
+    /// one after it. Nothing, where none is left: one held by none is the
+    /// compose's own.
+    ///
+    /// 🚨A PICTURE MADE AHEAD GOES A CHAIN AT A TIME (card on-the-tablet-a-
+    /// stroke-soon-after-another-waits-behind-a-blurred-cuts-frames,
+    /// 2026-12-29): what the GPU was handed it runs to its end, whoever comes
+    /// — and a frame with two blurred rows is 143–243 ms of the Galaxy Tab's.
+    /// Handed whole, a pen that came down waited for what was left of it.
+    /// Between two of these the app asks whether a hand came
+    /// (`EngineStackScreen.composeByParts`).
+    pub(crate) fn run_a_chain(
+        &self,
+        engine: &Engine,
+        plan: &Plan,
+        extent: [i32; 4],
+        budget: Budget,
+    ) -> Option<()> {
+        let tiles = kept::laid_on(plan, extent)?;
+        engine.on_thread(|| {
+            let _composing = engine.spares.composing();
+            self.checked(plan, budget)?;
+            if !plan.runs_any_first() {
+                return Some(());
+            }
+            let closes = closes_of(plan.steps);
+            for run in runs_of(engine, plan, &tiles, budget)? {
+                let Some(at) = first_left(plan, &run.parts, &closes) else { continue };
+                // A row alone, a buffer from where it was opened.
+                let from = closes.iter().position(|&close| close == Some(at)).unwrap_or(at);
+                let alone = Plan { steps: &plan.steps[from..=at], ..*plan };
+                drop(self.chained(engine, &alone, &run.parts[from..=at], budget)?);
+                break;
             }
             Some(())
         })
@@ -2720,7 +2803,7 @@ impl Composite {
         let windowed = self.windowed.load(Ordering::Relaxed);
         let normal = laid.iter().all(|each| laid_in_normal(&each.step));
         let outlined = laid.iter().any(|each| outlined(&each.step));
-        let matted = laid.iter().any(|each| matches!(each.step, Step::CloseMatte { .. }));
+        let matted = laid.iter().any(|each| matches!(each.step, Step::CloseMatte { .. } | Step::CloseMixed { .. }));
         // One page at least: a walk binds the pages of one batch or more.
         let pages = batches.iter().fold(1, |most, batch| most.max(batch.pages.len()));
         let variant = plan.variant;
@@ -2986,10 +3069,11 @@ impl GoesOnAtRest for CompilesApart {
 /// [`Composite::window`]), whether every step it lays lays in normal
 /// (`composite_normal_only`, [`laid_in_normal`]), whether it lays a step
 /// over or cut to an outline (`composite_with_outlines`, [`outlined`]),
-/// whether it cuts one by a matte (`composite_with_mattes`), whether it
-/// lays what stands still (`composite_with_still`, [`Step::Still`]), the
-/// most pages a pass of its plan binds ([`Pages::fewer`]), and the variant
-/// it is made under (`composite_variant`, [`Plan::variant`]).
+/// whether it cuts one by a matte or mixes one with what it was opened on
+/// (`composite_with_mattes`), whether it lays what stands still
+/// (`composite_with_still`, [`Step::Still`]), the most pages a pass of its
+/// plan binds ([`Pages::fewer`]), and the variant it is made under
+/// (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Compiled {
     surface: Option<&'static str>,
@@ -3338,6 +3422,24 @@ fn closes_of(steps: &[Step]) -> Vec<Option<usize>> {
     closes
 }
 
+/// The first step of `plan` whose chain a hold is named for and keeps
+/// nothing of yet ([`Composite::run_a_chain`]), of those `parts` ask — none
+/// in a buffer whose own hold keeps what it put: nothing walks that one's
+/// steps ([`Composite::chained`]).
+fn first_left(plan: &Plan, parts: &[Option<Asked>], closes: &[Option<usize>]) -> Option<usize> {
+    let mut at = 0;
+    while let Some(step) = plan.steps.get(at) {
+        let is_held = |at: usize| held_over(plan, &plan.steps[at]).is_some();
+        if let Some(close) = closes[at].filter(|&close| parts[close].is_some() && is_held(close)) {
+            at = close;
+        } else if parts[at].is_some() && named_hold(plan, step).is_some() && !is_held(at) {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
 /// Whether `steps` name a chain whose lens blur reads a map drawn from
 /// rows ([`Op::reads_rows`]) — what a map's rows never do: a map's own blur map is not read
 /// (🗣️I-132-Q22 a; the app's `namingNoRow` takes it off the rows it
@@ -3616,8 +3718,8 @@ fn holds(rect: TileRect, (column, row): (i32, i32)) -> bool {
 /// ([`lay`]), and no step in it that makes one of none: a solid, a mark, a
 /// quadrilateral, a clip's base, a close through a colour matrix, its own
 /// too. A buffer opened on nothing is nothing still through any other step
-/// (an open, a close with no matrix, an atop: blend.wgsl lays nothing of
-/// nothing on nothing; a cut to an outline), and a close where it is lays
+/// (an open, a close with no matrix, an atop, a mix: blend.wgsl lays nothing
+/// of nothing on nothing; a cut to an outline), and a close where it is lays
 /// what shows something (composite.wgsl). The tile's pixels then walk none
 /// of it (composite.wgsl's next_walked).
 ///
@@ -3651,7 +3753,12 @@ fn spared(laid: &[Laid], batches: &[Batch], tiles: &[(i32, i32)]) -> Vec<Laid> {
                 // but a row.
                 let still = matrix.is_none()
                     && laid[opened + 1..close].iter().all(|each| match each.step {
-                        Step::Row { .. } | Step::Open | Step::CloseAtop | Step::Within { .. } => true,
+                        Step::Row { .. }
+                        | Step::Open
+                        | Step::OpenCopy
+                        | Step::CloseAtop
+                        | Step::CloseMixed { .. }
+                        | Step::Within { .. } => true,
                         Step::Close { matrix, .. } => matrix.is_none(),
                         _ => false,
                     });
@@ -3941,6 +4048,8 @@ fn plan_words(
             }
             Step::Open => [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             Step::OpenOpaque => [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            Step::OpenCopy => [12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            Step::CloseMixed { share } => [13, 0, share, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             Step::Close {
                 opacity,
                 mode,
@@ -3980,8 +4089,8 @@ fn plan_words(
                 [6, x as u32, y as u32, left, top, right, bottom, 0, 0, 0, poses.posed(&map), 0, 1, 0]
             }
             // Its paint, then where its outline is among the poses.
-            Step::Quad { paint, outline } => quad_step(Some(paint), poses.put(&outline.words())),
-            Step::Within { outline } => quad_step(None, poses.put(&outline.words())),
+            Step::Quad { paint, outline } => quad_step(Some(paint), &outline, poses.put(&outline.words())),
+            Step::Within { outline } => quad_step(None, &outline, poses.put(&outline.words())),
             // Its tiles, as a row's (composite.wgsl's tile_entry).
             Step::Still { set } => {
                 let pages = || each.pages.iter().copied().map(u32::from);

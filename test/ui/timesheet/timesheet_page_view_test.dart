@@ -16,11 +16,13 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart'
     show LiveCelScreen;
-import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart'
-    show SheetInkScreens, SheetInkStrokesHold;
+import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart' show SheetInkScreens;
+import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart'
+    show SheetInkStrokesHold;
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart' show sheetUnitsView;
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/canvas_pill.dart';
 import '../../helpers/device_viewport.dart';
@@ -451,6 +453,64 @@ void main() {
       expect(pageTopOnScreen(tester, 1), closeTo(turnedTop(tester), 1e-6));
 
       session.playbackRig.playback.stop();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('🎯F-779: a played row out of sight is brought to the '
+        'window\'s top, the sheet\'s other half with it — and one in sight '
+        'moves nothing', (tester) async {
+      // The sheet's left half alone, a stretch of its rows.
+      await pumpHost(tester, render: CanvasViewport(zoom: 4));
+      final layout = layoutOf();
+      Rect rowNow(int frame) {
+        final view = painted(tester);
+        final row = TimesheetPlayheadPainter.rowOf(
+          layout.document,
+          layout,
+          frame,
+        )!;
+        return Rect.fromLTRB(
+          row.left * view.zoom + view.panX,
+          row.top * view.zoom + view.panY,
+          row.right * view.zoom + view.panX,
+          row.bottom * view.zoom + view.panY,
+        );
+      }
+
+      final playback = session.playbackRig.playback;
+      playback.play(scope: PlaybackScope.allCuts);
+      await tester.pump();
+      await tester.pump();
+      final window = tester.getSize(find.byType(SheetCanvasPanel));
+      Future<void> comesTo(int frame) async {
+        playback.seekToGlobalFrame(frame);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      final top = pillBandOf(tester);
+      final half = layout.document.pageFrameCount ~/ 2;
+      await comesTo(half - 1);
+      expect(rowNow(half - 1).top, closeTo(top, 1e-6));
+      await comesTo(half - 20);
+      expect(rowNow(half - 20).top, closeTo(top, 1e-6));
+      final stood = painted(tester);
+      await comesTo(half - 19);
+      expect(painted(tester), stood, reason: 'in sight');
+
+      expect(
+        rowNow(half).left,
+        greaterThanOrEqualTo(window.width),
+        reason: '⛔premise: the other half is out of the window',
+      );
+      await comesTo(half);
+      expect(rowNow(half).left, lessThan(window.width));
+      expect(rowNow(half).top, greaterThanOrEqualTo(top - 1e-6));
+      expect(rowNow(half).bottom, lessThanOrEqualTo(window.height));
+      expect(painted(tester).zoom, stood.zoom);
+
+      playback.stop();
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
     });

@@ -10,8 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
+import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/cut_piece.dart';
+import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/canvas_selection.dart'
@@ -39,9 +41,9 @@ import '../helpers/the_tree_goes_first.dart';
 /// `a-selection-mask-is-built-on-the-cpu-at-every-move`.
 ///
 /// One pin for every drawing verb 확정 lays again: a stamp, a stroke of the
-/// brush and a fill, each landed under a feathered marquee A whose right
-/// edge runs through it, the marquee moved to B, the next frame stood on and
-/// 확정 pressed — the cel there holds the bytes the first one does.
+/// brush, a fill and a filled shape under its line, each landed under a
+/// feathered marquee A whose right edge runs through it, the marquee moved
+/// to B, the next frame stood on and 확정 pressed — the cel there holds the bytes the first one does.
 void main() {
   /// Where each verb is aimed: at this harness's render 1.0 a point on the
   /// panel is the canvas point under it.
@@ -62,6 +64,7 @@ void main() {
       CanvasSelectionCommands commands,
       CutPieceSlot slot,
       LastStrokeSlot last,
+      HistoryManager history,
       Future<void> Function() rebuild,
     })
   >
@@ -74,10 +77,18 @@ void main() {
     final brush = ValueNotifier(
       BrushToolState.defaults.copyWith(
         tool: tool,
+        drawShape: CanvasShapeKind.rect,
+        shapeOptions: const ShapeToolOptions(
+          part: ShapePart.lineAndFill,
+          type: ShapeLineType.brush,
+        ),
         selectionMaskOptions: const SelectionMaskOptions(featherPx: 4),
       ),
     );
     addTearDown(brush.dispose);
+    // What a shape's inside is filled with, under its line.
+    final behind = ValueNotifier(0xFF2040C0);
+    addTearDown(behind.dispose);
     final commands = CanvasSelectionCommands();
     final slot = CutPieceSlot();
     addTearDown(slot.dispose);
@@ -96,6 +107,9 @@ void main() {
               cacheInvalidationSink: sink,
               historyManager: history,
               brushToolState: brush,
+              colorBackground: behind,
+              // The engine's answer never comes while time stands still.
+              runsAskedAhead: (_) => Future<void>.value(),
               selectionCommands: commands,
               cutPieceSlot: slot,
               lastStroke: last,
@@ -129,6 +143,7 @@ void main() {
       commands: commands,
       slot: slot,
       last: last,
+      history: history,
       rebuild: build,
     );
   }
@@ -142,17 +157,19 @@ void main() {
     }
   }
 
-  /// A press at [aim] — a stamp, a fill — or a drag across it, the brush.
+  /// A press at [aim] — a stamp, a fill — or a drag across it: the brush,
+  /// and the shape tool's from corner to corner.
   Future<void> draw(WidgetTester tester, CanvasTool tool) async {
     final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await pointer.addPointer(location: onPanel(tester, aim));
     await tester.pump();
-    if (tool == CanvasTool.brush) {
-      await pointer.down(onPanel(tester, aim - const Offset(40, 0)));
+    if (tool == CanvasTool.brush || tool == CanvasTool.shape) {
+      final across = Offset(40, tool == CanvasTool.shape ? 40 : 0);
+      await pointer.down(onPanel(tester, aim - across));
       for (var step = 1; step <= 8; step += 1) {
         await tester.pump();
         await pointer.moveTo(
-          onPanel(tester, aim + Offset(-40 + step * 10.0, 0)),
+          onPanel(tester, aim + across * (step / 4 - 1)),
         );
       }
     } else {
@@ -177,7 +194,12 @@ void main() {
     );
   }
 
-  for (final tool in [CanvasTool.cutStamp, CanvasTool.brush, CanvasTool.fill]) {
+  for (final tool in [
+    CanvasTool.cutStamp,
+    CanvasTool.brush,
+    CanvasTool.fill,
+    CanvasTool.shape,
+  ]) {
     testWidgets('${tool.name}: landed under A, the marquee moved to B, 확정 '
         'on the next frame lays the bytes that landed', (tester) async {
       final stage = await pumpPanel(tester, tool);
@@ -197,8 +219,10 @@ void main() {
       await stage.rebuild();
       await settle(tester);
       expect(stage.last.canReinput, isTrue, reason: '⛔premise');
+      final steps = stage.history.undoCount;
       stage.last.reinput();
       await settle(tester);
+      expect(stage.history.undoCount, steps + 1);
 
       final again = stage.coordinator.currentSurfaceOf(stage.keys[1]);
       for (var y = 150; y < 450; y += 1) {

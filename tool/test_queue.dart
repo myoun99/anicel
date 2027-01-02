@@ -54,6 +54,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'bash_executable.dart';
 import 'flutter_room.dart';
 import 'measure_window.dart';
 import 'process_tree.dart';
@@ -103,9 +104,50 @@ const kMachineSuites = 10;
 /// against 2.4 at ten, with less memory held. No file failed at any count.
 const kSuitesFile = 'suites';
 
-/// The suites [line] holds between its runs: what its [kSuitesFile] says,
-/// or [kMachineSuites] when it says no whole number above zero.
+/// What a run that stands in no line ([outsideTheLine]) lays beside the
+/// tickets: held as one is, and read by no one who counts the line's runs.
+const kBeside = '.beside';
+
+/// The suites held beside [line] by runs that stand outside it. One that is
+/// gone holds none, and its note goes.
+int suitesBeside(Directory line) {
+  var held = 0;
+  final now = DateTime.now();
+  try {
+    for (final entity in line.listSync()) {
+      if (entity is! File || !entity.path.endsWith(kBeside)) continue;
+      // As young as a ticket may be before it is locked ([heldTickets]).
+      final young = now.difference(entity.lastModifiedSync()) < kTicketSettles;
+      if (!young && runHasEnded(entity)) {
+        _deleteQuietly(entity);
+        _deleteQuietly(File('${entity.path}.json'));
+        continue;
+      }
+      held += standingOf(line, entity.uri.pathSegments.last).suites ?? 0;
+    }
+  } on FileSystemException {
+    // No folder yet: nobody stands beside it.
+  }
+  return held;
+}
+
+/// The suites [line] holds between its runs now: what the machine holds
+/// ([suitesNamed]) less what runs outside the line hold ([suitesBeside]) —
+/// and a third of it at the least, so that the line never stands still for
+/// one of them.
+///
+/// 관제 2027-01-02: a land's gate ran ten suites on top of the line's
+/// eighteen — twenty-eight testers on sixteen cores — and four files of it
+/// ran out of their time that are green. The number is the machine's, as
+/// 유저 set it; who runs outside the line is counted in it.
 int machineSuitesOf(Directory line) {
+  final named = suitesNamed(line);
+  return math.max((named + 2) ~/ 3, named - suitesBeside(line));
+}
+
+/// The suites the machine of [line] holds: what its [kSuitesFile] says, or
+/// [kMachineSuites] when it says no whole number above zero.
+int suitesNamed(Directory line) {
   try {
     final said = int.tryParse(
       File('${line.path}/$kSuitesFile').readAsStringSync().trim(),
@@ -170,7 +212,7 @@ const kAnalysisWork = 450;
 
 /// One held ticket as the line reads it: the suites its run holds, or null
 /// while it waits; the test files its `flutter test` names — null when it
-/// names none (the whole suite, a folder) or is no `flutter test`; the
+/// names none (the whole suite) or is no `flutter test`; the
 /// machine-seconds that `flutter test` should take ([workOf]) — null when
 /// it cannot say; the seconds the longest of those files should
 /// ([longestOf]) — null the same way, and for a tool from before
@@ -178,8 +220,10 @@ const kAnalysisWork = 450;
 /// has waited ([Standing.since]) — null for every run of this tool, which
 /// stands from its [name] ([askedAt]); whether its tool takes what is
 /// left of its share ([suitesToRun]) — false for a tool from before, which
-/// takes all of it or waits; and whether it stands at the head of the line
-/// ([Standing.first], [waitingInTurn]).
+/// takes all of it or waits; whether it stands at the head of the line
+/// ([Standing.first], [waitingInTurn]); and whether it is an analysis
+/// ([Standing.analyzes], [suitesToRun]), read off what it runs; and whether
+/// it stands at the end, for what nobody else wants ([Standing.last]).
 ///
 /// ⚠️[Standing.since] IS READ, NEVER WRITTEN: a run of a tool from before
 /// the run kept its place (tests-crowd-the-machine-Q15) counts its own wait
@@ -203,6 +247,8 @@ typedef Standing = ({
   DateTime? since,
   bool takesWhatIsLeft,
   bool first,
+  bool last,
+  bool analyzes,
 });
 
 /// When the ticket [name] was asked, read off its name ([ticketName]).
@@ -358,21 +404,30 @@ double _forwardness(
 /// until 11-20; beside another run it is now two thirds ([wideCheckShare]).
 /// ↩️The build's own runs stand there too since 12-15 — a release build's
 /// DXIL bake waited seventy minutes in 1109 ([aReleaseBuildRunsIn]).
+///
+/// 🆕AND THE CHECK NOBODY ASKED FOR STANDS AT THE END ([Standing.last]; 관제
+/// 2027-01-01, card bundles-leave-by-the-clock): what landed is run wide by
+/// itself, on what the others leave.
 List<Standing> waitingInTurn(
   List<Standing> line,
   DateTime now, {
   int machine = kMachineSuites,
 }) {
+  final asked = [
+    for (final s in line)
+      if (!s.last) s,
+  ];
   final forward = {
     for (final s in line)
       if (s.suites == null)
-        s.name: _forwardness(s, line, now, machine: machine),
+        s.name: _forwardness(s, asked, now, machine: machine),
   };
   return [
     for (final s in line)
       if (s.suites == null) s,
   ]..sort((a, b) {
     if (a.first != b.first) return a.first ? -1 : 1;
+    if (a.last != b.last) return a.last ? 1 : -1;
     final ahead = forward[b.name]!.compareTo(forward[a.name]!);
     return ahead != 0 ? ahead : a.name.compareTo(b.name);
   });
@@ -408,15 +463,42 @@ List<Standing> waitingInTurn(
 /// held all twelve were in batches of ten to thirty minutes, and round
 /// 1113's DXIL bake — one suite, two and a half minutes — stood first for
 /// twenty-eight. Its nine models are nine such runs, one after another.
+///
+/// ⚖️ONE ANALYSIS AT A TIME (관제 2027-01-01): a place counts one tester,
+/// and an analysis is a second Dart SDK's worth of memory reading the whole
+/// tree. Six stood side by side that evening over a land, 3 GB of memory
+/// left, and one took seven minutes. One after another they are the same
+/// work, each done sooner. 🆕And a second beside it where the machine's real
+/// memory holds it ([analysesInMemory], 관제 2027-01-02: a bundle's stood
+/// behind three while 9.8 GB lay free). One that waits keeps no suite from
+/// the runs behind it. ⚠️A tool from before counts its one suite as taken.
+///
+/// 🆕A RUN THAT STANDS LAST TAKES WHAT NOBODY WANTS ([Standing.last]): while
+/// any other waits it takes nothing, and beside one that runs it leaves
+/// [kLeftForWhoComes] for the next. What it holds counts in nobody's share —
+/// no run is halved for it. Its batches are as short as any (`kBatchWall`),
+/// so whoever comes waits for no more than one.
 int? suitesToRun(
   String mine,
-  List<Standing> line, {
+  List<Standing> all, {
   int? asked,
   DateTime? now,
   int machine = kMachineSuites,
+  int analyses = 1,
 }) {
+  final at = now ?? DateTime.now();
+  final line = _withAnalyses(analyses, [
+    for (final s in all)
+      if (!s.last) s,
+  ], at, machine: machine);
   if (line.any((s) => s.name == mine && s.first && s.files == 1)) return 1;
-  var left = machine - line.fold<int>(0, (n, s) => n + (s.suites ?? 0));
+  var left = machine - all.fold<int>(0, (n, s) => n + (s.suites ?? 0));
+  final me = all.where((s) => s.name == mine).firstOrNull;
+  if (me != null && me.last) {
+    if (line.any((s) => s.suites == null)) return null;
+    final free = left - (line.isEmpty ? 0 : kLeftForWhoComes);
+    return free < 1 ? null : [free, ?asked, ?_mostOf(me)].reduce(math.min);
+  }
   // A run that does not stand first takes what is free of its side alone:
   // the rest stands for the check to take as its batch ends.
   final behind = line.where((s) => !s.first);
@@ -424,7 +506,7 @@ int? suitesToRun(
       ? 0
       : _sideOf(behind.first, line, machine) -
             behind.fold<int>(0, (n, s) => n + (s.suites ?? 0));
-  final turn = waitingInTurn(line, now ?? DateTime.now(), machine: machine);
+  final turn = waitingInTurn(line, at, machine: machine);
   for (final s in turn) {
     final free = s.first ? left : math.min(left, leftBehind);
     if (free <= 0) return null;
@@ -443,6 +525,37 @@ int? suitesToRun(
     if (!s.first) leftBehind -= takes;
   }
   return null;
+}
+
+/// The suites a run that stands last ([Standing.last]) leaves free beside
+/// another: who comes next finds them, and waits for no batch of its.
+const kLeftForWhoComes = 2;
+
+/// The file in the line's folder that calls the run standing last to its
+/// head: a build waits on what it checks (`master_check`).
+const kHurryFile = 'hurry';
+
+/// The [line] with [most] analyses in it — those that run, then the first in
+/// turn: another waits, and no run keeps a suite for it meanwhile.
+List<Standing> _withAnalyses(
+  int most,
+  List<Standing> line,
+  DateTime now, {
+  required int machine,
+}) {
+  final analyses = line.where((s) => s.analyzes);
+  if (analyses.length <= most) return line;
+  final run = analyses.where((s) => s.suites != null).length;
+  final next = {
+    for (final s in waitingInTurn(line, now, machine: machine)
+        .where((s) => s.analyzes)
+        .take(math.max(0, most - run)))
+      s.name,
+  };
+  return [
+    for (final s in line)
+      if (!s.analyzes || s.suites != null || next.contains(s.name)) s,
+  ];
 }
 
 /// Why a run a session asks for does not run where it stands — or null when
@@ -511,6 +624,39 @@ String? sessionInTheMainCheckoutHere({required bool runsFlutter}) {
 /// command by.
 bool runsFlutterTest(List<String> command) => _flutterTestAt(command) != null;
 
+/// [args] and the places they say they fill: `suites 2 bash x.sh`, behind the
+/// time limit where there is one.
+///
+/// 🚨WHAT THE LINE CAN READ NOTHING OF SAYS IT, OR DOES NOT RUN
+/// ([sizeRefusal]). It is run as it was given ([placed]), so no number the
+/// line gives reaches what it starts: it held the half a long run is given
+/// and filled one or two of it. 📏2027-01-01 23:31: a set of mutants stood at
+/// nine for seventy minutes with one test at a time, and runs waited.
+/// ⚖️Said, not taken for two (관제 the same night): a script that starts a
+/// `flutter test` of its own width would be counted small and run wide.
+({List<String> command, int? suites}) suitesSaid(List<String> args) {
+  final at = args.length > 2 && args.first == 'timeout' ? 2 : 0;
+  final said = args.length > at + 2 && args[at] == 'suites'
+      ? int.tryParse(args[at + 1])
+      : null;
+  if (said == null || said < 1) return (command: args, suites: null);
+  return (
+    command: [...args.sublist(0, at), ...args.sublist(at + 2)],
+    suites: said,
+  );
+}
+
+/// Why [command] is not taken into the line, or null where it is: it says
+/// nothing of the places it fills, and the line cannot read them off it.
+String? sizeRefusal(List<String> command, int? suites) =>
+    suites != null || runsFlutterTest(command) || _analyzes(command)
+    ? null
+    : 'the line cannot read how many suites this runs at once. Say it — '
+          '`test_queue [timeout N] suites <how many> <command…>`, the most it '
+          'ever has running (one `flutter test` of its own has -j of them). '
+          'Mutants: `bash tool/run.sh named_mutants <set>`, which stands in '
+          'the line one by one';
+
 /// How many suites [command] asks for, if it is a `flutter test` that says.
 int? askedSuites(List<String> command) {
   final at = _flutterTestAt(command);
@@ -530,77 +676,216 @@ int? askedSuites(List<String> command) {
 }
 
 /// Whether [command] is an analysis: `dart analyze` or `flutter analyze`.
-/// A session hands the line one while the machine's window is open
-/// (tool/session_hooks/guard_dart_run.sh).
+/// A session hands every one to the line
+/// (tool/session_hooks/guard_commands.sh).
 bool _analyzes(List<String> command) {
   for (var i = 0; i + 1 < command.length; i++) {
-    if ((command[i] == 'dart' || command[i] == 'flutter') &&
-        command[i + 1] == 'analyze') {
+    if (_anAnalyzer.hasMatch(command[i]) && command[i + 1] == 'analyze') {
       return true;
     }
   }
   return false;
 }
 
+final _anAnalyzer = RegExp(r'(^|[/\\])(dart|flutter)(\.bat|\.exe)?$');
+
 /// How many test files [command] names, if it is a `flutter test` that
 /// names them — see [filesNamed]. An analysis is one thing to do, and holds
 /// one place: no more could work on it.
 int? filesAsked(
   List<String> command, {
-  bool Function(String word) isFolder = FileSystemEntity.isDirectorySync,
+  List<String>? Function(String word) testsIn = testFilesIn,
+}) => _analyzes(command) ? 1 : _filesNamedIn(command, testsIn)?.length;
+
+/// The test files the `flutter test` [arguments] name, as this machine's
+/// times name them — a folder's by what lies in it ([testsIn]) —, or null
+/// when they name none: the whole suite.
+///
+/// ↩️A folder was one that could not say (null) until 2027-01-01: four runs
+/// of `test/architecture` stood among the runs counted at an hour
+/// ([kUnknownWork]) for minutes of work (card
+/// a-wrapped-run-in-the-line-is-counted-an-hour).
+List<String>? filesNamed(
+  List<String> arguments, {
+  List<String>? Function(String word) testsIn = testFilesIn,
 }) {
-  if (_analyzes(command)) return 1;
-  final at = _flutterTestAt(command);
-  return at == null
-      ? null
-      : filesNamed(command.sublist(at + 2), isFolder: isFolder);
+  final files = [
+    for (final (at, word) in arguments.indexed)
+      if (at == 0 || !_takesTheNextWord.contains(arguments[at - 1]))
+        if (word.endsWith('.dart'))
+          _asTimed(word)
+        else if (!word.startsWith('-'))
+          ...?testsIn(word)?.map(_asTimed),
+  ];
+  return files.isEmpty ? null : files;
 }
 
-/// How many test files the `flutter test` [arguments] name, or null when
-/// they name none — the whole suite — or a folder, which is a whole folder
-/// of them.
-int? filesNamed(
-  List<String> arguments, {
-  bool Function(String word) isFolder = FileSystemEntity.isDirectorySync,
+/// The options of `flutter test` whose value is the word after them: a
+/// test's name is no folder, and a `?` in it is a path Windows throws at
+/// (2027-01-01, 브러시/렌더링: every run asked by such a name ended here with
+/// no test run).
+const _takesTheNextWord = {
+  '--name', '--plain-name', '--tags', '-t', '--exclude-tags', '-x', //
+  '--concurrency', '-j', '--reporter', '-r', '--file-reporter', //
+  '--timeout', '--platform', '--total-shards', '--shard-index', //
+  '--test-randomize-ordering-seed', '--coverage-path', //
+  '--coverage-package', '--dart-define', '-D', //
+  '--dart-define-from-file', '--device-id', '-d', '--flavor', //
+};
+
+String _asTimed(String path) {
+  final slashed = path.replaceAll(r'\', '/');
+  return slashed.startsWith('./') ? slashed.substring(2) : slashed;
+}
+
+/// The test files under the folder [word], or null when it is none — or
+/// cannot be asked of. What is only counted never ends a run.
+List<String>? testFilesIn(String word) {
+  final folder = Directory(word);
+  try {
+    if (!folder.existsSync()) return null;
+    return [
+      for (final entity in folder.listSync(recursive: true))
+        if (entity is File && entity.path.endsWith('_test.dart')) entity.path,
+    ];
+  } on FileSystemException {
+    return null;
+  }
+}
+
+/// Said in the environment, a `flutter test` is run as it was typed
+/// ([namedForTheRecord]): by a tool that reads what it writes, and by who
+/// asks whether a test that was green is green again.
+const kAsTyped = 'ANICEL_AS_TYPED';
+
+/// The test files of [command] where it is a `flutter test` that says
+/// nothing but which files — what `affected_tests` runs as well, and keeps:
+/// a file green with the same inputs is not run again, ten are compiled at
+/// once, and a red one is asked a second time. Null where it says more (a
+/// test's name, a tag, a flag of the engine's) or names what is not under
+/// `test/`, and where it names none.
+///
+/// 📏2027-01-02, the day before it: 93 suite-hours of the line were such
+/// runs and 62 `affected_tests`' own, and no green of the 93 was kept —
+/// a file green in one was run again by the next, and by the land.
+List<String>? namedForTheRecord(
+  List<String> command, {
+  List<String>? Function(String word) testsIn = testFilesIn,
 }) {
-  var files = 0;
-  for (final word in arguments) {
-    if (word.endsWith('.dart')) {
-      files++;
-    } else if (!word.startsWith('-') && isFolder(word)) {
+  final asked = timeLimitOf(command).command;
+  if (_flutterTestAt(asked) != 0) return null;
+  for (var i = 2; i < asked.length; i++) {
+    final word = asked[i];
+    if (const {'-r', '--reporter', '-j', '--concurrency'}.contains(word)) {
+      i++;
+    } else if (word.startsWith('-')) {
+      if (!_saysNothingMore.hasMatch(word)) return null;
+    } else if (!_underTest.hasMatch(_asTimed(word)) ||
+        !word.endsWith('.dart') && testsIn(word) == null) {
       return null;
     }
   }
-  return files == 0 ? null : files;
+  final files = filesNamed(asked.sublist(2), testsIn: testsIn);
+  return files == null || !files.every((file) => file.endsWith('_test.dart'))
+      ? null
+      : files.toSet().toList();
+}
+
+final _saysNothingMore = RegExp(
+  r'^(--no-pub|--reporter=\w+|-j\d+|--concurrency=\d+)$',
+);
+final _underTest = RegExp(r'^test/(?!.*\.\.)');
+
+/// What is said of [command] as its [files] are handed over — and what of it
+/// is not kept: no word a session typed goes without one.
+String handedOver(List<String> command, List<String> files) {
+  final limit = timeLimitOf(command).limit;
+  return '${files.length} file(s) through affected_tests, which keeps their '
+      'greens and runs none again that is green. As typed: $kAsTyped=1 '
+      'before it.'
+      '${limit == null ? '' : ' ⚠️Its timeout of ${limit.inSeconds} s is not '
+          'kept: affected_tests cuts a batch that stands still itself.'}';
+}
+
+/// The words `affected_tests` is asked with for the files in [list], at the
+/// most [suites] at once where the [command] says so, by either word.
+List<String> askedOfTheRecord(
+  List<String> command,
+  String list, {
+  int? suites,
+}) => [
+  '--files-from', list, //
+  if (suites ?? askedSuites(command) case final most?) ...[
+    '--concurrency',
+    '$most',
+  ],
+];
+
+/// Runs [files], the [command]'s, as a list of `affected_tests`, which stands
+/// in the line itself, and answers with its exit code.
+Future<int> _askTheRecord(
+  List<String> command,
+  List<String> files, {
+  int? suites,
+}) async {
+  final temp = RunTemp.take();
+  try {
+    final list = File('${temp.folder.path}/asked.txt')
+      ..writeAsStringSync(files.join('\n'));
+    final started = await Process.start(
+      bashExecutable,
+      [
+        'tool/run.sh', 'affected_tests', //
+        ...askedOfTheRecord(command, list.path, suites: suites),
+      ],
+      mode: ProcessStartMode.inheritStdio,
+    );
+    final code = await started.exitCode;
+    // The words a run's log is read for; with every file green already
+    // nothing ran to say them.
+    if (code == 0) stdout.writeln('All tests passed!');
+    return code;
+  } finally {
+    temp.end();
+  }
 }
 
 /// The machine-seconds the `flutter test` in [command] should take by
-/// [known] ([workOf]) — null when it names no test files (the whole suite,
-/// a folder) or is no `flutter test`. An analysis is [kAnalysisWork].
-int? workAsked(List<String> command, Map<String, int> known) {
+/// [known] ([workOf]) — null when it names no test files (the whole suite)
+/// or is no `flutter test`. An analysis is [kAnalysisWork].
+int? workAsked(
+  List<String> command,
+  Map<String, int> known, {
+  List<String>? Function(String word) testsIn = testFilesIn,
+}) {
   if (_analyzes(command)) return kAnalysisWork;
-  final at = _flutterTestAt(command);
-  if (at == null) return null;
-  return filesAsked(command) == null
-      ? null
-      : workOf(_filesNamedIn(command, at), known);
+  final files = _filesNamedIn(command, testsIn);
+  return files == null ? null : workOf(files, known);
 }
 
 /// The seconds the longest file the `flutter test` in [command] names should
 /// take by [known] ([longestOf]) — null where [workAsked] cannot say, and
 /// for an analysis, which is one thing to do.
-int? longestAsked(List<String> command, Map<String, int> known) {
-  final at = _flutterTestAt(command);
-  if (at == null || filesAsked(command) == null) return null;
-  return longestOf(_filesNamedIn(command, at), known);
+int? longestAsked(
+  List<String> command,
+  Map<String, int> known, {
+  List<String>? Function(String word) testsIn = testFilesIn,
+}) {
+  final files = _analyzes(command) ? null : _filesNamedIn(command, testsIn);
+  return files == null ? null : longestOf(files, known);
 }
 
-/// The test files the `flutter test` at [at] in [command] names, as this
-/// machine's times name them.
-List<String> _filesNamedIn(List<String> command, int at) => [
-  for (final word in command.skip(at + 2))
-    if (word.endsWith('.dart')) word.replaceAll(r'\', '/'),
-];
+/// The test files the `flutter test` in [command] names ([filesNamed]), or
+/// null when it names none or is none.
+List<String>? _filesNamedIn(
+  List<String> command,
+  List<String>? Function(String word) testsIn,
+) {
+  final at = _flutterTestAt(command);
+  return at == null
+      ? null
+      : filesNamed(command.sublist(at + 2), testsIn: testsIn);
+}
 
 /// [command] as its turn runs it: a `flutter test` holds [suites] suites,
 /// whatever it said; any other command runs as it was given.
@@ -763,6 +1048,8 @@ Standing standingOf(Directory line, String name) {
         since: DateTime.tryParse('${about['since'] ?? ''}'),
         takesWhatIsLeft: about['takesWhatIsLeft'] == true,
         first: about['first'] == true,
+        last: about['last'] == true,
+        analyzes: _analyzes('${about['what']}'.split(' ')),
       );
     }
   } on Object {
@@ -777,6 +1064,8 @@ Standing standingOf(Directory line, String name) {
     since: null,
     takesWhatIsLeft: false,
     first: false,
+    last: false,
+    analyzes: false,
   );
 }
 
@@ -825,13 +1114,39 @@ bool runHasEnded(File ticket) {
 /// 827). The user's own folder is moved by nobody, and shorter than the
 /// system's temp.
 ///
+/// A MACHINE MAY NAME ANOTHER PLACE, in [kTempHomeFile] of the line's folder
+/// (관제 2027-01-01, card the-main-pc-c-drive-keeps-filling-up): the runs'
+/// batches are 0.2–1 GB each, and on the main PC they went up and down on
+/// the drive that fills. [said] is what that file holds.
+///
 /// ⚠️Spelled as Windows spells it: a run refuses a temp of `C:/…`.
-Directory runTempHome(Map<String, String> environment, {bool? windows}) {
+Directory runTempHome(
+  Map<String, String> environment, {
+  bool? windows,
+  String? said,
+}) {
   final user = environment['USERPROFILE'] ?? '';
   if (!(windows ?? Platform.isWindows) || user.isEmpty) {
     return Directory.systemTemp;
   }
-  return Directory('$user\\.anicel-temp');
+  final named = (said ?? _tempHomeSaid(environment)).trim();
+  return Directory(
+    named.isEmpty ? '$user\\.anicel-temp' : named.replaceAll('/', r'\'),
+  );
+}
+
+/// The file in the line's folder that names where this machine's runs have
+/// their temp folders ([runTempHome]): one line, a folder, and nothing else.
+const kTempHomeFile = 'temp_home';
+
+String _tempHomeSaid(Map<String, String> environment) {
+  final line = queueFolder(environment);
+  if (line == null) return '';
+  try {
+    return File('${line.path}/$kTempHomeFile').readAsStringSync();
+  } on FileSystemException {
+    return '';
+  }
 }
 
 /// The temp folder of one `flutter test` a tool starts — the line's command,
@@ -880,7 +1195,12 @@ class RunTemp {
     final at = parent ?? runTempHome(Platform.environment);
     final checkout = where ?? Directory.current.path;
     final old = before ?? (parent == null ? Directory.systemTemp : at);
-    for (final home in {at.path, old.path}) {
+    for (final home in {
+      at.path,
+      old.path,
+      // Where they stood before the machine named another place.
+      if (parent == null) runTempHome(Platform.environment, said: '').path,
+    }) {
       sweepEndedRunTemps(Directory(home), now: now);
     }
     for (var number = 0; ; number++) {
@@ -1073,12 +1393,17 @@ class Ticket {
   Ticket._(this.file, this._lock, this._about);
 
   /// Takes a ticket at the back of [line] for a run that does [what] — at
-  /// its head when it is [first] ([waitingInTurn]).
-  factory Ticket.take(Directory line, String what, {bool first = false}) {
+  /// its head when it is [first], at its end when [last] ([waitingInTurn]).
+  factory Ticket.take(
+    Directory line,
+    String what, {
+    bool first = false,
+    bool last = false,
+    bool beside = false,
+  }) {
     line.createSync(recursive: true);
-    final file = File(
-      '${line.path}/${ticketName(DateTime.now().microsecondsSinceEpoch, pid)}',
-    );
+    final named = ticketName(DateTime.now().microsecondsSinceEpoch, pid);
+    final file = File('${line.path}/$named${beside ? kBeside : ''}');
     final lock = file.openSync(mode: FileMode.append);
     lock.lockSync(FileLock.exclusive);
     // It has content on purpose, written under the lock: an empty ticket
@@ -1091,6 +1416,7 @@ class Ticket {
       'asked': DateTime.now().toIso8601String(),
       'takesWhatIsLeft': true,
       'first': first,
+      'last': last,
     };
     final ticket = Ticket._(file, lock, about);
     ticket.waiting(null);
@@ -1113,6 +1439,10 @@ class Ticket {
       // The line reads this ticket as waiting; nobody behind it starts.
     }
   }
+
+  /// It stands elsewhere from its next word on ([kHurryFile]).
+  void stands({required bool first, required bool last}) =>
+      _about.addAll({'first': first, 'last': last});
 
   /// Holds no suites, and its next `flutter test` names [files] and should
   /// take [work] machine-seconds, the longest of them [longest].
@@ -1188,17 +1518,49 @@ class Turn {
     required this.say,
     required this.lookAgain,
     required this.askAgain,
-    this.first = false,
-  }) : _ticket = _folder == null
-           ? null
-           : Ticket.take(_folder, _what, first: first);
+    bool first = false,
+    bool last = false,
+    this.spare = spareSuites,
+    this.analyses = analysesNow,
+    Directory? beside,
+  }) : _first = first,
+       _last = last,
+       _outsideOf = beside {
+    final folder = _folder;
+    if (folder != null) _ticket = _newTicket(folder);
+  }
+
+  Ticket _newTicket(Directory folder) =>
+      Ticket.take(folder, _what, first: first, last: last);
 
   final Directory? _folder;
   final String _what;
   Ticket? _ticket;
 
+  /// The line this run stands outside of and tells what it holds
+  /// ([suitesBeside]).
+  final Directory? _outsideOf;
+  Ticket? _note;
+
+  final bool _first;
+  final bool _last;
+
   /// Whether this run stands at the head of the line ([waitingInTurn]).
-  final bool first;
+  bool get first => _first || (_last && _hurried);
+
+  /// Whether it stands at the line's end ([Standing.last]).
+  bool get last => _last && !_hurried;
+
+  bool get _hurried => switch (_folder) {
+    final folder? => File('${folder.path}/$kHurryFile').existsSync(),
+    null => false,
+  };
+
+  /// The suites the machine has to spare for a run that stands last.
+  final Future<int> Function() spare;
+
+  /// The analyses the machine lets run side by side.
+  final int Function() analyses;
 
   /// The most suites this run asked for, whatever the line would give.
   final int? asked;
@@ -1217,9 +1579,21 @@ class Turn {
     final folder = _folder;
     if (folder == null) {
       // No machine folder: no line to stand in, and the machine is its own.
-      return [kMachineSuites, ?asked, ?files].reduce(math.min);
+      final suites = [kMachineSuites, ?asked, ?files].reduce(math.min);
+      if (_outsideOf case final line?) {
+        (_note ??= Ticket.take(line, _what, beside: true)).running(
+          suites,
+          files,
+          work: work,
+          longest: longest,
+        );
+        _noteUsage();
+      }
+      return suites;
     }
-    _ticket!.waiting(files, work: work, longest: longest);
+    _ticket!
+      ..stands(first: first, last: last)
+      ..waiting(files, work: work, longest: longest);
     _noteUsage();
     List<Standing> standings() => [
       for (final name in heldTickets(folder, mine: _ticket!.name, ended: ended))
@@ -1233,6 +1607,8 @@ class Turn {
             since: null,
             takesWhatIsLeft: true,
             first: first,
+            last: last,
+            analyzes: _analyzes(_what.split(' ')),
           )
         else
           standingOf(folder, name),
@@ -1242,11 +1618,18 @@ class Turn {
     MeasureWindow? waitedFor;
     int? readAt;
     var unread = 0;
+    var atTheEnd = last;
     while (true) {
+      if (atTheEnd != last) {
+        atTheEnd = last;
+        _ticket!
+          ..stands(first: first, last: last)
+          ..waiting(files, work: work, longest: longest);
+      }
       // A ticket swept in the instant between being made and being locked
       // stands nowhere; it takes another at the back.
       if (!_ticket!.file.existsSync()) {
-        _ticket = Ticket.take(folder, _what, first: first)
+        _ticket = _newTicket(folder)
           ..waiting(files, work: work, longest: longest);
       }
       // 🪟While the machine's measurement window is open no run takes
@@ -1270,9 +1653,22 @@ class Turn {
       }
       final line = standings();
       final machine = machineSuitesOf(folder);
-      if (suitesToRun(_ticket!.name, line, asked: asked, machine: machine) !=
+      // Measured for a run that is one: no other starts by it.
+      final most = _analyzes(_what.split(' ')) ? analyses() : 1;
+      if (suitesToRun(
+            _ticket!.name,
+            line,
+            asked: asked,
+            machine: machine,
+            analyses: most,
+          ) !=
           null) {
-        if (await room()) {
+        final spared = last ? await spare() : null;
+        final wide = [?asked, ?spared].fold<int?>(
+          null,
+          (a, b) => a == null ? b : math.min(a, b),
+        );
+        if (spared != 0 && await room()) {
           // Asked again under the lock: the line may have moved while the
           // machine was measured — or a window opened — and what is taken is
           // said before the lock goes.
@@ -1282,8 +1678,9 @@ class Turn {
                 : suitesToRun(
                     _ticket!.name,
                     standings(),
-                    asked: asked,
+                    asked: wide,
                     machine: machineSuitesOf(folder),
+                    analyses: most,
                   );
             if (now != null) {
               _ticket!.running(now, files, work: work, longest: longest);
@@ -1296,7 +1693,11 @@ class Turn {
         }
         if (!roomless) {
           say('test_queue: my turn, and the machine has no room — asking '
-              'again every ${askAgain.inSeconds}s');
+              'again every ${askAgain.inSeconds}s'
+              '${switch (driveTooFull()) {
+                final why? => '. ⚠️$why',
+                null => '',
+              }}');
         }
         roomless = true;
         await Future<void>.delayed(askAgain);
@@ -1320,30 +1721,35 @@ class Turn {
   /// suites until it takes them again.
   void putDown() {
     _ticket?.waiting(null);
+    _note?.waiting(null);
     _noteUsage();
   }
 
   void _giveBack() {
     _ticket?.giveBack();
+    _note?.giveBack();
     _noteUsage();
   }
 
   void _noteUsage() {
-    final folder = _folder;
+    final folder = _folder ?? _outsideOf;
     if (folder != null) _deciding(folder, () => noteUsage(folder));
   }
 }
 
 /// Runs [run] with a place in the machine's line ([Turn]) — at its head
-/// when [first] — never more than [asked] suites for any of its
+/// when [first], at its end when [last] — never more than [asked] suites for any of its
 /// `flutter test`s.
 Future<T> standInLine<T>(
   String what,
   Future<T> Function(Turn turn) run, {
   int? asked,
   bool first = false,
+  bool last = false,
   Directory? line,
   Future<bool> Function()? room,
+  Future<int> Function() spare = spareSuites,
+  int Function() analyses = analysesNow,
   bool Function(File ticket) ended = runHasEnded,
   void Function(String) say = print,
   Duration lookAgain = kLookAgain,
@@ -1359,6 +1765,9 @@ Future<T> standInLine<T>(
     lookAgain: lookAgain,
     askAgain: askAgain,
     first: first,
+    last: last,
+    spare: spare,
+    analyses: analyses,
   );
   try {
     return await run(turn);
@@ -1373,19 +1782,19 @@ Future<T> standInLine<T>(
 ///
 /// ⚙️A CI SHARD'S (`affected_tests --outside-the-line`, which only a list
 /// run may ask for there): its runner holds one job, so there is no line
-/// to share. ↩️And a land's gates', for the parity list they ran through
-/// `affected_tests` till the C engine went (2026-11-13) — 유저 10-08,
+/// to share. And a land's gates' — 유저 10-08,
 /// a-sent-lane-is-gated-once-Q1 「착지 게이트는 이 넷에 세지 않는다」: a land
 /// waiting in the line would hold the land's turn all the while, and every
-/// other lane's land behind it. A land's analyze and architecture tests
-/// run straight from `tool/lane.sh`.
+/// other lane's land behind it. It says what it holds [beside] the line,
+/// which shares out the rest ([machineSuitesOf]).
 Future<T> outsideTheLine<T>(
   String what,
   Future<T> Function(Turn turn) run, {
   int? asked,
+  Directory? beside,
   void Function(String) say = print,
-}) => run(
-  Turn._(
+}) async {
+  final turn = Turn._(
     null,
     what,
     asked: asked,
@@ -1394,8 +1803,14 @@ Future<T> outsideTheLine<T>(
     say: say,
     lookAgain: kLookAgain,
     askAgain: kAskAgain,
-  ),
-);
+    beside: beside,
+  );
+  try {
+    return await run(turn);
+  } finally {
+    turn._giveBack();
+  }
+}
 
 /// Runs [run] — one `flutter test` naming [files] test files, or any one
 /// command — in its turn in the machine's line, at its head when [first],
@@ -1446,6 +1861,26 @@ bool aReleaseBuildRunsIn(String checkout, DateTime now) {
   return now.difference(mark.lastModifiedSync()) < kReleaseBuildMarkLasts;
 }
 
+/// The fewest GB free on the drive of the runs' temp ([runTempHome]) that a
+/// run is started on.
+///
+/// 관제 2027-01-01 (card the-main-pc-c-drive-keeps-filling-up): C: came
+/// down to 9.2 GB and one session stopped every test of its own, while the
+/// others ran on — each had a line of its own, and nobody the same. A batch
+/// writes its programs there, some hundred MB a file at once, and a drive
+/// that fills under it reds what is right. So the line asks, for all.
+const kLeastDiskGb = 4;
+
+/// Why that drive takes no run now — or null when it does, or cannot be
+/// told. [free] is [freeDiskGb], wherever there is one to ask.
+String? driveTooFull({double? Function(String folder) free = freeDiskGb}) {
+  final folder = runTempHome(Platform.environment).path;
+  final gb = free(folder);
+  if (gb == null || gb >= kLeastDiskGb) return null;
+  return '$folder 의 드라이브에 ${gb.toStringAsFixed(1)} GB 남아 시험을 '
+      '시작하지 않습니다($kLeastDiskGb GB 부터)';
+}
+
 /// Whether this machine has room for one more run, by `flutter_room`'s own
 /// measure. ⛔One that cannot be measured has none — 「no answer」 is not
 /// 「room」 (`lane.sh`'s room_first). Off Windows there is nothing to
@@ -1456,12 +1891,49 @@ bool aReleaseBuildRunsIn(String checkout, DateTime now) {
 /// `flutter_room`'s, wherever there is one to ask.
 Future<bool> machineHasRoom({
   Future<MachineRoom?> Function({required bool headroomAlone})? measure,
+  String? Function() full = driveTooFull,
 }) async {
+  if (full() != null) return false;
   final ask = measure ?? (Platform.isWindows ? measureRoom : null);
   if (ask == null) return true;
   final measured = await ask(headroomAlone: true);
   return measured?.room ?? false;
 }
+
+/// What a run that stands last leaves of the machine's real memory, in MB.
+const kLeftOfMemory = 6500;
+
+/// What one suite of it is taken to hold, in MB. 📏Main PC 2027-01-02 05:05,
+/// twenty testers at work: 19.5 GB between them (8.3 the evening before), and
+/// a compiler 1 to 2 GB each run.
+const kMemoryOfASuite = 1000;
+
+/// What an analysis of the tree holds at its most, in MB. 📏Main PC
+/// 2027-01-02, four of them: 1.5 to 1.9 GB.
+const kMemoryOfAnAnalysis = 2000;
+
+/// The analyses that may stand side by side with [freeMb] of real memory: a
+/// second where it holds one beside what is left of it, and no more than the
+/// one where it cannot be measured.
+int analysesInMemory(int? freeMb) =>
+    freeMb != null && freeMb >= kLeftOfMemory + kMemoryOfAnAnalysis ? 2 : 1;
+
+/// The analyses the line lets run now: one while a lane lands, whose own
+/// runs beside the line.
+int analysesNow() => aLaneLands() ? 1 : analysesInMemory(freeMemoryMb());
+
+/// The suites [freeMb] of real memory holds beside what is left of it — as
+/// many as the line gives where it cannot be measured.
+int suitesInMemory(int? freeMb) => freeMb == null
+    ? kMachineSuites
+    : math.max(0, (freeMb - kLeftOfMemory) ~/ kMemoryOfASuite);
+
+/// The suites a run that stands last may begin now ([Standing.last]): none
+/// while a lane lands — every session waits for it — and no more than the
+/// memory holds. ⚠️The headroom `flutter_room` measures is of what Windows
+/// may promise, and that evening it said 37 GB with 4.8 of them real.
+Future<int> spareSuites() async =>
+    aLaneLands() ? 0 : suitesInMemory(freeMemoryMb());
 
 /// The line's record of itself, in its folder: one row each time a run
 /// starts to wait, takes its suites, puts them down or leaves — when, the
@@ -1530,7 +2002,8 @@ int? lineMoved(Directory line) {
 void noteUsage(Directory line) {
   final standings = [
     for (final entity in line.listSync())
-      if (entity is File && entity.path.endsWith('.ticket'))
+      if (entity is File &&
+          (entity.path.endsWith('.ticket') || entity.path.endsWith(kBeside)))
         standingOf(line, entity.uri.pathSegments.last),
   ]..sort((a, b) => a.name.compareTo(b.name));
   final held = standings.fold<int>(0, (n, s) => n + (s.suites ?? 0));
@@ -1601,12 +2074,41 @@ Map<String, double> holdersOf(
   Iterable<String> rows, {
   required DateTime from,
   required DateTime to,
+}) => _hoursOf(rows, 3, from: from, to: to, read: (run) {
+  final cut = run.lastIndexOf('=');
+  final suites = cut < 0 ? null : int.tryParse(run.substring(cut + 1));
+  return suites == null ? null : (who: run.substring(0, cut), times: suites);
+});
+
+/// The same of the runs that waited: the hours each folder's stood in the
+/// line with no place, two at once counted twice.
+///
+/// 🗣️유저 2027-01-02 「기다린 시간이 왜 이렇게 길지? 그 사이에 뭐가 있고
+/// 줄이고 있는 건가」: a row had named who waits since the day before, and
+/// nothing read it. By the folder, for that is a lane's.
+Map<String, double> waitersOf(
+  Iterable<String> rows, {
+  required DateTime from,
+  required DateTime to,
+}) => _hoursOf(rows, 4, from: from, to: to, read: (run) {
+  final who = run.split(' ').first;
+  return who.isEmpty ? null : (who: who, times: 1);
+});
+
+/// The hours the runs in the [column] of [rows] stood there, as [read] names
+/// and counts each: a row stands until the next, the last until [to].
+Map<String, double> _hoursOf(
+  Iterable<String> rows,
+  int column, {
+  required DateTime from,
+  required DateTime to,
+  required ({String who, int times})? Function(String run) read,
 }) {
   final states = [
     for (final row in rows)
-      if (row.split('\t') case [final at, _, _, final holders, ...])
-        if (DateTime.tryParse(at) case final DateTime at?)
-          (at: at, holders: holders),
+      if (row.split('\t') case final cells when cells.length > column)
+        if (DateTime.tryParse(cells.first) case final DateTime at?)
+          (at: at, runs: cells[column]),
   ]..sort((a, b) => a.at.compareTo(b.at));
   final hours = <String, double>{};
   for (final (i, state) in states.indexed) {
@@ -1616,12 +2118,10 @@ Map<String, double> holdersOf(
     if (!end.isAfter(start)) continue;
     final span =
         end.difference(start).inMilliseconds / Duration.millisecondsPerHour;
-    for (final run in state.holders.split(kUsageRuns)) {
-      final cut = run.lastIndexOf('=');
-      final suites = cut < 0 ? null : int.tryParse(run.substring(cut + 1));
-      if (suites == null) continue;
-      final who = run.substring(0, cut);
-      hours[who] = (hours[who] ?? 0) + suites * span;
+    for (final run in state.runs.split(kUsageRuns)) {
+      final stood = read(run);
+      if (stood == null) continue;
+      hours[stood.who] = (hours[stood.who] ?? 0) + stood.times * span;
     }
   }
   return hours;
@@ -1665,7 +2165,11 @@ String _about(File ticket) {
     final work = about['work'] == null
         ? ''
         : ' · ~${((about['work'] as int) / 60).ceil()} machine-min';
-    final head = about['first'] == true ? ' · first in line' : '';
+    final head = about['first'] == true
+        ? ' · first in line'
+        : about['last'] == true
+        ? ' · last in line'
+        : '';
     return '${about['state']}$head$suites$files$work · pid ${about['pid']} · '
         'since ${about['asked']} · ${about['what']} · ${about['where']}';
   } on Object {
@@ -1697,18 +2201,24 @@ Future<void> main(List<String> args) async {
     final from = to.subtract(Duration(hours: hours));
     final rows = file.readAsLinesSync();
     final (:waited, :held) = usageOf(rows, from: from, to: to);
-    final machine = machineSuitesOf(line!);
+    final machine = suitesNamed(line!);
     stdout.writeln(
       'the last $hours h: runs waited ${waited.inMinutes} min, and the runs '
       'held ${held.toStringAsFixed(1)} of $machine suites meanwhile — '
       '${((machine - held) * waited.inMinutes / 60).toStringAsFixed(1)}'
       ' suite-hours stood free',
     );
-    final holders = holdersOf(rows, from: from, to: to).entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    for (final MapEntry(key: who, value: suiteHours) in holders) {
-      stdout.writeln('  ${suiteHours.toStringAsFixed(1)} suite-hours  $who');
+    void most(Map<String, double> hours, String of) {
+      final all = hours.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      for (final MapEntry(key: who, :value) in all) {
+        stdout.writeln('  ${value.toStringAsFixed(1)} $of  $who');
+      }
     }
+
+    most(holdersOf(rows, from: from, to: to), 'suite-hours');
+    stdout.writeln('and waited, by folder:');
+    most(waitersOf(rows, from: from, to: to), 'hours');
     return;
   }
   if (args.isNotEmpty && args.first == '--window') {
@@ -1723,22 +2233,38 @@ Future<void> main(List<String> args) async {
     exitCode = 2;
     return;
   }
-  final here = sessionInTheMainCheckoutHere(runsFlutter: runsFlutterTest(args));
+  final (command: asks, :suites) = suitesSaid(args);
+  final unsaid = sizeRefusal(asks, suites);
+  if (unsaid != null) {
+    stderr.writeln('test_queue: $unsaid.');
+    exitCode = 2;
+    return;
+  }
+  final here = sessionInTheMainCheckoutHere(runsFlutter: runsFlutterTest(asks));
   if (here != null) {
     stderr.writeln('test_queue: $here.');
     exitCode = 2;
     return;
   }
   runAtIdle();
+  final named = Platform.environment.containsKey(kAsTyped) ||
+          !File('tool/run.sh').existsSync()
+      ? null
+      : namedForTheRecord(asks);
+  if (named != null) {
+    stdout.writeln('test_queue: ${handedOver(asks, named)}');
+    exitCode = await _askTheRecord(asks, named, suites: suites);
+    return;
+  }
   exitCode = await inTurn(
-    args.join(' '),
-    asked: askedSuites(args),
-    files: filesAsked(args),
-    work: workAsked(args, timesOnThisMachine()),
-    longest: longestAsked(args, timesOnThisMachine()),
+    asks.join(' '),
+    asked: suites ?? askedSuites(asks),
+    files: filesAsked(asks),
+    work: workAsked(asks, timesOnThisMachine()),
+    longest: longestAsked(asks, timesOnThisMachine()),
     first: aReleaseBuildRunsIn(Directory.current.path, DateTime.now()),
-    (suites) async {
-      final (:command, :limit) = timeLimitOf(placed(args, suites));
+    (given) async {
+      final (:command, :limit) = timeLimitOf(placed(asks, given));
       final temp = RunTemp.take();
       try {
         final started = await Process.start(

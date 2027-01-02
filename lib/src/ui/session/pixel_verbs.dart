@@ -24,6 +24,7 @@ import '../../models/pixel_clipboard_verb.dart';
 import '../../models/pixel_verb_settings.dart';
 import '../../models/pixel_verb_subject.dart';
 import '../../native/os_clipboard.dart';
+import '../../services/brush_frame_editing_coordinator.dart';
 import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds;
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
@@ -51,7 +52,7 @@ import '../../services/media/viewer_document.dart' show cropStraightRgba;
 import '../../services/import/image_frames.dart' show decodeStillPicture;
 import '../../services/import/raster_cel_import.dart' show fitPose;
 import '../../services/piece_landing.dart';
-import '../../services/project_lookup.dart' show cutWritingRow;
+import '../../services/project_lookup.dart' show cutHoldingTheWriteOf;
 import '../../services/selection_nudge.dart';
 import '../../services/selection_placement.dart' show stampInArtwork;
 import '../brush/cut_into_the_hand.dart';
@@ -85,10 +86,16 @@ typedef PixelVerbCanvas = ({
   SelectionMaskOptions mask,
 });
 
-/// What a cut of what is shown read ([PixelVerbs.cutShown]): the cels it
+/// A frame of the film a verb is pressed on, of a cut the session need not
+/// stand on — a picture of the conte.
+typedef FilmFrame = ({Cut cut, int frame});
+
+/// What a cut of what is shown read ([PixelVerbs.cutShown]): the frame it
+/// was pressed on — null, the one stood on —, the cels it
 /// would clear, the area it cut — drawn on the canvas — and the piece, null
 /// when the area held nothing.
 typedef _ShownCut = ({
+  FilmFrame? on,
   List<BrushFrameKey> shown,
   CanvasSelectionRegion region,
   CutPiece? piece,
@@ -137,6 +144,7 @@ class PixelVerbs {
     required VisibilitySolo solo,
     required ValueListenable<bool> brushInputActive,
     required List<BandRow> Function() bandRows,
+    required List<LayerId> Function() pickedRows,
     required bool Function(CutId cut, LayerId row, FrameId cel)
     liveStrokeDraws,
   }) : _project = project,
@@ -148,6 +156,7 @@ class PixelVerbs {
        _solo = solo,
        _brushInputActive = brushInputActive,
        _bandRows = bandRows,
+       _pickedRows = pickedRows,
        _liveStrokeDraws = liveStrokeDraws;
 
   /// Whether a stroke is live — the list's rows wait for it to land
@@ -157,6 +166,10 @@ class PixelVerbs {
   /// The live cell band's rows ([RangeSelections.cellBandRows]) — what a
   /// band names for the ladder ([_cellsTheLadderNames]).
   final List<BandRow> Function() _bandRows;
+
+  /// The picked LAYER rows, as the layers a verb acts on
+  /// ([RowSelection.selectedLayerIds]).
+  final List<LayerId> Function() _pickedRows;
 
   /// Whether a live stroke draws a cel — which its block counts as drawn
   /// from pen-down, and so does the list's head ([canOpenColourEdit]).
@@ -200,13 +213,16 @@ class PixelVerbs {
     if (!_cellsTheLadderNames().any(drawn)) {
       return PixelVerbSubject.nothing;
     }
-    return _bandRows().isEmpty
-        ? PixelVerbSubject.standing
-        : PixelVerbSubject.range;
+    return _bandRows().isNotEmpty
+        ? PixelVerbSubject.range
+        : _pickedLayers().isNotEmpty
+        ? PixelVerbSubject.rows
+        : PixelVerbSubject.standing;
   }
 
-  /// The cels a pixel verb would touch: a live frame range's whole block, or
-  /// the one cel you are standing on — each with a drawing in it.
+  /// The cels a pixel verb would touch: a live frame range's whole block,
+  /// the picked rows' at the playhead, or the one cel you are standing on —
+  /// each with a drawing in it.
   List<BrushFrameKey> pixelVerbCellKeys() => [
     for (final key in _cellsTheLadderNames())
       if (_holdsADrawing(key)) key,
@@ -272,10 +288,13 @@ class PixelVerbs {
   /// ★ONE WALK, THREE ASKERS (2026-11-05): what a transform lifts beside
   /// the row it stands on, what the colour edit list previews (I-164) and
   /// what 「표시」's 원본 삭제 clears (I-163) each walked the rows for it.
-  Set<BrushFrameKey> _celsTheCanvasShows(Cut cut) => {
+  ///
+  /// [frameIndex] is another frame than the playhead's, of a cut the session
+  /// need not stand on ([cutShown]).
+  Set<BrushFrameKey> _celsTheCanvasShows(Cut cut, [int? frameIndex]) => {
     for (final layer in cut.layers)
       if (_reachableRow(cut, layer) case final row?)
-        if (_celAt(row, null) case final cel?)
+        if (_celAt(row, frameIndex) case final cel?)
           for (final number in celLayersShown(cel.layers))
             _project.brushFrameKeyForCut(
               cut,
@@ -313,10 +332,10 @@ class PixelVerbs {
 
   /// The cels the ladder names, before a verb asks what is in them.
   ///
-  /// ⛔No row-selection rung. Selecting rows says which rows are selected, not
-  /// 「recolour all of their drawings」 — 유저 2026-08-26: 「내가 비슷한얘기
-  /// 옛날에 했다가 폐기했어」. A frame range is different in kind: it is drawn
-  /// across the cels themselves.
+  /// 🗣️A range's, else the picked rows' at the playhead, else the one stood
+  /// on — 유저 2027-01-01 (places-that-act-on-one-of-several-picked-Q1):
+  /// 「서있거나 선택한 대상에 라고 확장하면될듯. 모두적용」. ↩️Picked rows were
+  /// no rung (유저 2026-08-26: 「조작은 무조건 서있는 레이어에」).
   ///
   /// ⛔NO DEDUPE HERE. Whatever lands on the cels skips one it has done,
   /// keyed by `frameStore.canonicalKeyOf` — `CelPixelOverwriteCommand`, a
@@ -342,40 +361,29 @@ class PixelVerbs {
     }
     final band = _bandRows();
     if (band.isEmpty) {
-      final row = _standingLayer();
-      return row == null
-          ? const []
-          : _rowCels(
-              _asAnEditSees(standing),
-              row,
-              intoFolders: intoFolders,
-            );
+      final cut = _asAnEditSees(standing);
+      final picked = _pickedLayers();
+      return [
+        for (final row in picked.isEmpty ? [?_standingLayer()] : picked)
+          ..._rowCels(cut, row, intoFolders: intoFolders),
+      ];
     }
+    final project = _project.repository.requireProject();
     final seen = <CutId, Cut>{};
     return [
       for (final row in band)
-        if (_cutWriting(row.layer.id, standing) case final cut?)
+        if (cutHoldingTheWriteOf(
+              project,
+              row.layer.id,
+              standing: standing.id,
+            )
+            case final cut?)
           ..._bandRowCels(
             seen[cut.id] ??= _asAnEditSees(cut),
             row,
             intoFolders: intoFolders,
           ),
     ];
-  }
-
-  /// The cut [row] is written in ([cutWritingRow]) — [standing], the one
-  /// stood in, asked first: it holds every row of a cut's band, and only a
-  /// conte band's other cuts need the walk of every cut.
-  Cut? _cutWriting(LayerId row, Cut standing) {
-    if (standing.layers.byId(row) != null) {
-      return standing;
-    }
-    final id = cutWritingRow(
-      _project.repository.requireProject(),
-      row,
-      standing: standing.id,
-    );
-    return id == null ? null : _project.cutById(id);
   }
 
   /// The cels [row] of a band holds in [cut], as an edit sees it.
@@ -407,6 +415,11 @@ class PixelVerbs {
   ) => [
     for (var i = start; i < end; i++)
       for (final row in reached) ..._picturesAt(cut, row, i),
+  ];
+
+  /// The picked rows of the open cut, in the order they were picked.
+  List<Layer> _pickedLayers() => [
+    for (final id in _pickedRows()) ?_project.layers.byId(id),
   ];
 
   /// The row you are standing on: the ACTIVE layer.
@@ -461,9 +474,9 @@ class PixelVerbs {
   ];
 
   /// The picture a hand stands on of [layer]'s cel at the playhead, if a
-  /// pixel verb may reach it: with no range a verb is that picture's, and
-  /// with one the cel's whole ([_picturesAt]) — 유저 2026-12-29, card
-  /// a-cel-holds-layers-of-its-own.
+  /// pixel verb may reach it: with no range — of a picked row, or the one
+  /// stood on — a verb is that picture's, and with one the cel's whole
+  /// ([_picturesAt]) — 유저 2026-12-29, card a-cel-holds-layers-of-its-own.
   ///
   /// ⛔None where that layer's eye is shut, for [_reachableRow]'s reason: a
   /// pixel verb acts on what you can see. ↩️The row's eyes alone were asked,
@@ -682,8 +695,11 @@ class PixelVerbs {
   /// crosses through its OWN row's placement, not the standing row's). The
   /// raw track value read before missed the anchor, the fx switch and every
   /// folder above the row.
-  LayerPlacement? placementOf(BrushFrameKey key) {
-    final cut = _project.activeCutOrNull;
+  LayerPlacement? placementOf(BrushFrameKey key) => _placementOn(key, null);
+
+  /// [placementOf] on the frame [on] — null, the one stood on.
+  LayerPlacement? _placementOn(BrushFrameKey key, FilmFrame? on) {
+    final cut = on?.cut ?? _project.activeCutOrNull;
     final layer = cut?.layers.byId(key.layerId);
     if (cut == null || layer == null) {
       return null;
@@ -691,7 +707,7 @@ class PixelVerbs {
     return layerPlacementAt(
       cut: cut,
       layer: layer,
-      frameIndex: _selection.currentFrameIndex,
+      frameIndex: on?.frame ?? _selection.currentFrameIndex,
     );
   }
 
@@ -703,12 +719,13 @@ class PixelVerbs {
   /// times now across ③·⑤·색 변환, so it is a law and not a preference.
   List<CelPixelTarget> _targetsFor(
     List<BrushFrameKey> keys,
-    CanvasSelectionRegion? region,
-  ) => [
+    CanvasSelectionRegion? region, {
+    FilmFrame? on,
+  }) => [
     for (final key in keys)
       CelPixelTarget(
         key: key,
-        region: region == null ? null : _onTheRow(key, region),
+        region: region == null ? null : _onTheRow(key, region, on: on),
       ),
   ];
 
@@ -720,10 +737,12 @@ class PixelVerbs {
   /// back unchanged. Null when the row's pose is singular.
   CanvasSelectionRegion? _onTheRow(
     BrushFrameKey key,
-    CanvasSelectionRegion region,
-  ) {
-    return regionInArtworkSpace(region: region, placement: placementOf(key));
-  }
+    CanvasSelectionRegion region, {
+    FilmFrame? on,
+  }) => regionInArtworkSpace(
+    region: region,
+    placement: _placementOn(key, on),
+  );
 
   // --- 픽셀 잘라내기 (I-90) · 복사 · 붙여넣기 (I-55) · 전체 잘라내기 (I-28) ------
 
@@ -923,7 +942,8 @@ class PixelVerbs {
   /// in memory instead of written — published by the workspace, which knows
   /// the guides' ink. Null while no workspace is up, and a 「표시」 cut then
   /// cuts nothing.
-  Future<({int width, int height, Uint8List rgba})?> Function()? shownPicture;
+  Future<({int width, int height, Uint8List rgba})?> Function(FilmFrame? on)?
+  shownPicture;
 
   /// The cut tool's 「표시」 (I-163): through [outline] — drawn on the
   /// canvas — or, with none, 전체 잘라내기's whole, out of what the canvas
@@ -951,16 +971,26 @@ class PixelVerbs {
   /// 🗣️F-615); the [step] puts the piece in the hand and takes it off the
   /// cels — the shape of every step with work ahead of it, for the door
   /// that stands them behind the app's wait window.
+  ///
+  /// [on] is the frame it is pressed on where that is not the one stood on —
+  /// a picture of the conte's (🗣️유저 2026-12-30, sheets-ink-takes-the-canvas-
+  /// tools-Q2: 「안에서 칠하는거면 표시나 레이어나 평소처럼 캔버스에서 하듯이」) —
+  /// and [through] the editor its cels are cleared by: one of that frame's
+  /// canvas size, to which cels of another are none of its own.
   ({WorkAhead ahead, VoidCallback step}) cutShown(
     CanvasSelectionRegion? outline, {
     required bool takeWhatItCuts,
+    FilmFrame? on,
+    BrushFrameEditingCoordinator? through,
   }) {
     _ShownCut? read;
     CelPixelOverwriteCommand? clear;
     return (
       ahead: (report) async {
-        final shown = read = await _readShown(outline);
-        clear = takeWhatItCuts ? _clearOf(shown) : null;
+        final shown = read = await _readShown(outline, on);
+        clear = takeWhatItCuts
+            ? _clearOf(shown, through ?? _pixelEditing.coordinator)
+            : null;
         await clear?.workAhead(undo: false)?.call(report);
       },
       step: () => _takeShown(read, clear),
@@ -968,15 +998,17 @@ class PixelVerbs {
   }
 
   /// 픽셀 비우기 of [read]'s area off the cels it named — null where it cut
-  /// no piece, or with no coordinator.
-  CelPixelOverwriteCommand? _clearOf(_ShownCut? read) {
-    final coordinator = _pixelEditing.coordinator;
+  /// no piece, or with no [coordinator].
+  CelPixelOverwriteCommand? _clearOf(
+    _ShownCut? read,
+    BrushFrameEditingCoordinator? coordinator,
+  ) {
     if (read == null || read.piece == null || coordinator == null) {
       return null;
     }
     return CelPixelOverwriteCommand.clearPixels(
       coordinator: coordinator,
-      targets: _targetsFor(read.shown, read.region),
+      targets: _targetsFor(read.shown, read.region, on: read.on),
       // Without the hub the canvas keeps the old composite until you
       // leave the frame (see [pixelVerbStep]).
       cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
@@ -986,13 +1018,16 @@ class PixelVerbs {
   /// What [cutShown] works out ahead: the cels it would clear — named
   /// before the picture, which takes frames to come back — the outline cut
   /// to the picture, and the piece. Null when no picture came.
-  Future<_ShownCut?> _readShown(CanvasSelectionRegion? outline) async {
+  Future<_ShownCut?> _readShown(
+    CanvasSelectionRegion? outline,
+    FilmFrame? on,
+  ) async {
     final render = shownPicture;
     if (render == null) {
       return null;
     }
-    final shown = _celsShown();
-    final picture = await render();
+    final shown = _celsShown(on);
+    final picture = await render(on);
     final region = picture == null
         ? null
         : (outline ?? _inkOf(picture))?.clippedTo(
@@ -1007,6 +1042,7 @@ class PixelVerbs {
       return null;
     }
     return (
+      on: on,
       shown: shown,
       region: region,
       piece: await buildCutPieceFromPicture(
@@ -1039,13 +1075,13 @@ class PixelVerbs {
   ///
   /// What the canvas shows is what 「표시」 cut ([_celsTheCanvasShows], as
   /// [transformCelsUnderfoot] and the colour edit preview ask).
-  List<BrushFrameKey> _celsShown() {
-    final cut = _project.activeCutOrNull;
+  List<BrushFrameKey> _celsShown(FilmFrame? on) {
+    final cut = on?.cut ?? _project.activeCutOrNull;
     if (cut == null) {
       return const [];
     }
     return [
-      for (final key in _celsTheCanvasShows(cut))
+      for (final key in _celsTheCanvasShows(cut, on?.frame))
         if (_holdsADrawing(key)) key,
     ];
   }

@@ -20,8 +20,9 @@ enum LayerBlendMode {
   ///
   /// A pass-through folder creates NO composite buffer: its members blend
   /// straight against everything below the folder, exactly as if the
-  /// folder were not there. It is a STRUCTURAL answer, not a blend
-  /// formula — [paintBlendMode] never runs for it, because nothing is
+  /// folder were not there — and at less than its whole strength that is
+  /// mixed with what lies below (`CompositePassing`), which they blend
+  /// against still. It is a STRUCTURAL answer, not a blend formula — [paintBlendMode] never runs for it, because nothing is
   /// ever drawn as "the folder".
   ///
   /// Giving a folder any OTHER mode isolates it: the members compose into

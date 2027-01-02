@@ -9,6 +9,7 @@ use crate::device::gpu_engine_compiles;
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::composite::tests::{assert_same_at, mix, pixel_at, rig, surface, surface_on};
 use crate::kernels::composite::kept::tests::A_REST_S_FOLDS;
+use crate::kernels::composite::screen::show_screens;
 use crate::kernels::composite::{Compiled, NO_TILE, TILE, TILE_TEXELS, TileAt};
 use crate::kernels::effects::change_tests::{change as change_of, named, oklab_table, srgb_light};
 use crate::kernels::effects::{
@@ -144,6 +145,9 @@ fn a_plan_built_call_by_call_composites_as_one_built_in_rust() {
         assert_eq!(gpu_engine_plan_row(plan, 1, -1, -1, -1, OVER.as_ptr(), 1.0, NEAREST, 3 * TILE, TILE, 65535, NORMAL), 1);
         gpu_engine_plan_close_matte(plan, true, false);
         gpu_engine_plan_close(plan, 50000, NORMAL, 1, -1);
+        gpu_engine_plan_open_copy(plan);
+        assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, -1, OVER.as_ptr(), 1.0, NEAREST, 3 * TILE, TILE, 65535, MULTIPLY), 1);
+        gpu_engine_plan_close_mixed(plan, 25000);
     }
     let sets = [
         TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])].into() },
@@ -175,6 +179,9 @@ fn a_plan_built_call_by_call_composites_as_one_built_in_rust() {
         row(1, map(OVER, ResampleMode::Nearest), None, 65535, NORMAL),
         Step::CloseMatte { luminance: true, inverted: false },
         Step::Close { opacity: 50000, mode: NORMAL, matrix: Some(1), chain: None },
+        Step::OpenCopy,
+        row(0, map(OVER, ResampleMode::Nearest), None, 65535, MULTIPLY),
+        Step::CloseMixed { share: 25000 },
     ];
     let matrices = [matrix_words(&contrast).expect("held"), matrix_words(&warm).expect("held")];
     let built = ran(&pool, plan, [0, 0, 300, 120]).expect("run");
@@ -288,6 +295,19 @@ fn what_is_refused_says_why() {
 }
 
 // The executor the app makes is the one the tests run: made and freed.
+#[test]
+fn a_shows_lines_are_told_by_their_look_and_how_many_turns_each_has() {
+    let look = Dashes { half: 1.0, period: 8.0, on: 3.0, from: 2.0, light: 0xff01_0203, dark: 0xff04_0506 };
+    let turns = vec![[0.0, 1.0, 2.0, 3.0, 4.0], [5.0; 5], [6.0; 5]];
+    let Dashes { half, period, on, from, light, dark } = look;
+    let [half, period, on, from] = [half, period, on, from].map(f32::to_bits);
+    let words = [light, dark, half, period, on, from, 1, 2];
+    assert_eq!(lines(&words, turns.clone()), Some(Lines::new(look, turns.clone(), vec![1, 2])));
+    assert_eq!(lines(&[], Vec::new()), Some(None));
+    assert_eq!(lines(&words[..5], turns), None);
+    assert!(last_error().contains("cut short"), "{}", last_error());
+}
+
 #[test]
 fn the_c_abi_makes_an_executor_and_frees_it() {
     // SAFETY: the engine is live; the executor is freed before it.
@@ -904,7 +924,12 @@ unsafe fn shown_alone(
             1,
             target,
             rect.as_ptr(),
+            1,
             std::ptr::null(),
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
         );
     }
 }
@@ -2004,6 +2029,7 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
     let rows_open_and_cut = [0, 0, NEAREST, 65535, 1, 0, 1, BLEND, 65535, 6];
     let words: Vec<u32> = [&checker[..], &corner_words[..], &rows_open_and_cut[..], &corner_words[..], &[2, 0x9000][..]]
         .concat();
+    let words = [&words[..], &[7, 0x8010_2030][..], &corner_words[..]].concat();
     let flat_cameras: Vec<f64> = cameras.iter().flatten().copied().collect();
     let pointers = screens.map(|screen| screen.cast_const());
     let shown = surface(size, wgpu::TextureFormat::Rgba8Unorm);
@@ -2023,7 +2049,12 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
                 camera_count,
                 &shown,
                 rect.as_ptr(),
+                1,
                 std::ptr::null(),
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0,
             );
         }
         done_here(engine)
@@ -2039,6 +2070,7 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
         ShowStep::Screen { screen: 1, camera: camera(1, ResampleMode::Blend), opacity: WHOLE },
         ShowStep::Within { outline },
         ShowStep::Close { opacity: 0x9000 },
+        ShowStep::Quad { paint: Paint::Colour(0x8010_2030), outline: outline.all_but() },
     ];
     let want = surface(size, wgpu::TextureFormat::Rgba8Unorm);
     let both = [&in_rust[0], &in_rust[1]];
@@ -2051,7 +2083,7 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
         show(words, cameras, screens).expect_err("refused").replace("a body handed over unwaited failed: ", "")
     };
     let one = &flat_cameras[..6];
-    assert_eq!(refused(&[1, 7], &[], &pointers), "the show's word 1 is step kind 7, of none");
+    assert_eq!(refused(&[1, 8], &[], &pointers), "the show's word 1 is step kind 8, of none");
     assert_eq!(refused(&[1, 2], &[], &pointers), "the show's step at word 1 is cut short");
     assert_eq!(refused(&[2, 65536], &[], &pointers), "the show's step at word 0 lays at 65536, past whole");
     assert_eq!(refused(&[0, 0, NEAREST, 65535], &[], &pointers), "0 cameras for the show's screens' rows");

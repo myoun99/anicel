@@ -10,8 +10,10 @@ import '../canvas/picture_up_view.dart' show PaperViews;
 import '../editor_session_manager.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../sheet/paper_writes.dart';
+import '../sheet/sheet_reads.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart';
+import '../sheet/sheet_ink_strokes.dart';
 import '../sheet/sheet_photo_drop.dart';
 import '../sheet/unread_sheet_ink.dart';
 import '../sheet/sheet_strata.dart';
@@ -100,13 +102,14 @@ class CutEnvelopePaper extends StatelessWidget {
                 )
               : const <SheetInkWindow>[];
           final drawn = {for (final window in mounted) window.key};
+          final face = appFaceOf(DefaultTextStyle.of(context).style);
           CutEnvelopePainter painterOf(
             SheetStratum stratum, {
             Listenable? repaint,
           }) => CutEnvelopePainter(
             layout: layout,
             source: source,
-            face: appFaceOf(DefaultTextStyle.of(context).style),
+            face: face,
             viewport: views.shown,
             effectiveRatio: EffectiveDevicePixelRatio.of(context),
             layers: stratum.layers,
@@ -182,6 +185,7 @@ class CutEnvelopePaper extends StatelessWidget {
                     viewport: views.live,
                     strokeActive: strokeHold,
                     strokes: strokes,
+                    reads: _reads(windows, face),
                     anEditMayBegin: (window) => aSheetEditMayBegin(
                       context,
                       session: session,
@@ -209,6 +213,31 @@ class CutEnvelopePaper extends StatelessWidget {
       ),
     );
   }
+
+  Size get _paperSize => Size(layout.paperWidth, layout.paperHeight);
+
+  /// What the tools that read the envelope read of it: every box, one too far
+  /// off to be drawn through among them, on its one paper.
+  SheetReads _reads(List<SheetInkWindow> windows, TextStyle face) => (
+    windows: () => windows,
+    windowsMeeting: (_) => windows,
+    papers: () => [
+      (
+        paper: Offset.zero & _paperSize,
+        of: (layout, source, face),
+        prints: (canvas, scale) => CutEnvelopePainter(
+          layout: layout,
+          source: source,
+          face: face,
+          imageFor: imageFor,
+        ).paint(canvas, _paperSize * scale),
+      ),
+    ],
+    // The envelope prints no picture to press on.
+    fillOnPicture: (_, _, _) async => null,
+    colourOnPicture: (_, _, _) => null,
+    cutOnPicture: (_, _, {required takeWhatItCuts}) => null,
+  );
 
   /// Where the words typed into a box printing [value] land — by the roads
   /// the timesheet's header writes by ([PaperWrites]): a worker on the

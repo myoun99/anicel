@@ -8,6 +8,7 @@ import '../../services/input/wintab_pen_service.dart';
 import '../../services/persistence/app_accent_settings_store.dart';
 import '../../services/persistence/app_camera_path_settings_store.dart';
 import '../../services/persistence/app_canvas_scrollbar_settings_store.dart';
+import '../../services/persistence/app_clip_import_settings_store.dart';
 import '../../services/persistence/app_frame_count_settings_store.dart';
 import '../../services/persistence/app_camera_look_settings_store.dart';
 import '../../services/persistence/app_frame_grid_settings_store.dart';
@@ -34,6 +35,7 @@ import '../color/color_hex.dart';
 import '../text/app_strings.dart';
 import '../../models/app_accents.dart';
 import '../../models/camera_path_settings.dart';
+import '../../models/clip_import_settings.dart';
 import '../../models/app_frame_count_settings.dart';
 import '../../models/app_camera_look_settings.dart';
 import '../../models/app_canvas_scrollbar_settings.dart';
@@ -89,6 +91,7 @@ class EditorAppSettings {
     AppCameraPathSettingsStore? fxPathSettingsStore,
     AppPixelVerbSettingsStore? pixelVerbSettingsStore,
     AppSheetLayingSettingsStore? sheetLayingSettingsStore,
+    AppClipImportSettingsStore? clipImportSettingsStore,
     AppLayerColorSettingsStore? layerColorSettingsStore,
     UsageStatsStore? usageStatsStore,
     AptabaseClient? usageStatsClient,
@@ -113,6 +116,7 @@ class EditorAppSettings {
        _fxPathSettingsStore = fxPathSettingsStore,
        _pixelVerbSettingsStore = pixelVerbSettingsStore,
        _sheetLayingSettingsStore = sheetLayingSettingsStore,
+       _clipImportSettingsStore = clipImportSettingsStore,
        _layerColorSettingsStore = layerColorSettingsStore,
        _usageStatsStore = usageStatsStore,
        _usageStatsClient = usageStatsClient;
@@ -140,6 +144,7 @@ class EditorAppSettings {
     unawaited(_restoreFxPathSettings());
     unawaited(_restorePixelVerbSettings());
     unawaited(_restoreSheetLayingSettings());
+    unawaited(_restoreClipImportSettings());
     unawaited(_restoreLayerColorSettings());
     unawaited(usageStats.restore());
   }
@@ -358,6 +363,25 @@ class EditorAppSettings {
     SheetLayingSettings.settings,
     settings,
     _sheetLayingSettingsStore?.save,
+  );
+
+  // --- Opening a CLIP STUDIO file -------------------------------------------
+
+  /// Injectable persistence; null (tests) keeps the in-memory defaults.
+  final AppClipImportSettingsStore? _clipImportSettingsStore;
+
+  /// The LIVE value lives app-wide on [ClipImportSettings.settings] — the
+  /// open door offers it; the session only restores/persists.
+  Future<void> _restoreClipImportSettings() => _restore(
+    ClipImportSettings.settings,
+    _clipImportSettingsStore?.load,
+    const ClipImportSettings(),
+  );
+
+  void setClipImportSettings(ClipImportSettings settings) => _publish(
+    ClipImportSettings.settings,
+    settings,
+    _clipImportSettingsStore?.save,
   );
 
   // --- Layer colour (a-row-shows-in-one-colour) -----------------------------

@@ -1349,7 +1349,7 @@ class ProjectFileDoor {
     );
     _file.bindToOpenedFile(
       read.bindTo ?? read.path,
-      // The media entries the file holds, as it says itself. Whether an
+      // The media entries the file holds, as its directory says. Whether an
       // asset is carried is its own `carriedAs`, not whether it is here: a
       // carry the file does not hold reads its staged copy, or its original.
       mediaInFile: {...result.mediaEntryNames.values},

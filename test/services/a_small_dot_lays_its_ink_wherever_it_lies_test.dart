@@ -10,9 +10,9 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
 import 'package:anicel/src/services/brush_dab_dirty_region.dart';
-import 'package:anicel/src/services/brush_dab_interpolator.dart';
 import 'package:anicel/src/services/brush_dab_tip_geometry.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
+import '../helpers/dabs_laid_along.dart';
 import '../helpers/round_tip_entries.dart';
 import '../helpers/surface_rgba_in_place.dart';
 
@@ -266,22 +266,15 @@ void main() {
           width / 2 + t * math.cos(angle) + 0.137 + shift / 32,
           height / 2 + t * math.sin(angle) + 0.29,
         ).copyWith(roundness: roundness);
-        final first = at(-90);
         final surface = materializeBrushDabSequenceOnBitmapSurface(
           surface: BitmapSurface(
             canvasSize: const CanvasSize(width: width, height: height),
             tileSize: 128,
           ),
           sequence: BrushDabSequence(
-            BrushTipStampCache().resolveDabs([
-              first,
-              ...const BrushDabInterpolator().interpolate(
-                previous: first,
-                nextRaw: at(90),
-                firstSequence: 1,
-                spacingRatio: 0.01,
-              ),
-            ]),
+            BrushTipStampCache().resolveDabs(
+              dabsLaidAlong([at(-90), at(90)], spacingRatio: 0.01),
+            ),
           ),
         ).surface;
         for (var x = 50; x < width - 50; x += 1) {

@@ -38,15 +38,18 @@ import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
+import 'package:anicel/src/ui/canvas/ants_strip.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/fill_range_mark.dart';
 import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
+import 'package:anicel/src/ui/canvas/ants_line.dart';
 import 'package:anicel/src/ui/canvas/paper_background.dart'
     show absentPlaneCell, absentPlaneDark, absentPlaneLight;
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
+import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 
@@ -765,6 +768,95 @@ void main() {
       expect((made.single.textures.single as _ATexture).gone, isTrue);
     });
 
+    // 🔬Galaxy Tab 2026-12-30, 21 strokes with a cursor over the canvas: each
+    // step turned back asked for a frame of the app's — 178 that drew nothing
+    // new, on the GPU the next steps waited for.
+    testWidgets('🎯a step that waits for the compositor alone asks for no '
+        'frame of the app\'s, and is drawn as soon as a surface is let go of — '
+        'one that waits for Flutter asks for them', (tester) async {
+      final own = madeFor(3);
+      final screen = await anAppsScreen(tester, own);
+      final asked = <bool>[];
+      screen.putUp = ({required behind}) => asked.add(behind);
+      final up = drawnBy(screen, beneath: _placeAt(0, 0));
+      expect(screen.isDrawnToBeBeneath, isFalse, reason: 'none is up yet');
+      expect(screen.wasLastDrawnToBeBeneath, isTrue, reason: 'on its way');
+      await goesUp(tester, screen, _placeAt(0, 0));
+      expect(screen.isDrawnToBeBeneath, isTrue);
+      await tester.pumpAndSettle();
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+      asked.clear();
+
+      final read = {...own.surfaces};
+      addTearDown(() => GpuSurface.debugUnreadBeneath = null);
+      GpuSurface.debugUnreadBeneath = (surface) =>
+          read.contains(surface) ? 1 : 0;
+      GpuSurface? drawnOn;
+      void step() => screen.present(
+        (next) => drawnOn = next,
+        beneath: _placeAt(1, 0),
+      );
+      step();
+      expect(drawnOn, isNull, reason: '⛔premise: turned back');
+      // The clock goes on, and no frame with it.
+      Future<void> goesOn() => tester.binding.delayed(
+        const Duration(milliseconds: 5),
+      );
+      await goesOn();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(asked, isEmpty);
+      final letGoOf = own.surfaces.lastWhere((one) => !identical(one, up));
+      read.remove(letGoOf);
+      await goesOn();
+      expect(asked, [true], reason: 'told once');
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      step();
+      expect(drawnOn, same(letGoOf));
+      await goesUp(tester, screen, _placeAt(1, 0));
+      await tester.pumpAndSettle();
+
+      // Flutter's to read yet, a frame may bring that.
+      for (final texture in own.textures) {
+        (texture as _ATexture).unread = 1;
+      }
+      read.clear();
+      drawnOn = null;
+      step();
+      expect(drawnOn, isNull, reason: '⛔premise: turned back');
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      for (final texture in own.textures) {
+        (texture as _ATexture).unread = 0;
+      }
+      asked.clear();
+      await tester.pump();
+      expect(asked, [true]);
+
+      // Behind another app it looks no more till it is back.
+      read.addAll(own.surfaces);
+      drawnOn = null;
+      step();
+      expect(drawnOn, isNull, reason: '⛔premise: turned back');
+      asked.clear();
+      void turned(List<AppLifecycleState> states) =>
+          states.forEach(tester.binding.handleAppLifecycleStateChanged);
+      turned([AppLifecycleState.inactive, AppLifecycleState.hidden]);
+      read.clear();
+      await goesOn();
+      expect(asked, isEmpty, reason: 'no look while no frame is drawn');
+      turned([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      await tester.pump();
+      expect(asked, [true]);
+
+      // Let go of while it waits, it looks no more: the binding refuses a
+      // test that ends with a look still to come.
+      read.addAll(own.surfaces);
+      drawnOn = null;
+      step();
+      expect(drawnOn, isNull, reason: '⛔premise: turned back');
+      unawaited(screen.free());
+      await tester.pump();
+    });
+
     testWidgets('one more that is made once the screen is let go of goes '
         'too, and one refused leaves the screen with those it has', (
       tester,
@@ -1226,6 +1318,183 @@ void main() {
           20 - (texture.height - shown.size.height) ~/ 2,
         ),
       );
+    });
+
+    // 🗣️유저 2026-12-31 (card an-outline-drawn-by-hand-keeps-up-with-the-
+    // cursor): 「이건 거의 커서랑 동일한곳에 있을수준으로 빨라야할거같은데」.
+    group('a line under the hand', () {
+      /// A line from the canvas's corner to ([at], [at]).
+      AntsLine to(double at) => AntsLine(
+        AntsStrip([CanvasPoint(x: 0, y: 0), CanvasPoint(x: at, y: at)]),
+        length: 2,
+      );
+
+      /// How many texels of [one] the pictures seen last and before it show
+      /// otherwise.
+      int apart(Uint8List one, Uint8List other) {
+        var apart = 0;
+        for (var at = 0; at < one.length; at += 4) {
+          if (one[at] != other[at] || one[at + 2] != other[at + 2]) {
+            apart += 1;
+          }
+        }
+        return apart;
+      }
+
+      testWidgets('🎯is seen beneath the window as a step is, each move of it '
+          'in no frame of the app\'s — and gone, the picture is the one '
+          'before it', (tester) async {
+        aGpu();
+        final (
+          :clock,
+          together: _,
+          :stroke,
+          float: _,
+          seenThrough: _,
+        ) = await aCanvas(tester, home: CanvasViewport());
+        expect(clock.holdsTheAnts, isTrue, reason: 'at rest, beneath');
+        // A step first, for a picture without the line to go back to.
+        stroke.to(2);
+        await tester.pump();
+        final before = seen.last.pixels;
+
+        for (final (nth, at) in const [40.0, 60.0, 90.0].indexed) {
+          clock.ants.areNow(clock, [to(at)]);
+          await tester.idle();
+          expect(seen, hasLength(nth + 2), reason: 'drawn with no frame');
+          expect(tester.binding.hasScheduledFrame, isFalse);
+          final drawn = apart(before, seen.last.pixels);
+          expect(drawn, greaterThan(at ~/ 2));
+          expect(drawn, lessThan(at * 4));
+        }
+
+        clock.ants.marchTo(4);
+        await tester.idle();
+        expect(seen, hasLength(4), reason: 'told of the hand meanwhile');
+        final still = seen.last.pixels;
+        clock.ants.marchTo(6);
+        await tester.idle();
+        expect(seen, hasLength(5), reason: 'it marches on while the hand rests');
+        expect(apart(still, seen.last.pixels), greaterThan(0));
+
+        clock.ants.areNow(clock, const []);
+        await tester.idle();
+        expect(seen, hasLength(6));
+        expect(apart(before, seen.last.pixels), 0);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      });
+
+      testWidgets('🚨is in no picture the app shows itself, and in the first '
+          'seen beneath the window again', (tester) async {
+        aGpu();
+        final (
+          :clock,
+          together: _,
+          :stroke,
+          float: _,
+          :seenThrough,
+        ) = await aCanvas(tester, home: CanvasViewport());
+        stroke.to(2);
+        await tester.pump();
+        var told = 0;
+        clock.addListener(() => told += 1);
+        clock.ants.areNow(clock, [to(90)]);
+        await tester.idle();
+        final lined = seen.length;
+
+        Uint8List theApps() =>
+            shownScreens[texturesIn(tester).single.textureId]!.read();
+        await seenThrough(CanvasViewport(zoom: 1.5));
+        await tester.pump();
+        expect(clock.holdsTheAnts, isFalse, reason: 'the app draws it now');
+        expect(told, greaterThan(0), reason: 'and is told so');
+        final itself = theApps();
+        ScreenAsked.forget();
+        clock.ants.areNow(clock, [to(70)]);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        await tester.idle();
+        await tester.pump();
+        expect(seen, hasLength(lined), reason: 'nothing goes there');
+        expect(ScreenAsked.last, isNull, reason: 'nor is anything drawn');
+        clock.ants.areNow(clock, const []);
+        await seenAnew(tester);
+        expect(apart(itself, theApps()), 0, reason: 'it was in no picture');
+        clock.ants.areNow(clock, [to(70)]);
+
+        await seenThrough(CanvasViewport());
+        await atRest(tester);
+        expect(clock.holdsTheAnts, isTrue);
+        expect(seen.length, greaterThan(lined));
+        final withIt = seen.last.pixels;
+        clock.ants.areNow(clock, const []);
+        await tester.idle();
+        expect(apart(withIt, seen.last.pixels), greaterThan(35));
+      });
+
+      testWidgets('🚨goes to the app where the picture does, the view and all '
+          'over it as they were', (tester) async {
+        aGpu();
+        final (
+          :clock,
+          together: _,
+          stroke: _,
+          float: _,
+          seenThrough: _,
+        ) = await aCanvas(tester, home: CanvasViewport());
+        clock.ants.areNow(clock, [to(90)]);
+        await tester.idle();
+        var told = 0;
+        clock.addListener(() => told += 1);
+        // Moved in the window, the app lays the picture it has: the line is
+        // in that one, and in none it draws itself.
+        slid.value = const Offset(5, 0);
+        await tester.pump();
+        expect(clock.holdsTheAnts, isTrue);
+        expect(told, 0);
+        clock.ants.areNow(clock, [to(70)]);
+        await tester.pump();
+        await tester.pump();
+        expect(clock.holdsTheAnts, isFalse);
+        expect(told, greaterThan(0));
+      });
+
+      testWidgets('is heard by no box that is gone', (tester) async {
+        aGpu();
+        final (
+          :clock,
+          together: _,
+          stroke: _,
+          float: _,
+          :seenThrough,
+        ) = await aCanvas(tester, home: CanvasViewport());
+        // ignore: invalid_use_of_protected_member
+        expect(clock.ants.hasListeners, isTrue, reason: '⛔premise');
+        await seenThrough(CanvasViewport(), stands: false);
+        // ignore: invalid_use_of_protected_member
+        expect(clock.ants.hasListeners, isFalse);
+      });
+
+      testWidgets('🚨that moves between the picture\'s going beneath and the '
+          'frame that lays the hole over it is in the next', (tester) async {
+        aGpu();
+        final (
+          :clock,
+          together: _,
+          stroke: _,
+          float: _,
+          seenThrough: _,
+        ) = await aCanvas(tester, home: CanvasViewport(), lookedThrough: false);
+        // Till the picture up is one drawn to be there, its hole or none.
+        for (var frame = 0; frame < 40 && !clock.holdsTheAnts; frame += 1) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(clock.holdsTheAnts, isTrue, reason: '⛔premise');
+        final bare = seen.last.pixels;
+        clock.ants.areNow(clock, [to(90)]);
+        await tester.idle();
+        await tester.pump();
+        expect(apart(bare, seen.last.pixels), greaterThan(45));
+      });
     });
 
     // 검증/서피스 2026-12-27 (card a-stroke-a-tenth-of-a-second-behind-the-

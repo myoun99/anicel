@@ -11,6 +11,7 @@ import 'layer_link_registry.dart';
 import 'project.dart';
 import 'track.dart';
 import 'track_conte.dart';
+import 'track_id.dart';
 
 /// [project] with every track's conte laid ([trackWithItsConteLaid]) — and
 /// the rows that laying gave the cuts of a 겸용 pair made ONE LAYER.
@@ -29,14 +30,47 @@ import 'track_conte.dart';
 Project projectWithItsContesLaid(
   Project project, {
   required Cut? Function(CutId cutId) settledCut,
+  Project? before,
+}) => projectWithTheRowsGivenLinked(
+  project,
+  laid: projectWithItsTracksLaid(
+    project,
+    settledCut: settledCut,
+    before: before,
+  ),
+);
+
+/// [project] with the contes of its tracks laid: the open timeline's,
+/// always; of the others, the tracks that are not [before]'s — what a
+/// 동기컷 carried into one is its structure's as much as a verb's own
+/// (`projectWithItsSyncedContesLaid`), and what its undo takes out again.
+/// Without [before], none of those.
+Project projectWithItsTracksLaid(
+  Project project, {
+  required Cut? Function(CutId cutId) settledCut,
+  Project? before,
 }) {
-  final tracks = mappedOrSame(
-    project.tracks,
-    (track) => trackWithItsConteLaid(track, settledCut: settledCut),
+  final open = project.tracks;
+  final stood = Set<Track>.identity()
+    ..addAll(before?.tracksOfEveryTimeline ?? const []);
+  return project.withTracksOfEveryTimeline(
+    (tracks) => mappedOrSame(tracks, (track) {
+      if (identical(tracks, open)) {
+        return trackWithItsConteLaid(track, settledCut: settledCut);
+      }
+      return before == null || stood.contains(track)
+          ? track
+          : _carriedIntoLaid(track, before);
+    }),
   );
-  final laid = identical(tracks, project.tracks)
-      ? project
-      : project.copyWith(tracks: tracks);
+}
+
+/// [laid] with the rows laying [project] gave the cuts of a 겸용 pair, or of
+/// a 동기컷, made one layer — and the ones gone since out of their groups.
+Project projectWithTheRowsGivenLinked(
+  Project project, {
+  required Project laid,
+}) {
   final registry = laid.linkRegistry;
   final kept = _withoutGoneFills(laid, registry.groups);
   final made = _groupsOfRowsGiven(laid, conteFillsGiven(project, laid));
@@ -48,6 +82,13 @@ Project projectWithItsContesLaid(
   );
 }
 
+/// [track] of a timeline that is not open, laid against its cuts as they
+/// stood in [before].
+Track _carriedIntoLaid(Track track, Project before) {
+  final was = cutsOfEveryTimelineById(before);
+  return trackWithItsConteLaid(track, settledCut: (cutId) => was[cutId]);
+}
+
 /// The rows the structure gave the cuts between [before] and [after]: each
 /// one [after] holds that the same cut of [before] did not ([isConteFill]).
 Set<LayerId> conteFillsGiven(Project? before, Project? after) {
@@ -56,7 +97,7 @@ Set<LayerId> conteFillsGiven(Project? before, Project? after) {
   }
   final was = cutsOfEveryTimelineById(before);
   final given = <LayerId>{};
-  for (final track in after.tracks) {
+  for (final track in after.tracksOfEveryTimeline) {
     for (final cut in track.cuts) {
       final old = was[cut.id];
       if (identical(old, cut)) {
@@ -76,6 +117,43 @@ Set<LayerId> conteFillsGiven(Project? before, Project? after) {
   return given;
 }
 
+/// The rows [keys] a write left in no cut's conte of a track, which its
+/// structure held as [was] ([conteRowsForgotten]).
+typedef ConteRowsForgotten = ({
+  TrackId trackId,
+  TrackConte was,
+  Set<ConteKey> keys,
+});
+
+/// The rows the structures of [before]'s tracks held and [after]'s hold no
+/// more (rule 3 of [trackWithItsConteLaid]).
+///
+/// The undo that brings such a row back gives the structure what the cuts
+/// do not say of it (`RepositoryStepScope`): how a cut that holds none is
+/// given it ([ConteEntry.kind], [ConteEntry.attachedMode]). ↩️Made anew of
+/// the row that came back, it was given as THAT cut's had been turned: a
+/// synced row let go free, deleted and undone was born free in the next cut
+/// (card a-deleted-conte-row-comes-back-as-it-was-turned, 2027-01-01).
+///
+/// Of every timeline: a 동기컷's conte is laid wherever it stands. ↩️The open
+/// one's alone were told, and the other's row came back made anew.
+List<ConteRowsForgotten> conteRowsForgotten(Project? before, Project? after) {
+  if (before == null || after == null || identical(before, after)) {
+    return const [];
+  }
+  final now = {
+    for (final track in after.tracksOfEveryTimeline) track.id: track.conte,
+  };
+  return [
+    for (final track in before.tracksOfEveryTimeline)
+      if (now[track.id] case final conte? when !identical(conte, track.conte))
+        if ({for (final entry in track.conte.entries) entry.key}
+                .difference({for (final entry in conte.entries) entry.key})
+            case final keys when keys.isNotEmpty)
+          (trackId: track.id, was: track.conte, keys: keys),
+  ];
+}
+
 /// A head the structure PUT ON a row that joined its cut's conte in a
 /// write ([conteHeadsPut]): the row as laid, and the head it wore of its
 /// own.
@@ -86,10 +164,19 @@ typedef ConteHeadPut = ({CutId cutId, Layer laid, ConteHead own});
 /// (I-73), and the undo of the write that made it takes that head off
 /// again (`RepositoryStepScope`).
 ///
+/// An empty folder riding a conte alone is in none yet ([_ridesAlone]).
+/// ↩️It counted as one that was, and went on by the name of another cut's
+/// folder once the row let go in that one was taken back (상담 2027-01-01).
+///
 /// 🗣️F-424 (유저 2026-10-21): 「기존 레이어 콘티레이어 변경하고 언두하면
 /// 색라벨도 돌아오도록」 — the undo gave the kind back, and the row went on
 /// wearing the conte's label and name: no laying takes a head off a row
 /// that has left the conte.
+///
+/// And the heads a 동기컷 carried into a timeline that is not open, off the
+/// track it was linked into: the undo that takes the cut out of that track
+/// leaves nothing to say what the cut wore before (card
+/// a-synced-cuts-conte-row-takes-another-timelines-head, 저장 2027-01-01).
 List<ConteHeadPut> conteHeadsPut(
   Project? before,
   Project written,
@@ -100,6 +187,10 @@ List<ConteHeadPut> conteHeadsPut(
   }
   final was = cutsOfEveryTimelineById(before);
   final wrote = cutsOfEveryTimelineById(written);
+  final open = {
+    for (final track in laid.tracks)
+      for (final cut in track.cuts) cut.id,
+  };
   final put = <ConteHeadPut>[];
   for (final cut in cutsOfEveryTimelineById(laid).values) {
     final own = wrote[cut.id];
@@ -107,12 +198,16 @@ List<ConteHeadPut> conteHeadsPut(
     if (own == null || old == null || identical(own, cut)) {
       continue;
     }
-    final rode = {for (final row in _conteRowsOf(old)) row.id};
+    final base = conteBaseOf(old);
+    final rode = {
+      for (final row in _conteRowsOf(old))
+        if (base == null || !_ridesAlone(row, base)) row.id,
+    };
     for (final row in _conteRowsOf(cut)) {
       final mine = own.layers.byId(row.id);
       // A row the write made goes with its undo, head and all.
       if (mine == null ||
-          rode.contains(row.id) ||
+          (rode.contains(row.id) && open.contains(cut.id)) ||
           old.layers.byId(row.id) == null) {
         continue;
       }
@@ -175,14 +270,16 @@ List<LayerLinkGroup> _withoutGoneFills(
 
 /// The link groups the rows [given] make: the ones given for one row of
 /// the structure to cuts whose contes are one link group, the first cut's
-/// first — the group's canonical member.
+/// first — the group's canonical member. Not of one the table links already,
+/// as the undo of the step that took it away has put it back
+/// (`ProjectRepository.linkRowsAsTheyWere`).
 List<LayerLinkGroup> _groupsOfRowsGiven(Project project, Set<LayerId> given) {
   if (given.isEmpty) {
     return const [];
   }
   final registry = project.linkRegistry;
   final byRow = <String, List<LayerLinkMember>>{};
-  for (final track in project.tracks) {
+  for (final track in project.tracksOfEveryTimeline) {
     for (final cut in track.cuts) {
       final base = conteBaseOf(cut);
       final contes = base == null
@@ -192,7 +289,9 @@ List<LayerLinkGroup> _groupsOfRowsGiven(Project project, Set<LayerId> given) {
         continue;
       }
       for (final layer in cut.layers) {
-        if (layer.conteKey case final key? when given.contains(layer.id)) {
+        if (layer.conteKey case final key?
+            when given.contains(layer.id) &&
+                !registry.isLinked(cutId: cut.id, layerId: layer.id)) {
           (byRow['${contes.id}~${key.value}'] ??= []).add(
             LayerLinkMember(
               trackId: track.id,
@@ -302,7 +401,7 @@ Track trackWithItsConteLaid(
   final cuts = [
     for (final cut in track.cuts)
       if (byId[cut.id] case final group?)
-        _keyedInItsConte(_laidCut(group, structure), group.base)
+        _keyedInItsConte(_laidCut(group, structure), group.base, structure)
       // Laid from this structure already: its conte wears it, and one with
       // no conte holds no key outside one.
       else if (identical(_laidFrom[cut], track.conte))
@@ -318,6 +417,11 @@ Track trackWithItsConteLaid(
       cuts.indexed.any((entry) => !identical(entry.$2, track.cuts[entry.$1]));
   return changed ? track.copyWith(conte: laid, cuts: cuts) : track;
 }
+
+/// Whether [row] of the group of the conte [base] is no row of its structure:
+/// an empty folder, hung on it by itself (F-139).
+bool _ridesAlone(Layer row, Layer base) =>
+    row.conteKey == null && row.id != base.id;
 
 /// Whether a cut of [track] has a conte to wear its structure — or it has
 /// none to wear.
@@ -360,12 +464,18 @@ final Expando<TrackConte> _laidFrom = Expando('F-343 laid from');
 /// a step mounted on the conte, a cut whose conte a step made of a row: the
 /// undo that takes them out leaves the cut as it was before, key and all.
 /// [cut] itself when no such row is in it; [base] is its conte, or null.
-Cut _keyedInItsConte(Cut cut, Layer? base) {
+///
+/// And none in it naming one the [structure] let go of: an empty folder may
+/// ride the conte by itself (F-139), and is no row of the structure.
+Cut _keyedInItsConte(Cut cut, Layer? base, [_Structure? structure]) {
   final riding = base == null
       ? const <LayerId>{}
       : {for (final row in attachedGroupMembers(base.id, cut.layers)) row.id};
-  bool stale(Layer layer) =>
-      layer.conteKey != null && !riding.contains(layer.id);
+  bool stale(Layer layer) => switch (layer.conteKey) {
+    final key? =>
+      !riding.contains(layer.id) || !structure!.entries.containsKey(key),
+    null => false,
+  };
   if (!cut.layers.any(stale)) {
     return cut;
   }
@@ -841,8 +951,8 @@ bool _sameOrder(List<ConteKey?> a, List<ConteKey?> b) =>
 ///
 /// A member whose row the structure forgot is a 공정 folder left filing
 /// nothing (rule 3): the one the structure gave the cut goes, and one of
-/// the cut's own stands over the group, out of it — an empty folder is not
-/// one of its rows.
+/// the cut's own — or hung on the conte by hand, whoever gave it — stands
+/// over the group, out of it — an empty folder is not one of its rows.
 Cut _laidCut(_GroupOf group, _Structure structure) {
   final cut = group.cut;
   final base = group.base!;
@@ -856,10 +966,10 @@ Cut _laidCut(_GroupOf group, _Structure structure) {
     for (final layer in layers)
       if (!byId.containsKey(layer.id)) layer,
   ];
-  final outside = {for (final layer in others) layer.id};
+  final taken = {for (final layer in layers) layer.id};
   final idOf = {
     for (final key in structure.order.nonNulls)
-      key: mine[key] ?? _freeFillId(key, cut.id, outside),
+      key: mine[key] ?? _freeFillId(key, cut.id, taken),
   };
   final baseIndex = structure.order.indexOf(null);
   final run = [
@@ -888,10 +998,12 @@ Cut _laidCut(_GroupOf group, _Structure structure) {
       .take(layers.indexOf(base))
       .where((layer) => !byId.containsKey(layer.id))
       .length;
+  final out = _foldersSteppingOut(group, mine, base);
   final laid = [
     ...others.take(under),
+    ...out.below,
     ...run,
-    ..._foldersSteppingOut(group, mine, base),
+    ...out.above,
     ...others.skip(under),
   ];
   final same =
@@ -903,7 +1015,15 @@ Cut _laidCut(_GroupOf group, _Structure structure) {
 /// [group]'s own folders whose rows the structure forgot, stepping out of
 /// the group — each still filed in another of them, or else where the
 /// conte is.
-List<Layer> _foldersSteppingOut(
+///
+/// One the structure gave is the cut's own once it rides the conte by itself
+/// (F-139): no laying hangs a folder so. ↩️It was taken away as it was let go
+/// on the conte, and the undo had nothing to take off (2027-01-01).
+///
+/// Such a one stands on the side of the conte it rides, and any other over
+/// the group. ↩️All stood over it: one let go under the conte said it was
+/// under, and stood over (2027-01-01).
+({List<Layer> below, List<Layer> above}) _foldersSteppingOut(
   _GroupOf group,
   Map<ConteKey, LayerId> mine,
   Layer base,
@@ -913,21 +1033,32 @@ List<Layer> _foldersSteppingOut(
     for (final member in group.members)
       if (!identical(member, base) &&
           !kept.contains(member.id) &&
-          !isConteFill(member))
+          (!isConteFill(member) || member.attachedToLayerId != null))
         member,
   ];
-  final outIds = {for (final member in out) member.id};
-  return [
-    for (final member in out)
-      if (outIds.contains(member.folderId) || member.folderId == base.folderId)
+  final byId = {for (final member in out) member.id: member};
+  bool ridesBelow(Layer member) => switch (byId[member.folderId]) {
+    final outer? => ridesBelow(outer),
+    null =>
+      member.attachedToLayerId == base.id &&
+          member.attachedPlacement == AttachedPlacement.below,
+  };
+  List<Layer> filed(bool Function(Layer member) here) => [
+    for (final member in out.where(here))
+      if (byId.containsKey(member.folderId) ||
+          member.folderId == base.folderId)
         member
       else
         member.copyWith(folderId: base.folderId),
   ];
+  return (
+    below: filed(ridesBelow),
+    above: filed((member) => !ridesBelow(member)),
+  );
 }
 
-/// [conteFillId], or — where a row of [cutId] outside its conte has that
-/// id already — the first of it with a turn after it that none has.
+/// [conteFillId], or — where another row of [cutId] has that id already —
+/// the first of it with a turn after it that none has.
 LayerId _freeFillId(ConteKey key, CutId cutId, Set<LayerId> taken) {
   final id = conteFillId(key, cutId);
   if (!taken.contains(id)) {
@@ -948,21 +1079,26 @@ typedef _Stand = ({Layer base, AttachedPlacement side, LayerId? folderId});
 /// [row] standing as [entry]'s row of a cut's conte, where [stand] puts it:
 /// its key, its head, its side of the conte and its folder — [row] itself
 /// when it stands so already.
+///
+/// A folder need not ride the conte to be of its group, and one that does
+/// takes its side as the rows do. ↩️It kept its own, and said it was over
+/// the conte once another cut had put it under (2027-01-01).
 Layer _worn(Layer row, ConteEntry entry, _Stand stand) {
   final (:base, :side, :folderId) = stand;
-  final rides = !entry.isFolder;
+  final ridesOn = entry.isFolder ? row.attachedToLayerId : base.id;
+  final placement = ridesOn == null ? row.attachedPlacement : side;
   final stands =
       row.conteKey == entry.key &&
       row.folderId == folderId &&
-      (!rides ||
-          (row.attachedToLayerId == base.id && row.attachedPlacement == side));
+      row.attachedToLayerId == ridesOn &&
+      row.attachedPlacement == placement;
   final placed = stands
       ? row
       : row.copyWith(
           conteKey: entry.key,
           folderId: folderId,
-          attachedToLayerId: rides ? base.id : row.attachedToLayerId,
-          attachedPlacement: rides ? side : row.attachedPlacement,
+          attachedToLayerId: ridesOn,
+          attachedPlacement: placement,
         );
   return entry.head.wornBy(placed);
 }

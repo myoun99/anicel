@@ -47,6 +47,8 @@ class CelTextToolLayer extends StatefulWidget {
     required this.cel,
     required this.onPressNeedsCel,
     this.markMakesItsOwnCel,
+    this.seatAt,
+    this.onTakenUp,
     required this.onDragActive,
     required this.wearsItsCursor,
     this.oneFingerAction,
@@ -71,6 +73,15 @@ class CelTextToolLayer extends StatefulWidget {
   /// markMakesItsOwnCel`): the press then asks as it does where there is
   /// none.
   final bool Function()? markMakesItsOwnCel;
+
+  /// The cel a press at a point of this layer is on, over content that is
+  /// not one cel, and where it lies — null where it is on none. [cel] and
+  /// [stage] are what the last press was answered.
+  final ({CelTextCel cel, CelTextStage stage})? Function(Offset local)? seatAt;
+
+  /// A press is this layer's: the tool is the hand the app's text verbs
+  /// reach.
+  final VoidCallback? onTakenUp;
 
   /// A press began or ended: the panel holds its pans and zooms meanwhile.
   final ValueChanged<bool> onDragActive;
@@ -157,7 +168,8 @@ class _CelTextToolLayerState extends State<CelTextToolLayer> {
   void _celChanged() {
     final awaited = _textAwaitingCel;
     _textAwaitingCel = null;
-    if (_following?.scene.cel != null) {
+    final followed = _following?.scene.cel;
+    if (followed != null && followed.key != widget.cel?.key) {
       // The press in flight was on the cel that left. ⚠️Not the press that
       // ASKED for a cel, which went down on none: that one goes on, and
       // its text begins on the cel that came ([_beginText]).
@@ -169,7 +181,10 @@ class _CelTextToolLayerState extends State<CelTextToolLayer> {
       if (!mounted) {
         return;
       }
-      _tool.confirm();
+      // A press on content that is not one cel took its text already.
+      if (_tool.session?.key != widget.cel?.key) {
+        _tool.confirm();
+      }
       if (awaited != null && widget.cel != null) {
         // The press that made this cel came up before it was here.
         _beginText(
@@ -183,13 +198,16 @@ class _CelTextToolLayerState extends State<CelTextToolLayer> {
 
   /// A press on nothing came up: its text begins on the cel under the tool
   /// — or, where the press made that cel and it is not here yet, when it
-  /// comes ([_celChanged]).
+  /// comes ([_celChanged]). [on] is the cel the press went down on, where
+  /// it was on one: a press that took another can come up before the frame
+  /// that hands it down.
   void _beginText(
     CanvasPoint anchor, {
+    CelTextCel? on,
     double? wrapWidth,
     double? minHeight,
   }) {
-    final cel = widget.cel;
+    final cel = on ?? widget.cel;
     if (cel == null || cel.key == _gaveWay) {
       _textAwaitingCel = (
         anchor: anchor,
@@ -339,14 +357,20 @@ class _CelTextToolLayerState extends State<CelTextToolLayer> {
     if (!_takesPress(event)) {
       return;
     }
-    final artwork = widget.stage.artworkAt(event.localPosition);
+    widget.onTakenUp?.call();
+    final seat = widget.seatAt?.call(event.localPosition);
+    if (seat == null && widget.seatAt != null) {
+      return;
+    }
+    final stage = seat?.stage ?? widget.stage;
+    final artwork = stage.artworkAt(event.localPosition);
     if (artwork == null) {
       return;
     }
     // A held cel that gives way to the press's own is none to set on
     // (I-113): the press asks as it does where there is none.
     final givesWay = widget.markMakesItsOwnCel?.call() ?? false;
-    final cel = givesWay ? null : widget.cel;
+    final cel = givesWay ? null : seat?.cel ?? widget.cel;
     if (cel == null) {
       // Nothing to set a text on: ask for a cel, as a stroke's press does
       // (`_BrushEditCelPress`). The press then goes on as the press on
@@ -362,10 +386,15 @@ class _CelTextToolLayerState extends State<CelTextToolLayer> {
     }
     final scene = CelTextScene(
       tool: _tool,
-      stage: widget.stage,
+      stage: stage,
       cel: cel,
       onTraced: (box) => setState(() => _tracedBox = box),
-      onBegin: _beginText,
+      onBegin: (anchor, {wrapWidth, minHeight}) => _beginText(
+        anchor,
+        on: cel,
+        wrapWidth: wrapWidth,
+        minHeight: minHeight,
+      ),
     );
     final press = celTextPressAt(scene, event, artwork);
     if (press == null) {
@@ -384,8 +413,11 @@ class _CelTextToolLayerState extends State<CelTextToolLayer> {
     if (following == null || following.press.pointer != event.pointer) {
       return;
     }
+    final stage = widget.seatAt == null
+        ? widget.stage
+        : following.scene.stage;
     for (final point in PenPath.eventsOf(event)) {
-      final artwork = widget.stage.artworkAt(point.localPosition);
+      final artwork = stage.artworkAt(point.localPosition);
       if (artwork != null) {
         following.press.moveTo(following.scene, point.localPosition, artwork);
       }

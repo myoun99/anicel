@@ -8,6 +8,7 @@ import '../../../models/camera_instruction.dart';
 import '../../../models/cel_bank_lanes.dart';
 import '../../../models/cel_rekey.dart';
 import '../../../models/drawing_block_move.dart';
+import '../../../models/frame_id.dart';
 import '../../../models/key_range_move.dart';
 import '../../../models/layer.dart';
 import '../../../models/layer_folder.dart' show LayerFolderIndex;
@@ -24,6 +25,7 @@ import '../../../models/track_frame_range.dart';
 import '../../../models/track_id.dart';
 import '../../../models/track_projection_row.dart' show projectedRowOf;
 import '../../../services/command.dart';
+import '../../../services/commands/link_mirror.dart' show celNamesBeside;
 import '../../../services/commands/track_transition_commands.dart';
 import '../../../services/commands/update_cut_durations_command.dart';
 import '../../../services/commands/update_layer_timeline_command.dart';
@@ -661,10 +663,7 @@ class FrameRangeMoveDrag {
     grabbedRow: grabLayerId,
     grabbedFrame: grabFrame,
     movesBlocks: (row) => roles.retime.blockMoveEligible(row.id),
-    write: (moves) => switch (roles.project.activeCutOrNull) {
-      final cut? => roles.blockMove.pictureMoveCommand(cut, moves),
-      null => null,
-    },
+    write: roles.blockMove.pictureMoveCommand,
   );
 
   /// [span]'s key sources ([_castKeySources]) — and F-311: a folder row of
@@ -1235,6 +1234,7 @@ class FrameRangeMoveDrag {
           sourceLayer.id,
         ),
         landing: _swapsOn(targetLayer.id),
+        namer: _calledElsewhere,
         cutFrameCount: _project.activeCutFrameCount,
       );
       final lanes = plan == null ? null : _lanesShiftedBy(frameDelta);
@@ -1275,15 +1275,23 @@ class FrameRangeMoveDrag {
     return false;
   }
 
-  /// The display-ordered lattice of move-eligible DRAWING rows — the rows a
-  /// multi-row rigid shift can travel across (all one section).
+  /// Whether [id]'s blocks change rows, and a row's land on it: a row whose
+  /// blocks move ([RetimeLaw.blockMoveEligible]), but one that shows a file —
+  /// its block is its file's, slides along its own row, and trades with no
+  /// other ([PictureTradeScope.traded], where the law's reason is).
+  bool _changesRows(LayerId id) =>
+      _retime.blockMoveEligible(id) &&
+      _project.layerById(id)?.mediaReference == null;
+
+  /// The display-ordered lattice of DRAWING rows whose blocks change rows —
+  /// the rows a multi-row rigid shift can travel across (all one section).
   List<Layer> _blockMoveLattice() {
     final ordered = sectionedLayerOrder(
       _project.activeCutOrNull?.layers ?? const [],
     );
     return [
       for (final layer in ordered)
-        if (_retime.blockMoveEligible(layer.id)) layer,
+        if (_changesRows(layer.id)) layer,
     ];
   }
 
@@ -1380,30 +1388,59 @@ class FrameRangeMoveDrag {
     if (rowDelta == null) {
       return hop.holds;
     }
-    final landing = _planMultiRowLanding(step, frameDelta, rowDelta);
-    if (landing == null) {
-      return true;
-    }
-    if (landing.plan == null && landing.sePlan == null) {
-      return false; // Nothing to carry — the plain slide owns the step.
-    }
     // R27 #8: the frame-axis riders shift with the same frame delta. A
     // rider that cannot shift voids the move like any other passenger.
     // A PURE row hop (frameDelta 0) moves no frames, so the riders simply
     // hold — the shifters answer null for "nothing to shift" (the R28 #5
     // conflation) and reading that as "blocked" killed every vertical
     // step of a mixed span.
+    //
+    // 🚨They go FIRST: a row a folder row holds rides along its own frames
+    // (F-311) and may be the row a block hops onto, which then lands on it
+    // as it has slid. ↩️The two were worked out apart and each wrote the
+    // row whole, the slide last: the block that had landed there was on no
+    // row, and its drawing gone with the next save (01-01).
     final riders = frameDelta == 0
         ? noRiders
         : _shiftFrameAxisRiders(selection, frameDelta);
     if (riders == null) {
       return true;
     }
+    final landing = _planMultiRowLanding(
+      step,
+      frameDelta,
+      rowDelta,
+      slid: riders.blockRiders,
+    );
+    if (landing == null) {
+      return true;
+    }
+    if (landing.plan == null && landing.sePlan == null) {
+      return false; // Nothing to carry — the plain slide owns the step.
+    }
     // A valid rigid landing supersedes the slide / row-change plans.
-    _publishMultiRowMovePreview(landing.plan, landing.sePlan, riders);
+    _publishMultiRowMovePreview(
+      landing.plan,
+      landing.sePlan,
+      _ridersNotLandedOn(riders, landing.plan),
+    );
     _landMultiRowOutline(step, targetLayerId, frameDelta, rowDelta);
     return true;
   }
+
+  /// [riders] without the rows [plan] lays, which has them as they slid
+  /// ([_planMultiRowLanding]): each row is written once.
+  static FrameAxisRiders _ridersNotLandedOn(
+    FrameAxisRiders riders,
+    MultiRowRangeMovePlan? plan,
+  ) => (
+    lanes: riders.lanes,
+    instructions: riders.instructions,
+    blockRiders: {
+      for (final MapEntry(key: row, value: slid) in riders.blockRiders.entries)
+        if (plan == null || !plan.layersAfter.containsKey(row)) row: slid,
+    },
+  );
 
   /// The outline rides the rigid shift to the target rows (rows that
   /// carried nothing — off the lattice or shifted off it — drop out of
@@ -1489,7 +1526,7 @@ class FrameRangeMoveDrag {
   /// Which [HopCast] the row [id] is for this hop, given whether a row
   /// [carriesBlockInRange].
   HopCast _castRowForHop(LayerId id, bool Function(Layer) carriesBlockInRange) {
-    if (_retime.blockMoveEligible(id)) {
+    if (_changesRows(id)) {
       final layer = _project.layerById(id);
       return layer != null && carriesBlockInRange(layer)
           ? HopCast.drawingSource
@@ -1595,20 +1632,29 @@ class FrameRangeMoveDrag {
 
   /// The rigid landing's plans — the drawing rows' plan and the SE
   /// passengers' pairs — or null when a row cannot land, which HOLDS the
-  /// last valid preview (R23 #10).
+  /// last valid preview (R23 #10). The rows of [slid], which ride along
+  /// their own frames in the same step, are landed on as they are there.
   ({MultiRowRangeMovePlan? plan, MultiRowRangeMovePlan? sePlan})?
-  _planMultiRowLanding(MultiRowStep step, int frameDelta, int rowDelta) {
+  _planMultiRowLanding(
+    MultiRowStep step,
+    int frameDelta,
+    int rowDelta, {
+    required Map<LayerId, Layer> slid,
+  }) {
     final selection = step.selection;
     MultiRowRangeMovePlan? plan;
     if (step.cast.drawingSourceIds.isNotEmpty) {
       plan = planMultiRowRangeMove(
-        orderedLayers: step.lattices.lattice,
+        orderedLayers: [
+          for (final row in step.lattices.lattice) slid[row.id] ?? row,
+        ],
         sourceLayerIds: selection.spanLayerIds,
         rangeStartIndex: selection.startIndex,
         rangeEndIndexExclusive: selection.endIndexExclusive,
         frameDelta: frameDelta,
         rowDelta: rowDelta,
         bankOf: _controllers.timelineController.bankLanesOf,
+        namer: _calledElsewhere,
       );
       if (plan == null) {
         // An illegal rigid landing HOLDS the last valid preview (R23 #10).
@@ -2061,7 +2107,12 @@ class FrameRangeMoveDrag {
   bool _stepIsTheTrades(int frameDelta, LayerId? targetLayerId) {
     final trade = _tradeOf(frameDelta, targetLayerId);
     if (trade != null) {
-      _publishPictureTrade(trade, landedOn: targetLayerId!);
+      // One that cannot be written — a cel would give its picture to two, or
+      // no canvas stands yet to write by — HOLDS: the hand asks for a trade,
+      // and its blocks slide nowhere.
+      if (_tradeCommand(trade.moves) != null) {
+        _publishPictureTrade(trade, landedOn: targetLayerId!);
+      }
       return true;
     }
     if (_refuseUntraded == null) {
@@ -2095,6 +2146,12 @@ class FrameRangeMoveDrag {
     return tradesTogether(trades);
   }
 
+  /// The one write of [moves], every cut's of the band's: its scopes that
+  /// give pictures are written by one door ([PictureTradeScope.write]).
+  Command? _tradeCommand(List<CelPictureMove> moves) => _tradeScopes
+      .firstWhere((scope) => scope.holds(moves.first.fromRow))
+      .write(moves);
+
   /// Publishes [trade]: no row changes, so none is previewed — a cel a
   /// picture goes to reads it where it still is
   /// ([BlockMoveDragPreview.picturesMoved]) — and the selection follows the
@@ -2125,6 +2182,22 @@ class FrameRangeMoveDrag {
     );
   }
 
+  /// What this drag calls a cel of [from] on another row ([CelNamer]) — the
+  /// same at every step of the hand.
+  FrameId _calledElsewhere(LayerId from, FrameId cel) {
+    final beside = _namesBeside[from] ??= celNamesBeside(
+      _project.repository.requireProject(),
+      cutId: _project.requireActiveCut.id,
+      layerId: from,
+    );
+    return beside.contains(cel)
+        ? _names[(from, cel)] ??= FrameId.minted()
+        : cel;
+  }
+
+  final _namesBeside = <LayerId, Set<FrameId>>{};
+  final _names = <(LayerId, FrameId), FrameId>{};
+
   /// [source]'s span [frameDelta] frames along, onto [target], the row it
   /// may land on ([_singleRowMoveTarget]) — null where it lands nowhere.
   DrawingBlockMovePlan? _singleRowPlan(
@@ -2144,18 +2217,20 @@ class FrameRangeMoveDrag {
       frameDelta: frameDelta,
       sourceBank: _controllers.timelineController.bankLanesOf(source.id),
       landing: _swapsOn(target.id),
+      namer: _calledElsewhere,
       heldAt: _heldFrameOn(source.id),
       cutFrameCount: _project.activeCutFrameCount,
     );
   }
 
   /// The row a single-row range move lands on: [source] itself, or the
-  /// row [targetLayerId] names when it is move-eligible and in the same
-  /// section — else none, and the step has no plan.
+  /// row [targetLayerId] names when blocks change rows on both
+  /// ([_changesRows]) and it is in the same section — else none, and the
+  /// step has no plan.
   Layer? _singleRowMoveTarget(Layer source, LayerId? targetLayerId) {
     Layer? target = source;
     if (targetLayerId != null && targetLayerId != source.id) {
-      target = _retime.blockMoveEligible(targetLayerId)
+      target = _changesRows(source.id) && _changesRows(targetLayerId)
           ? _project.layerById(targetLayerId)
           : null;
       // Cross-row drops stay within the SAME SECTION (UI-R20 #2 P3b-3:
@@ -2629,19 +2704,7 @@ class FrameRangeMoveDrag {
     List<CelPictureMove> moves,
     TimelineFrameRangeSelection? landedSelection,
   ) {
-    final left = [...moves];
-    final lands = <Command>[];
-    for (final scope in _tradeScopes) {
-      final mine = [
-        for (final move in left)
-          if (scope.holds(move.fromRow)) move,
-      ];
-      left.removeWhere(mine.contains);
-      if (mine.isNotEmpty) {
-        lands.addAll([?scope.write(mine)]);
-      }
-    }
-    _landStandingOnTheAnchor(lands, landedSelection);
+    _landStandingOnTheAnchor([?_tradeCommand(moves)], landedSelection);
   }
 
   void _commitMultiSourceMove(
@@ -2768,7 +2831,7 @@ class FrameRangeMoveDrag {
     commands.addAll(_multiRowLayerCommands(multiRowPlan));
     commands.addAll(_riderCommands());
     if (cut != null && (multiRowPlan?.rekeys.isNotEmpty ?? false)) {
-      commands.add(_blockMove.celRekeyCommand(cut, multiRowPlan!.rekeys));
+      commands.addAll(_blockMove.celCarryCommands(cut, multiRowPlan!.rekeys));
     }
     _landStandingOnTheAnchor(commands, landedSelection);
   }

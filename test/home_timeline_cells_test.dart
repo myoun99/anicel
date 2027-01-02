@@ -80,7 +80,7 @@ void main() {
       'drawing start',
     );
     expect(
-      find.named('timeline-row-cells-default-layer-2'),
+      find.namedWhere((name) => name.startsWith('timeline-row-cells-row-')),
       findsNothing,
     );
     // One comma: the empty run starts on frame 2. Paper-sheet style, only
@@ -314,6 +314,7 @@ void main() {
     (WidgetTester tester) async {
       await tester.pumpWidget(const AnicelApp());
       await addLayer(tester);
+      final added = activeRowId(tester);
       await tapHomeTimelineCell(
         tester,
         const ValueKey<String>('timeline-cell-default-layer-1-0'),
@@ -330,8 +331,8 @@ void main() {
 
       expectCellMark('default-layer-1', 0, unnamedDrawingMark);
       // B keeps the one cel it was born with (I-138) — the press wrote A.
-      expectCellMark('default-layer-2', 0, unnamedDrawingMark);
-      expectCellText('default-layer-2', 1, 'X');
+      expectCellMark(added, 0, unnamedDrawingMark);
+      expectCellText(added, 1, 'X');
       expect(anyCellSemanticsLabel('default-layer-1', 'drawing start'), isTrue);
       expect(
         anyCellSemanticsLabel('default-layer-1', 'inbetween mark 2'),

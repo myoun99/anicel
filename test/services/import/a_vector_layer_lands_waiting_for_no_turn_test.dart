@@ -38,6 +38,7 @@ void main() {
       CanvasSize(width: 256, height: 128),
       PasteboardReach.none,
     ),
+    alpha: 0.5,
     tileSize: 128,
   );
 
@@ -62,14 +63,13 @@ void main() {
     );
   }
 
-  /// The bytes of the layer's tiles, drawn through its mask.
+  /// The bytes of the layer's tiles, drawn through its alpha and its mask.
   Future<Map<TileCoord, Uint8List>> drawn() async {
     final (:tiles, unread: _) = await clipVectorTiles(
       [
         vectorStrokeBytes(
           [(20, 40, 1), (230, 90, 1)],
           colour: (200, 40, 10),
-          opacity: 0.5,
           radius: 9,
         ),
       ],

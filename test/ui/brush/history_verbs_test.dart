@@ -6,6 +6,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/services/command.dart' show Command;
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/canvas_traces.dart';
+import 'package:anicel/src/ui/brush/selection_in_hand.dart';
 import 'package:anicel/src/ui/brush/cel_text_commands.dart';
 import 'package:anicel/src/ui/brush/history_verbs.dart';
 import 'package:anicel/src/ui/canvas/selection_drag.dart' show TurningShape;
@@ -31,13 +32,13 @@ void main() {
       canvas.dispose();
     });
     final verbs = HistoryVerbs(
-      selection: canvas,
+      selection: SelectionInHand(canvas),
       traces: CanvasTraces([canvas, viewer]),
       text: text,
       session: session,
       contactIsDown: () => false,
       behindTheWaitWindow: (_, step) async => step(),
-      pastAnUnreadPicture: (take) => take(),
+      pastAnUnreadPicture: (take, {required undo}) => take(),
     );
     // What the fixtures had on its way is told before anything is listened
     // for: a channel tells on a microtask.
@@ -76,13 +77,13 @@ void main() {
         landPendingMoveThen: (then) => landed = then,
       );
       final verbs = HistoryVerbs(
-        selection: canvas,
+        selection: SelectionInHand(canvas),
         traces: CanvasTraces([canvas]),
         text: text,
         session: session,
         contactIsDown: () => false,
         behindTheWaitWindow: (_, step) async => step(),
-        pastAnUnreadPicture: (take) => take(),
+        pastAnUnreadPicture: (take, {required undo}) => take(),
       );
       final history = session.historyManager;
       history.execute(_Mark());
@@ -124,13 +125,13 @@ void main() {
       canvas.dispose();
     });
     final verbs = HistoryVerbs(
-      selection: canvas,
+      selection: SelectionInHand(canvas),
       traces: CanvasTraces([canvas]),
       text: text,
       session: session,
       contactIsDown: () => false,
       behindTheWaitWindow: (_, step) async => step(),
-      pastAnUnreadPicture: (take) => take(),
+      pastAnUnreadPicture: (take, {required undo}) => take(),
     );
     final history = session.historyManager..execute(_Mark());
     canvas.holdTurningShape(

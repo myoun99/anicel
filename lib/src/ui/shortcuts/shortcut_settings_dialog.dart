@@ -2153,9 +2153,8 @@ class _ActionRow extends StatelessWidget {
         items: [
           (
             icon:
-                definition.icon ??
-                editorActionIcon(definition.id) ??
-                Icons.keyboard_outlined,
+                editorActionFaceOf(definition) ??
+                const Icon(Icons.keyboard_outlined),
             label: actionLabelOf(definition),
           ),
         ],

@@ -3,7 +3,8 @@ import 'dart:ui' as ui;
 
 import '../../core/turns.dart';
 import '../media/codec_walk.dart';
-import '../media/colour_profile.dart' show readsTheColoursOf, startsLikeJpeg;
+import '../media/colour_profile.dart' show readsTheColoursOf;
+import '../media/jpeg_head.dart' show startsLikeJpeg;
 import '../media/image_viewer_document.dart' show ImageViewerDocument;
 import '../media/package_picture.dart'
     show byEngineElsePackage, packagePictureFacts;

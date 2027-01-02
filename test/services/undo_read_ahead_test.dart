@@ -204,7 +204,7 @@ void main() {
           isA<CelUnreadableNow>()
               .having((miss) => miss.cel, 'cel', key)
               .having((miss) => miss.why, 'why', CelReadMiss.gone)
-              .having((miss) => miss.keptIn, 'kept in', CelKeptIn.runsRoom),
+              .having((miss) => miss.keptIn, 'kept in', CelKeptIn.history),
         ),
       );
       expect(parked.isParked, isTrue);
@@ -390,7 +390,7 @@ void main() {
           throwsA(
             isA<CelUnreadableNow>()
                 .having((miss) => miss.cel, 'cel', key)
-                .having((miss) => miss.keptIn, 'kept in', CelKeptIn.runsRoom),
+                .having((miss) => miss.keptIn, 'kept in', CelKeptIn.history),
           ),
         );
         expect((history.undoCount, history.redoCount), stacks);

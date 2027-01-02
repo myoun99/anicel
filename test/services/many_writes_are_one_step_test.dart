@@ -24,6 +24,19 @@ class _Write implements Command {
   void undo() => log.add('undo $name');
 }
 
+/// One that throws where it is taken, or taken back.
+class _Refuses extends _Write {
+  _Refuses(super.log, super.name, {this.undone = false});
+
+  final bool undone;
+
+  @override
+  void execute() => undone ? super.execute() : throw StateError(name);
+
+  @override
+  void undo() => undone ? throw StateError(name) : super.undo();
+}
+
 /// One that has put its before away till it is taken back.
 class _Parked extends _Write implements ParkableCommand {
   _Parked(super.log, super.name);
@@ -61,6 +74,35 @@ void main() {
     expect(history.undoCount, 1);
     history.undo();
     expect(log, ['do a', 'undo a']);
+  });
+
+  test('🚨a write that throws takes back the ones before it, last first, and '
+      'nothing is filed', () {
+    final log = <String>[];
+    final history = HistoryManager();
+    expect(
+      () => history.executeAsOneStep('four', [
+        _Write(log, 'a'),
+        _Write(log, 'b'),
+        _Refuses(log, 'c'),
+        _Write(log, 'd'),
+      ]),
+      throwsStateError,
+    );
+    expect(log, ['do a', 'do b', 'undo b', 'undo a']);
+    expect(history.undoCount, 0);
+  });
+
+  test('and an undo that throws has the step stand as it was', () {
+    final log = <String>[];
+    final step = oneStepOf('three', [
+      _Write(log, 'a'),
+      _Refuses(log, 'b', undone: true),
+      _Write(log, 'c'),
+    ])!..execute();
+    log.clear();
+    expect(step.undo, throwsStateError);
+    expect(log, ['undo c', 'do c']);
   });
 
   test('several writes run in order and come back as ONE undo, in '

@@ -4,7 +4,7 @@ import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart'
-    show canTurnInto, layerKindHolds;
+    show layerKindHolds;
 import '../../models/layer_mark.dart';
 import '../../models/media_asset.dart';
 import '../../models/media_reference.dart';
@@ -13,6 +13,7 @@ import '../../models/project.dart';
 import '../../models/revise_letters.dart';
 import '../../models/se_take_placement.dart' show placedSoundBlockOf;
 import '../../models/timeline_exposure.dart';
+import '../commands/update_layer_kind_command.dart' show rowCanTurnInto;
 import '../import/placed_names.dart';
 import '../import/raster_cel_import.dart' show fitPose;
 import '../project_lookup.dart'
@@ -148,7 +149,7 @@ final class MediaSyncPlace {
   final LayerKind? kind;
 
   /// Whether the row can turn into [placed]'s kind — the type button's
-  /// answer ([canTurnInto]): the sync switches a row's kind as that button
+  /// answer ([rowCanTurnInto]): the sync switches a row's kind as that button
   /// does (Q8 same-switch), the rows riding it with it (F-708).
   /// ↩️It held how many cels the row's bank held, and asked
   /// [layerKindHolds] of that count alone — of no rider, and of a link
@@ -299,10 +300,11 @@ MediaSyncPlace? _rowPlaceOf(
       placed.fit,
     ),
     kind: _kindSetIn(row, entry) ? row.kind : null,
-    turnsIntoThePlacedKind: canTurnInto(
-      row,
-      placed.kind,
-      cut: requireCut(project, use.cutId),
+    turnsIntoThePlacedKind: rowCanTurnInto(
+      project,
+      cutId: use.cutId,
+      layerId: use.layerId,
+      kind: placed.kind,
     ),
     layerName: row.name,
   );

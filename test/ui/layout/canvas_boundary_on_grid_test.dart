@@ -276,8 +276,12 @@ void main() {
         tester.view.physicalSize = Size(800 * ratio, 600 * ratio);
         addTearDown(tester.view.reset);
 
-        final dragging = ValueNotifier<EditorPanelTabDragData?>(
-          const EditorPanelTabDragData(tabId: 't', fromGroupId: 'elsewhere'),
+        final dragging = ValueNotifier<PanelsInHand?>(
+          const PanelsInHand(
+            tabIds: ['t'],
+            front: 't',
+            fromGroupId: 'elsewhere',
+          ),
         );
         addTearDown(dragging.dispose);
 
@@ -289,8 +293,8 @@ void main() {
               child: EditorDockDropZone(
                 dockId: 'probe',
                 axis: Axis.vertical,
-                draggingTab: dragging,
-                canAcceptTab: (_) => true,
+                inHand: dragging,
+                canAccept: (_) => true,
                 onDropped: (_) {},
               ),
             ),

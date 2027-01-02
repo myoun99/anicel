@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
@@ -13,10 +14,11 @@ import 'package:anicel/src/models/timesheet_ink_keys.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
-import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart' show SheetInkStrokes;
+import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_words_in.dart';
 
 const _cutId = CutId('cut-1');
 
@@ -238,6 +240,7 @@ void main() {
                   strokeActive: strokeActive,
                   strokes: strokes,
                   anEditMayBegin: null,
+                  words: timesheetWordsIn(AppLanguage.ja),
                 ),
               ),
             ),

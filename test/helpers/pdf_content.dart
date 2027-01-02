@@ -20,7 +20,8 @@ Iterable<List<String>> _streamTokens(Uint8List pdf) =>
 /// map's text, a page's operators — each a byte a letter.
 Iterable<String> pdfStreams(Uint8List pdf) => _streamContents(pdf);
 
-/// Every deflated stream's content, inflated.
+/// Every deflated stream's content, inflated — and the content of one kept
+/// as it is, which a page of a few words is: deflated it is no smaller.
 Iterable<String> _streamContents(Uint8List pdf) sync* {
   final text = latin1.decode(pdf);
   for (final start in RegExp('(?<!end)stream\r?\n').allMatches(text)) {
@@ -31,6 +32,14 @@ Iterable<String> _streamContents(Uint8List pdf) sync* {
     final body = text
         .substring(start.end, end)
         .replaceFirst(RegExp('\r?\n\$'), '');
+    final dictionary = text.substring(
+      text.lastIndexOf(' obj', start.start),
+      start.start,
+    );
+    if (!dictionary.contains('/Filter')) {
+      yield body;
+      continue;
+    }
     try {
       yield latin1.decode(ZLibDecoder().convert(latin1.encode(body)));
     } on FormatException {
@@ -120,6 +129,19 @@ PressedPicture pdfPictureIn(Uint8List pdf) {
     colour: rowsOf(colour, channels: 3),
     alpha: mask == null ? null : rowsOf(mask, channels: 1),
   );
+}
+
+/// The first picture the file keeps as a JPEG: its bytes, as they lie.
+Uint8List pdfJpegIn(Uint8List pdf) {
+  final text = latin1.decode(pdf);
+  final dictionary = _imageDictionaries(
+    pdf,
+  ).firstWhere((dictionary) => dictionary.contains('/DCTDecode'));
+  final length = int.parse(
+    RegExp(r'/Length\s+(\d+)').firstMatch(dictionary)![1]!,
+  );
+  final from = text.indexOf('stream\n', text.indexOf(dictionary)) + 7;
+  return Uint8List.sublistView(pdf, from, from + length);
 }
 
 extension on String {

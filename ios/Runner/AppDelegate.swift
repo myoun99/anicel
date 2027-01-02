@@ -1280,25 +1280,12 @@ final class PenTrialsWire {
 /// controller alone: the home indicator, the screen's edges, the touches as
 /// they land — and what the Pencil may write in.
 ///
-/// `SystemChrome.setEnabledSystemUIMode(.immersiveSticky)` hides the status
-/// bar on iOS but cannot touch the home indicator — that answer belongs to
-/// UIKit, and only a view controller can give it. Procreate and Callipeg
-/// both take this band back; on a drawing app the bottom of the screen is
-/// the bottom dock, not a place to leave a system affordance sitting over
-/// the work.
-///
-/// `prefersHomeIndicatorAutoHidden` is a REQUEST, not a removal: iOS fades
-/// the indicator once the hand rests and brings it straight back when the
-/// user reaches for it. Apple allows no more than that, so this is the
-/// whole of what "hide the bottom bar" can mean on iPadOS.
-///
 /// It lives in this file rather than its own because the Xcode project
 /// lists sources explicitly (no synchronized folder group) — a new .swift
 /// would need a hand-written pbxproj entry to be compiled at all.
 ///
-/// UNVERIFIED-ON-DEVICE: authored on the Windows workstation like the
-/// Pencil interaction above; needs one iPad build to confirm the
-/// storyboard picks this class up.
+/// Seen on an iPhone 17 Pro Max (iOS 27.2.1, 2027-01-01): the storyboard
+/// picks this class up.
 class AnicelViewController: FlutterViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -1348,8 +1335,18 @@ class AnicelViewController: FlutterViewController {
     view.addInteraction(UIScribbleInteraction(delegate: self))
   }
 
+  /// 🚨No: asked to hide the indicator, iOS lets the first swipe from the
+  /// bottom edge leave the app, whatever
+  /// `preferredScreenEdgesDeferringSystemGestures` answers below. Said
+  /// here, since Flutter's view controller answers yes while the immersive
+  /// mode `main()` sets is on.
+  ///
+  /// ↩️It was yes, to give the band at the bottom back to the work. With the
+  /// edge deferred the indicator is not in it either: after four seconds at
+  /// rest the last 230 rows of the screen are the same pixels both ways
+  /// (iPhone 17 Pro Max, iOS 27.2.1, 2027-01-01).
   override var prefersHomeIndicatorAutoHidden: Bool {
-    return true
+    return false
   }
 
   /// The bottom edge's swipe asks twice before it leaves the app: the first
@@ -1358,11 +1355,12 @@ class AnicelViewController: FlutterViewController {
   /// a-swipe-from-the-bottom-edge-asks-twice-before-leaving: 「폰 아래쪽 위로
   /// 스와이프했을때 앱 나가진다 … 게임들은 그거 어느정도 대응해서」 — Q1 「iOS
   /// 와 안드로이드 둘 다」). Android already does, by the immersive sticky
-  /// mode `main()` sets; Flutter's view controller ties only the indicator's
-  /// hiding to that mode and leaves this answer to UIKit's default, none.
+  /// mode `main()` sets; Flutter's view controller leaves this answer to
+  /// UIKit's default, none.
   ///
-  /// UNVERIFIED-ON-DEVICE like the rest of this file: the next TestFlight
-  /// build is where a swipe up from the bottom is seen to stop once.
+  /// It holds only while the indicator is not asked to hide (above): on the
+  /// iPhone the swipe stayed in the app five times of five without that, and
+  /// left it four of four with it.
   override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
     return .bottom
   }

@@ -236,14 +236,23 @@ void main() {
         from: 900,
         to: 320,
         at: (width, standing) {
-          // The tabs' place is kept at every width: the one tab stands in
-          // it and never has to leave for the list.
+          // The tabs' place is kept while the group gives way: the one tab
+          // stands in it, and leaves for the list only past the button
+          // (the widths under that are the two buttons' test's).
+          final left = inStrip(tabList).evaluate().isNotEmpty;
           expect(
             inStrip(firstTab),
-            findsOneWidget,
-            reason: 'the tab keeps its place — at $width',
+            left ? findsNothing : findsOneWidget,
+            reason: 'the tab or the list, one of them — at $width',
           );
-          expect(inStrip(tabList), findsNothing, reason: 'at $width');
+          if (left) {
+            expect(standing, Standing.button, reason: 'at $width');
+            expect(
+              widthOf(tester, tabList),
+              lessThan(tabPlace),
+              reason: 'it left for want of its place — at $width',
+            );
+          }
           if (standing == Standing.button) {
             expect(inStrip(sizeBar), findsNothing, reason: 'at $width');
             expect(inStrip(opacityBar), findsNothing, reason: 'at $width');
@@ -313,6 +322,60 @@ void main() {
             'group became the button',
       );
       expect(last.opacity, lessThan(narrowest.opacity + 1));
+    });
+  }
+
+  // 🗣️the-brush-bar-on-the-top-strip-shrinks-to-nothing-on-a-narrow-window-Q1
+  // (유저 2027-01-01 「a로하고」): 「두 버튼이 모두 남고 누를 수 있습니다.
+  // 넓은 창은 지금과 같습니다」. ↩️The list kept a whole tab's place, and the
+  // brush's button was 37 wide at 380, 14 at 340 and none at 300 (measured
+  // 2026-12-28).
+  for (final (window, scale, least) in [
+    (380.0, 1.0, 42.0),
+    (340.0, 1.0, 42.0),
+    (300.0, 1.0, 28.0),
+    (280.0, 1.0, 22.0),
+    // A phone 360 wide with the interface at 120%.
+    (360.0, 1.2, 28.0),
+  ]) {
+    testWidgets('🚨$window wide at ${scale}x the list\'s button and the '
+        'brush\'s both stand, and both open', (tester) async {
+      tester.view.devicePixelRatio = scale;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await pumpAt(tester, 900);
+      await narrowTo(tester, window / scale);
+      expect(tester.takeException(), isNull);
+
+      final list = tester.getRect(inStrip(tabList));
+      final group = tester.getRect(inStrip(groupButton));
+      for (final (button, name) in [(list, 'list'), (group, 'brush')]) {
+        expect(button.width, greaterThanOrEqualTo(least), reason: name);
+        expect(button.right, lessThanOrEqualTo(window / scale), reason: name);
+      }
+      expect(list.right, lessThanOrEqualTo(group.left));
+      if (list.width < 42) {
+        expect(
+          list.width,
+          moreOrLessEquals(group.width, epsilon: 1),
+          reason: 'neither gives way for the other once both are buttons',
+        );
+      } else {
+        expect(group.width, 42, reason: 'the list gives way before it');
+      }
+
+      await tester.tapAt(list.center);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('project-tab-overflow-0')),
+        findsOneWidget,
+        reason: 'the list opens',
+      );
+      await tester.tapAt(const Offset(20, 700));
+      await tester.pumpAndSettle();
+      await tester.tapAt(group.center);
+      await tester.pumpAndSettle();
+      expect(find.byKey(sizeBar), findsOneWidget, reason: 'the values open');
+      expect(tester.takeException(), isNull);
     });
   }
 

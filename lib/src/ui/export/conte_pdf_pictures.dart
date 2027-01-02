@@ -10,7 +10,10 @@ import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_photo.dart';
 import '../../models/sheet_marks.dart' show SheetPictureKey;
+import '../../services/media/media_byte_source.dart'
+    show HoldMediaBytes, MediaByteSource, readOnHeldBytes;
 import '../../services/pdf/pdf_pressed_image.dart';
+import '../sheet/sheet_image_cache.dart' show readSheetImage;
 import 'png_sequence_export_service.dart';
 import 'sheet_ink_picture.dart';
 import 'still_frame_bytes.dart';
@@ -41,7 +44,7 @@ class ContePdfPictures {
   final Map<BrushFrameKey, List<CelPhoto>> inkPhotos = {};
 
   /// The media images the pages print, by asset path.
-  final Map<String, PressedPicture> images = {};
+  final Map<String, PdfPicture> images = {};
 
   /// Whether what [key] names was taken: a picture is made once, however
   /// many cells print it, and a run made again past one that would not read
@@ -79,20 +82,53 @@ class ContePdfPictures {
     return _put(ink, key, rgba.length, pressed(rgba, width, height));
   }
 
-  /// [image], a file's picture, whole. The caller's to dispose.
-  Future<void> takeImage(String path, ui.Image image) async {
-    final read = await image.toByteData(
-      format: ui.ImageByteFormat.rawStraightRgba,
-    );
-    if (read != null) {
+  /// The picture of the file at [path], as [hold] answers for it: as the file
+  /// keeps it where a page may keep it so ([JpegPicture]), its pixels —
+  /// whole: a PDF is looked at closer than the page it prints — where not.
+  /// Nothing where the app cannot read it ([readSheetImage]).
+  Future<void> takeFile(HoldMediaBytes hold, String path) async {
+    if (await _jpegAt(hold, path) case final jpeg?) {
+      images[path] = jpeg;
+      return;
+    }
+    final image = await readSheetImage(hold, path, null);
+    if (image == null) {
+      return;
+    }
+    try {
+      final read = (await image.toByteData(
+        format: ui.ImageByteFormat.rawStraightRgba,
+      ))!;
       final rgba = read.buffer.asUint8List(
         read.offsetInBytes,
         read.lengthInBytes,
       );
       final press = pressed(rgba, image.width, image.height);
       await _put(images, path, rgba.length, press);
+    } finally {
+      image.dispose();
     }
   }
+
+  /// The JPEG at [path] as a page keeps it, or null where none is, or one the
+  /// app itself cannot read: its box is printed empty, as on the panel.
+  static Future<JpegPicture?> _jpegAt(HoldMediaBytes hold, String path) async {
+    try {
+      final jpeg = await readOnHeldBytes(hold, path, _jpegIn);
+      if (jpeg == null) {
+        return null;
+      }
+      // Decoded no larger than it takes to know.
+      final shown = await readSheetImage(hold, path, 1);
+      shown?.dispose();
+      return shown == null ? null : jpeg;
+    } on Object {
+      return null;
+    }
+  }
+
+  static Future<JpegPicture?> _jpegIn(MediaByteSource source) =>
+      onAWorker(() => JpegPicture.inSourceSync(source));
 
   /// Ends once every picture taken is in its map. Throws what stopped one.
   Future<void> allIn() => _line.allIn();
@@ -100,7 +136,7 @@ class ContePdfPictures {
   /// [pressed] on its way into [into], [held] bytes till it is there. Ends
   /// once there is room to make another like it.
   Future<void> _put<K extends Object>(
-    Map<K, PressedPicture> into,
+    Map<K, PdfPicture> into,
     K key,
     int held,
     Future<PressedPicture> pressed,

@@ -239,6 +239,37 @@ final class CompositeGroupSignature extends CompositeNodeSignature {
       'effects: $effects, tint: $tint, children: $children)';
 }
 
+/// The identity of a folder mixed with what lies below it
+/// ([CompositePassing]): what it holds, and its strength. What lay there,
+/// where that is named beside them ([CompositePassing.without]), is among
+/// what it holds: an adjustment in it took that in.
+final class CompositePassingSignature extends CompositeNodeSignature {
+  CompositePassingSignature({
+    required List<CompositeNodeSignature> members,
+    required this.opacity,
+  }) : members = List.unmodifiable(members);
+
+  final List<CompositeNodeSignature> members;
+  final double opacity;
+
+  @override
+  List<CompositeNodeSignature> get children => members;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CompositePassingSignature &&
+          other.opacity == opacity &&
+          listEquals(other.members, members);
+
+  @override
+  int get hashCode => Object.hash(opacity, Object.hashAll(members));
+
+  @override
+  String toString() =>
+      'CompositePassingSignature(opacity: $opacity, members: $members)';
+}
+
 /// An ADJUSTMENT scope's identity (R6b): what the row filters, plus the
 /// filter itself. A scope change — the row moving, its effects edited, its
 /// mix dragged — must change the composite's identity exactly as a
@@ -559,6 +590,7 @@ class CutFrameCompositeSignature {
           yield layer;
         case CompositeLeafSignature(row: SeNameTagRowSignature()):
         case CompositeGroupSignature():
+        case CompositePassingSignature():
         case CompositeAdjustmentSignature():
         case CompositeBackdropBlendSignature():
         case CompositeClipSignature():
@@ -671,6 +703,11 @@ List<CompositeNodeSignature> _nodeSignaturesOf(
           effects: effects,
           tint: tint,
           placement: placement,
+        ),
+      CompositePassing(:final members, :final opacity) =>
+        CompositePassingSignature(
+          members: _nodeSignaturesOf(members),
+          opacity: opacity,
         ),
       CompositeAdjustment(:final children, :final effects, :final mix) =>
         CompositeAdjustmentSignature(

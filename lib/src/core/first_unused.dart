@@ -5,9 +5,9 @@
 /// ⛔ONE COUNT (card near-miss-copies-with-no-single-owner, 2026-12-04).
 /// [firstUnusedName] counted this way for the names rows wear, and nine
 /// more places counted it again by hand: what they hold is not a set of
-/// names — ids (`custom-N`, `user-N`, `layer-N`, `import-cut-N`, a span
-/// cel's step, a direction row's `-N`), a minter's counter that goes on
-/// from where it stopped — or they were written beside the law without
+/// names — ids (`custom-N`, `user-N`, `link-N`, a span cel's step, a
+/// direction row's `-N`), a minter's counter that goes on from where it
+/// stopped — or they were written beside the law without
 /// reaching for it (「Folder N」, a new brush preset's name). Same
 /// algorithm, so copies by connascence (CLAUDE.md absolute command 1),
 /// whatever each one counted.

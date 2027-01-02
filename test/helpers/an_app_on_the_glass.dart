@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
@@ -18,6 +19,8 @@ import 'package:anicel/src/services/persistence/versioned_settings_file.dart'
 import 'package:anicel/src/ui/brush/brush_hand_settings_store.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
+import 'package:anicel/src/ui/canvas/picture_up_view.dart'
+    show PictureUpViewScope;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
@@ -51,6 +54,11 @@ class AppOnTheGlass {
   /// How many of them were put up beneath the window.
   int putBeneath = 0;
 
+  /// How many of those were another than the one seen there, put up where the
+  /// app's last frame laid the hole they are seen through: seen by no frame of
+  /// the app's, whatever that has drawn over the one before.
+  int putUnderTheHole = 0;
+
   /// How many frames the app's screens drew since it was opened.
   static int framesDrawn = 0;
 
@@ -81,6 +89,12 @@ class AppOnTheGlass {
   ///
   /// [forAPhoto], its screens are drawn as pictures, which a [photo] of the
   /// window has: what is [seen] is not told then.
+  ///
+  /// 🚨Else the camera's view is off. Its dim is in the canvas's picture
+  /// where that is seen beneath the window, and the app's own to lay over it
+  /// where not ([FramePictureView.overBeneath]): ink told off the pictures
+  /// alone would be another by all the dim covers, whenever the one way takes
+  /// the other's place. A [photo] has both.
   static Future<AppOnTheGlass> open(
     WidgetTester tester, {
     required bool beneath,
@@ -162,6 +176,10 @@ class AppOnTheGlass {
     // moved covers more texels here and fewer there.
     frameOneToOne(app.session);
     app.session.createDrawingAtCurrentFrame();
+    if (!forAPhoto) {
+      app.session.cameraViewMode.toggle();
+      expect(app.session.cameraViewMode.enabled.value, isFalse);
+    }
     await tester.pumpAndSettle();
     // The run's own settings are read as the app starts.
     AppGpu.settings.value = AppGpuSettings(beneathTheWindow: beneath);
@@ -225,7 +243,18 @@ class AppOnTheGlass {
   BrushToolState get tool => _workspace.brushTool!.value;
   set tool(BrushToolState taken) => _workspace.brushTool!.value = taken;
 
+  /// ⚠️Called as the app draws, in the middle of a pump too: it looks at the
+  /// tree itself, never through [tester], which refuses to be asked anything
+  /// while a pump it began is on its way.
   void _shownBeneath(Uint8List pixels, PlaceBeneath place, int width) {
+    if (beneathNow case final before?
+        when !listEquals(before.pixels, pixels) &&
+            (PictureUpViewScope.togetherOf(
+                  theFramesPicture().evaluate().first,
+                )?.seenBeneath ??
+                false)) {
+      putUnderTheHole += 1;
+    }
     beneathNow = (pixels: pixels, place: place, width: width);
     _beneath = _inkOf(pixels);
     putBeneath += 1;

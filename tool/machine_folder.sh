@@ -11,3 +11,14 @@ if [ -n "${LOCALAPPDATA:-}" ]; then
 else
   MACHINE_FOLDER="${XDG_CACHE_HOME:-$HOME/.cache}/anicel"
 fi
+
+# The folder this machine's landings have for themselves (tool/cargo_turn.sh,
+# THE LANDING HAS ITS OWN PLACE), as `landing_place` in the folder above
+# names it on its one line — or nothing, where it names none. ⚖️A file of the
+# machine's and no default: it takes some 20 GB, and which drive has them is
+# the machine's to say.
+landing_place() {
+  local at=
+  { IFS= read -r at <"$MACHINE_FOLDER/landing_place"; } 2>/dev/null
+  printf '%s' "${at%$'\r'}"
+}

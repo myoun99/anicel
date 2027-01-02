@@ -272,6 +272,7 @@ class HistoryManager extends ChangeNotifier {
       return;
     }
     final group = <Command>[];
+    _groupsStep = gestures.stepUnderWay ?? group;
     _group = group;
     (Object, StackTrace)? thrown;
     final List<Object> made;
@@ -286,6 +287,7 @@ class HistoryManager extends ChangeNotifier {
       });
     } finally {
       _group = null;
+      _groupsStep = null;
     }
     // Already executed: this files them as one entry rather than running
     // anything a second time.
@@ -315,6 +317,9 @@ class HistoryManager extends ChangeNotifier {
   }
 
   List<Command>? _group;
+
+  /// The step [_group] goes into: its own, or the line's it was begun under.
+  Object? _groupsStep;
 
   /// What a gesture that writes across many events needs of this stack
   /// while the hand is down — see [HistoryGestures].
@@ -908,6 +913,22 @@ class HistoryManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Every step left to undo — or, with [undo] false, to redo — let go of,
+  /// the document as it stands: the next of them stops on a copy that is
+  /// gone ([CelKeptIn.history]), and none past it is reached but through it.
+  ///
+  /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+  /// read-Q5 a (유저 2026-12-18): 「그 걸음과 그보다 오래된 걸음을 기록에서
+  /// 버린다(그림은 지금 그대로)」. ↩️The press asked of the same picture each
+  /// time, and undo never moved again.
+  void letGoOfWhatIsLeft({required bool undo}) {
+    _letTheUndoneGo();
+    final left = undo ? _undoStack : _redoStack;
+    dropPayloadsOf(left);
+    left.clear();
+    _changed();
+  }
+
   /// The steps [stack] lets go of with [cel] ([cutStepsOf]), taken off it.
   static List<Command> _cutOf(
     List<Command> stack,
@@ -1094,6 +1115,28 @@ class HistoryGestures {
     _open = line;
     return line;
   }
+
+  /// The step being written now, whole or not — a line's, or a group's
+  /// ([HistoryManager.runAsOneStep]): what is written under the same one is
+  /// one thing the user did. Null while each command is a step of its own.
+  ///
+  /// The outermost: a line opened inside a group files into the group.
+  Object? get stepUnderWay => _history._groupsStep ?? _writing ?? _open;
+
+  /// What lands the work held over a sheet, by the ink that is up
+  /// ([landHeld]) — each says what it still waits for, null for nothing.
+  final Set<Future<void>? Function()> _heldBy = {};
+
+  /// [lands] is asked as a save is, until it is let go of.
+  void holds(Future<void>? Function() lands) => _heldBy.add(lands);
+
+  void letsGo(Future<void>? Function() lands) => _heldBy.remove(lands);
+
+  /// Lands what every hand over a sheet holds, now — and done once what is
+  /// still worked out of it has landed too: a save asks, so what a hand has
+  /// done so far is in the file.
+  Future<void> landHeld() =>
+      Future.wait([for (final lands in [..._heldBy]) ?lands()]);
 
   /// A line called [description] that takes only what its own
   /// [HistoryLine.write] writes — a HOLD ([HistoryRun]), which lasts while

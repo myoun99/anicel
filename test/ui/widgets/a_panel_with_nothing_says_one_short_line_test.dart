@@ -106,8 +106,8 @@ void main() {
           usesOf: (path) => const <String>[],
           onRenameAsset: (path, name) {},
           onRelinkAsset: (oldPath, newPath, grants) {},
-          onRemoveAsset: (path) => true,
-          onPromoteAsset: (path) async => true,
+          onRemove: (path) => true,
+          onPromoteAssets: (path) async => true,
           onExportAssets: (_) {},
         ),
       );

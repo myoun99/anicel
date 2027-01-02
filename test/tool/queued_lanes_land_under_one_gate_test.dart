@@ -75,7 +75,9 @@ void main() {
     final rebased = at(stack, r'rebase --onto "$base" "${BELOW[$i]}"');
     final moved = at(stack, r'base="$(git -C "$p" rev-parse HEAD)"');
     expect([written, rebased, moved], everyElement(isNot(-1)));
-    expect(written, greaterThan(rebased), reason: 'of a lane that rebased');
+    // ↩️After it until 2027-01-01: a land killed between the two left the
+    // lane on the one before it with no word of it.
+    expect(written, lessThan(rebased), reason: 'before it is laid there');
     expect(written, lessThan(moved), reason: 'what is under it, not itself');
     expect(
       at(script.codeOf('own_base'), r'"$(below_ref "${lane#work/}")"'),

@@ -61,7 +61,6 @@ import 'folder_bands.dart';
 import 'layer_verbs.dart';
 import 'render_caches.dart';
 import 'active_cut_controllers.dart';
-import 'layer_id_mint.dart';
 import 'session_roles.dart';
 import 'standing.dart';
 
@@ -73,7 +72,6 @@ class LayerStack {
     required ChangeSink changes,
     required FrameIds frameIds,
     required ActiveCutControllers controllers,
-    required LayerIdMint layerIds,
     required LayerVerbs layerVerbs,
     required Standing standing,
     required FolderBands folderBands,
@@ -91,7 +89,6 @@ class LayerStack {
        _changes = changes,
        _frameIds = frameIds,
        _controllers = controllers,
-       _layerIds = layerIds,
        _layerVerbs = layerVerbs,
        _standing = standing,
        _folderBands = folderBands,
@@ -114,7 +111,6 @@ class LayerStack {
   final ChangeSink _changes;
   final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
-  final LayerIdMint _layerIds;
   final LayerVerbs _layerVerbs;
   final Standing _standing;
   final FolderBands _folderBands;
@@ -229,7 +225,7 @@ class LayerStack {
       _effectFolders.add();
       return;
     }
-    final layerId = _layerIds.mint();
+    final layerId = LayerId.minted();
     switch (kind) {
       case LayerKind.transition:
         // A track fixture, created with the track — "Add layer" never makes
@@ -357,10 +353,7 @@ class LayerStack {
         cutId: now.id,
         order: plan.order,
         folderIds: plan.folderIds,
-        movedIds: {
-          for (final layer in listed.sublist(run!.start, run.endExclusive))
-            layer.id,
-        },
+        movedIds: plan.movedIds,
         attach: plan.attach,
         description: 'Add folder',
       );
@@ -375,7 +368,7 @@ class LayerStack {
   /// SE rows are TRACK-owned, so a gap takes one too — the recording roll
   /// starts from a gap like from anywhere else on the track.
   LayerId addSeLane() {
-    final layerId = _layerIds.mint();
+    final layerId = LayerId.minted();
     _addSeLane(layerId);
     _standOnTheNewRow();
     return layerId;

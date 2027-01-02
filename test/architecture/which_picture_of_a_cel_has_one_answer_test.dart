@@ -54,12 +54,14 @@ void main() {
       'lib/src/ui/timesheet/timesheet_ink_controller.dart': 1,
       // Keys of nothing, for a controller that stands on no cel yet.
       'lib/src/ui/brush/main_canvas_brush_host.dart': 1,
+      // No cel's: the rows a fill on a sheet reads, named to be drawn.
+      'lib/src/ui/sheet/sheet_fill.dart': 1,
       // A picture a step was laid over, kept where no row lists it.
       'lib/src/services/brush_frame_store.dart': 1,
       // One of nothing, and a cel its cut lists no more.
       'lib/src/ui/conte/conte_picture_ink.dart': 2,
       // A cel born here, of the one layer.
-      'lib/src/services/import/clip_import_planner.dart': 1,
+      'lib/src/services/import/clip_import_planner.dart': 2,
       'lib/src/services/import/psd_expand_import.dart': 1,
       'lib/src/ui/session/layer_merging.dart': 1,
       'lib/src/ui/session/tvpp_import_door.dart': 1,
@@ -79,6 +81,7 @@ void main() {
       'lib/src/ui/session/session_row_pictures.dart': 1,
       // A cel of one layer, asked just before.
       'lib/src/services/canvas_color_sampler.dart': 1,
+      'lib/src/ui/session/cel_layer_preset_verbs.dart': 1,
     };
     expectCountsMatchLedger(
       linesWriting('PictureId.first('),
@@ -90,6 +93,21 @@ void main() {
           'show — or say here why the first is the one.',
       paidOff: 'names it no more: take it off the list here.',
     );
+  });
+
+  // An undo of a write that leaves the hand's layer out puts the next stroke
+  // in another (상담 2027-01-01).
+  test('🚨a cel that stays is given other layers by the one step that keeps '
+      'where the hand stands in it', () {
+    expect(linesWriting('rowWithLayersHung('), {
+      // The law, and a cut read with a row so.
+      'lib/src/models/cel_pictures.dart': 2,
+      // The step.
+      'lib/src/ui/session/standing_cel_layers.dart': 1,
+      // Shown while a hand is on it, and written by nobody.
+      'lib/src/ui/session/cel_layer_verbs.dart': 1,
+      'lib/src/ui/timeline/timeline_drag_preview.dart': 1,
+    });
   });
 
   test('🚨a session keeps one answer to which layer is stood on', () {

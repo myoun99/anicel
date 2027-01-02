@@ -49,8 +49,10 @@ void main() {
       // `$(( ))` is the shell's own sum.
       RegExp(r'\$\((?!\()|`').hasMatch(line) ||
       RegExp(r'(^|[^|])\|([^|]|$)').hasMatch(
-        // A pattern's own bars, in a `[[ =~ ]]` and in a `case`, are none.
+        // A pattern's own bars, in a `[[ =~ ]]`, in a `case` and in a
+        // variable it is put in, are none.
         line
+            .replaceFirst(RegExp(r'^\w+\+?=["' "'" r'].*$'), '')
             .replaceAll(RegExp(r'\[\[ .* \]\]'), '')
             .replaceFirst(RegExp(r'^(case .* in )?[^()]*\)'), ''),
       ) ||
@@ -73,12 +75,11 @@ void main() {
         RegExp(r'\w+\.sh').firstMatch((hook as Map)['command'] as String)![0]!,
   };
 
-  test('the guards in front of a command are the five that were counted', () {
+  test('the guards in front of a command are three: the table of laws, and '
+      'the two that read more than a law', () {
     expect(guards, {
-      'guard_git_add.sh',
-      'guard_bare_cd.sh',
+      'guard_commands.sh',
       'guard_shared_target.sh',
-      'guard_dart_run.sh',
       'guard_app_launch.sh',
     });
   });
@@ -111,6 +112,15 @@ void main() {
     }
   });
 
+  test('and so does what only says a word as a turn ends', () {
+    for (final hook in const ['korean_last.sh', 'promises_watched.sh']) {
+      final code = codeOf('tool/session_hooks/$hook');
+      final speaks = code.indexWhere((l) => l.startsWith('say_block'));
+      expect(speaks, greaterThan(0), reason: hook);
+      expect(code.take(speaks).where(startsSomething), isEmpty, reason: hook);
+    }
+  });
+
   test('what the guards share starts nothing as it is read in', () {
     expect(
       codeOf('tool/session_hooks/hook_reads.sh').where(startsSomething),
@@ -120,13 +130,23 @@ void main() {
 
   test('a turn begins with one program at most: the letters, asked of the '
       'board', () {
-    final arm = codeOf('tool/session_hooks/autorun_arm.sh');
-    final yes = arm.indexWhere((l) => l.contains('exit 0'));
-    expect(arm.take(yes + 1).where(startsSomething), isEmpty);
-    final letters = codeOf('tool/session_hooks/session_letters.sh');
-    expect(letters.where((l) => l.contains('curl') && l.contains(' | ')), [
-      // `command -v` asks the shell.
-    ]);
+    for (final asks in const ['session_letters.sh', 'hook_asks.sh']) {
+      expect(
+        codeOf('tool/session_hooks/$asks').where(
+          (l) => l.contains('curl') && l.contains(' | '),
+        ),
+        isEmpty,
+        reason: asks,
+      );
+    }
+  });
+
+  test('🚨a turn that ends with no test to wait for starts nothing to find it '
+      'out: the next card is asked for only after every reason not to', () {
+    final code = codeOf('tool/session_hooks/next_card.sh');
+    final asks = code.indexWhere((l) => l.contains('ask_board '));
+    expect(asks, greaterThan(0), reason: '⛔premise');
+    expect(code.take(asks).where(startsSomething), isEmpty);
   });
 
   // 🔬2026-12-25: a turn's end started about 380 programs in the gate, and

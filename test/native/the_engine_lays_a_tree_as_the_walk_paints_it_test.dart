@@ -1457,9 +1457,10 @@ void main() {
             frames: [
               // Named what the walk wrote for a drawing with no name: the
               // kept letters are 「A●」, which one of none writes no more
-              // (F-742).
+              // (F-742) — and not the last of its numbers, which has a word
+              // under it (F-781).
               Frame(id: const FrameId('f'), name: '●', duration: 1),
-              Frame(id: const FrameId('after'), duration: 1),
+              Frame(id: const FrameId('after'), name: '●2', duration: 1),
             ],
             timeline: {
               0: const TimelineExposure.drawing(FrameId('f'), length: 1),

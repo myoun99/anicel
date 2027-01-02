@@ -73,16 +73,67 @@ final class MeshSurface {
   }
 
   /// The line of the paper [at] so far across, from the top down — or,
-  /// [level], so far down, from the left on —, by [steps] places.
-  List<CanvasPoint> line(double at, {required bool level, required int steps}) =>
-      [
-        for (var step = 0; step <= steps; step += 1)
-          goes(
-            level
-                ? CanvasPoint(x: step / steps, y: at)
-                : CanvasPoint(x: at, y: step / steps),
-          ),
+  /// [level], so far down, from the left on —, by [steps] places: each where
+  /// it [goes].
+  ///
+  /// ⚡How much of each handle across it there is, is the same all along a
+  /// line, and how much of each along it, the same on every line that goes
+  /// that way. 🔬The lines of 7 cells a side by 96 places, which the canvas
+  /// draws anew at every step a handle is led (2027-01-01, a Core Ultra 7
+  /// 268V): 2.2 ms with both worked out at each place, 0.1 so; of 31 cells,
+  /// 9.6 and 0.6.
+  List<CanvasPoint> line(double at, {required bool level, required int steps}) {
+    final places = [
+      for (var step = 0; step <= steps; step += 1)
+        if (level)
+          CanvasPoint(x: step / steps, y: at)
+        else
+          CanvasPoint(x: at, y: step / steps),
+    ];
+    for (final (:columns, :rows, :carried) in _shape.grids) {
+      final across = _sharesAt(at, level ? rows : columns);
+      final cells = level ? columns : rows;
+      final held = [
+        for (var along = 0; along <= cells; along += 1)
+          _carriedBy(across, (handle) {
+            final (row, column) = level ? (handle, along) : (along, handle);
+            return carried[row * (columns + 1) + column];
+          }),
       ];
+      for (final (step, shares) in _sharesAlong(cells, steps).indexed) {
+        final (place, by) = (
+          places[step],
+          _carriedBy(shares, (along) => held[along]),
+        );
+        places[step] = CanvasPoint(x: place.x + by.x, y: place.y + by.y);
+      }
+    }
+    return places;
+  }
+
+  /// What the handles [shares] names carry between them, each as far as [by].
+  static CanvasPoint _carriedBy(
+    List<_Share> shares,
+    CanvasPoint Function(int handle) by,
+  ) {
+    var (x, y) = (0.0, 0.0);
+    for (final (:handle, :share, speed: _) in shares) {
+      final carried = by(handle);
+      x += share * carried.x;
+      y += share * carried.y;
+    }
+    return CanvasPoint(x: x, y: y);
+  }
+
+  /// [_sharesAt] each of [steps] places along [cells] cells, kept: every
+  /// [line] that goes that way asks for them.
+  List<List<_Share>> _sharesAlong(int cells, int steps) =>
+      _along[(cells, steps)] ??= [
+        for (var step = 0; step <= steps; step += 1)
+          _sharesAt(step / steps, cells),
+      ];
+
+  final Map<(int, int), List<List<_Share>>> _along = {};
 
   _Spot _spotAt(double u, double v) {
     var (x, y) = (u, v);

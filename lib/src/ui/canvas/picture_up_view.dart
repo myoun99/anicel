@@ -6,6 +6,7 @@ import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/canvas_viewport.dart';
 import '../engine_screen_texture.dart' show PicturesLeftUp;
 import '../told_outside_the_build.dart';
+import 'ants_in_the_picture.dart';
 import 'viewport_canvas_transform.dart';
 
 /// The whole device pixels a picture drawn through [drawnFor] is moved by
@@ -51,6 +52,15 @@ CanvasViewport viewMovedBy(
 /// ([viewMovedBy] — the view as it is, where it shows none).
 abstract interface class StandingPicture {
   CanvasViewport standingFor(CanvasViewport now);
+
+  /// What it holds of what lies over it where it is seen beneath the window,
+  /// as that says of itself (`FramePictureView.overBeneath`) — null where it
+  /// holds none.
+  Object? get heldBeneath;
+
+  /// Whether it was drawn to be seen beneath the window: what lies over the
+  /// canvas there is in it, the ants among it ([AntsInThePicture]).
+  bool get isDrawnToBeBeneath;
 }
 
 /// 🚨★★★WHAT IS DRAWN OVER THE CANVAS IS DRAWN THROUGH THE VIEW ITS PICTURE
@@ -94,6 +104,29 @@ final class PictureUpView extends ChangeNotifier {
     return now;
   }
 
+  /// What the picture up holds of what lies over it where it is seen beneath
+  /// the window ([StandingPicture.heldBeneath]): what is drawn over the canvas
+  /// draws that itself where it holds none, and what goes with it as it is in
+  /// that picture where it does.
+  Object? get heldBeneath {
+    for (final picture in _pictures) {
+      if (picture.heldBeneath case final held?) {
+        return held;
+      }
+    }
+    return null;
+  }
+
+  /// The ants on the canvas: told by the hand that draws a line and by the
+  /// selection that stands (`AntsMarch`), and laid by the picture where it
+  /// is seen beneath the window.
+  final AntsInThePicture ants = AntsInThePicture();
+
+  /// Whether the picture up holds [ants], and what is drawn over the canvas
+  /// draws none of them.
+  bool get holdsTheAnts =>
+      _pictures.any((picture) => picture.isDrawnToBeBeneath);
+
   /// [picture] carries the overlays from now on ([_told]).
   void carriedBy(StandingPicture picture) {
     _pictures
@@ -135,9 +168,9 @@ final class PictureUpView extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    ants.dispose();
     super.dispose();
   }
-
 }
 
 /// 🚨★★★THE PICTURES OF ONE CANVAS GO UP TOGETHER: a frame the GPU has
@@ -205,6 +238,7 @@ final class PicturesUpTogether {
   void goesAhead(Future<void> through) {
     final over = through.then<void>((_) {}, onError: (Object _) {});
     _ahead.add(over);
+    _oneIsDrawn();
     unawaited(over.then((_) => _ahead.remove(over)));
   }
 
@@ -218,10 +252,25 @@ final class PicturesUpTogether {
   /// When all drawn so far is up and through with — null where it is now.
   Future<void>? get allSeen => beingDrawn ?? _ahead.lastOrNull;
 
+  /// What waits for the next to be drawn ([theNextDrawn]).
+  Completer<void>? _nextDrawn;
+
+  /// Ends once one more is drawn than are by now: a step turned back for a
+  /// surface is drawn once one is to be had, in no frame of the app's
+  /// (`ScreenTexture`).
+  Future<void> get theNextDrawn => (_nextDrawn ??= Completer<void>()).future;
+
+  void _oneIsDrawn() {
+    final waited = _nextDrawn;
+    _nextDrawn = null;
+    waited?.complete();
+  }
+
   /// [done] — a frame of one of the canvas's pictures, finishing on the
   /// GPU — as the frame goes up ([ScreenTexture.present]).
   Future<void> joined(Future<void> done) {
     _drawing += 1;
+    _oneIsDrawn();
     final up = Completer<void>();
     unawaited(
       done.then(

@@ -29,6 +29,11 @@ Future<void> _open(WidgetTester tester) async {
   );
 }
 
+/// What is keyed [prefix] and a row's id, of a row the run made
+/// (`LayerId.minted`).
+Finder _addedRows(String prefix) =>
+    find.namedWhere((name) => name.startsWith('${prefix}row-'));
+
 void main() {
   testWidgets('uses the sample cut resolved from the project by default', (
     WidgetTester tester,
@@ -47,10 +52,7 @@ void main() {
       find.named('timeline-row-cells-default-layer-1'),
       findsOneWidget,
     );
-    expect(
-      find.named('timeline-row-cells-default-layer-2'),
-      findsNothing,
-    );
+    expect(_addedRows('timeline-row-cells-'), findsNothing);
     await expectActiveCutName(tester, '1');
   });
 
@@ -74,12 +76,10 @@ void main() {
     await _open(tester);
 
     await addLayer(tester);
+    final b = activeRowId(tester);
 
-    expect(
-      find.named('timeline-layer-type-button-default-layer-2'),
-      findsOneWidget,
-    );
-    expect(layerKindIcon(tester, 'default-layer-2'), Icons.filter_outlined);
+    expect(find.named('timeline-layer-type-button-$b'), findsOneWidget);
+    expect(layerKindIcon(tester, b), Icons.filter_outlined);
     expectActiveLayerName('B');
     expect(find.bySemanticsLabel('Animation layer'), findsNWidgets(2));
   });
@@ -110,14 +110,12 @@ void main() {
   ) async {
     await _open(tester);
     await addLayer(tester);
+    final b = activeRowId(tester);
 
-    await pickLayerKind(tester, 'default-layer-2', LayerKind.storyboard);
+    await pickLayerKind(tester, b, LayerKind.storyboard);
 
     expect(layerKindIcon(tester, 'default-layer-1'), Icons.filter_outlined);
-    expect(
-      layerKindIcon(tester, 'default-layer-2'),
-      Icons.auto_stories_outlined,
-    );
+    expect(layerKindIcon(tester, b), Icons.auto_stories_outlined);
     expect(find.bySemanticsLabel('Animation layer'), findsOneWidget);
     expect(find.bySemanticsLabel('Storyboard layer'), findsOneWidget);
     expect(find.text('A'), findsWidgets);
@@ -138,30 +136,23 @@ void main() {
     await _open(tester);
 
     expectActiveLayerName('A');
-    expect(
-      find.named('timeline-layer-row-default-layer-2'),
-      findsNothing,
-    );
+    expect(_addedRows('timeline-layer-row-'), findsNothing);
 
     await addLayer(tester);
+    final b = activeRowId(tester);
 
     expectActiveLayerName('B');
-    expect(
-      find.named('timeline-row-cells-default-layer-2'),
-      findsOneWidget,
-    );
+    expect(find.named('timeline-row-cells-$b'), findsOneWidget);
     expect(
       find.named('timeline-selected-layer'),
       findsOneWidget,
     );
     // Born with its first cel, one comma, as layer A is (I-138).
-    expectCellMark('default-layer-2', 0, unnamedDrawingMark);
-    expectCellText('default-layer-2', 1, 'X');
+    expectCellMark(b, 0, unnamedDrawingMark);
+    expectCellText(b, 1, 'X');
 
     var layerBTop = tester
-        .getTopLeft(
-          find.named('timeline-layer-row-default-layer-2'),
-        )
+        .getTopLeft(find.named('timeline-layer-row-$b'))
         .dy;
     var layerATop = tester
         .getTopLeft(
@@ -171,14 +162,12 @@ void main() {
     expect(layerBTop, lessThan(layerATop));
 
     await addLayer(tester);
+    final c = activeRowId(tester);
 
     expectActiveLayerName('C');
-    expect(
-      find.named('timeline-row-cells-default-layer-3'),
-      findsOneWidget,
-    );
-    expectCellMark('default-layer-3', 0, unnamedDrawingMark);
-    expectCellText('default-layer-3', 1, 'X');
+    expect(find.named('timeline-row-cells-$c'), findsOneWidget);
+    expectCellMark(c, 0, unnamedDrawingMark);
+    expectCellText(c, 1, 'X');
 
     // The layer axis is virtualized and the drawing rows sit at the BOTTOM
     // of the display order — scroll them into the window before measuring.
@@ -197,14 +186,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final layerCTop = tester
-        .getTopLeft(
-          find.named('timeline-layer-row-default-layer-3'),
-        )
+        .getTopLeft(find.named('timeline-layer-row-$c'))
         .dy;
     layerBTop = tester
-        .getTopLeft(
-          find.named('timeline-layer-row-default-layer-2'),
-        )
+        .getTopLeft(find.named('timeline-layer-row-$b'))
         .dy;
     layerATop = tester
         .getTopLeft(
@@ -214,10 +199,7 @@ void main() {
 
     expect(layerCTop, lessThan(layerBTop));
     expect(layerBTop, lessThan(layerATop));
-    expect(
-      find.named('timeline-layer-type-button-default-layer-3'),
-      findsOneWidget,
-    );
+    expect(find.named('timeline-layer-type-button-$c'), findsOneWidget);
   });
 
   testWidgets('XSheet keeps raw layer order after adding B and C', (
@@ -226,7 +208,9 @@ void main() {
     await _open(tester);
 
     await addLayer(tester);
+    final b = activeRowId(tester);
     await addLayer(tester);
+    final c = activeRowId(tester);
     await tapToolbarButton(
       tester,
       const ValueKey<String>('timeline-orientation-toggle-button'),
@@ -238,14 +222,10 @@ void main() {
         )
         .dx;
     final layerBLeft = tester
-        .getTopLeft(
-          find.named('xsheet-layer-row-default-layer-2'),
-        )
+        .getTopLeft(find.named('xsheet-layer-row-$b'))
         .dx;
     final layerCLeft = tester
-        .getTopLeft(
-          find.named('xsheet-layer-row-default-layer-3'),
-        )
+        .getTopLeft(find.named('xsheet-layer-row-$c'))
         .dx;
 
     expect(layerALeft, lessThan(layerBLeft));
@@ -254,14 +234,8 @@ void main() {
       find.named('xsheet-row-cells-default-layer-1'),
       findsOneWidget,
     );
-    expect(
-      find.named('xsheet-row-cells-default-layer-2'),
-      findsOneWidget,
-    );
-    expect(
-      find.named('xsheet-row-cells-default-layer-3'),
-      findsOneWidget,
-    );
+    expect(find.named('xsheet-row-cells-$b'), findsOneWidget);
+    expect(find.named('xsheet-row-cells-$c'), findsOneWidget);
 
     await tapTimelineCell(tester, 'default-layer-1', 0, prefix: 'xsheet');
     await tester.pumpAndSettle();

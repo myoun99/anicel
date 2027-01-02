@@ -74,11 +74,60 @@ void main() {
     expect(AppleAnswer.green.code, 0);
   });
 
-  test('the board\'s lines are read one by one', () {
-    expect(recordsIn('{"id":"a"}\n\n{"id":"b"}\n').map((one) => one['id']), [
-      'a',
-      'b',
+  test('the board\'s lines are read one by one, and a picture\'s is none', () {
+    expect(
+      recordsIn(
+        '{"id":"a"}\n\n{"id":"b"}\n📎 /shot/a-1798559227023.png\n',
+      ).map((one) => one['id']),
+      ['a', 'b'],
+    );
+  });
+
+  test('🚨the board\'s own answer, as it stood with pictures on it', () {
+    // Its words, 2027-01-02 02:24: the tool died on the last two lines.
+    const said =
+        '{"id":"bundles-leave-by-the-clock","from":"검증/맥","to":"관제",'
+        '"note":"apple-tests green '
+        'tree=d0a219d4f747bf73b1e4490106599deced142a0f '
+        'commit=b7deefac5fe631054d78835aee4160f00d9c1e45 steps=6/6 files=529 '
+        '· ✅ mac 75s · ✅ ipad 82s · ✅ names 21s · ✅ oldest 268s · ✅ pen '
+        '57s · ✅ engine 859s · left out: points_through_a_busy_app · Xcode '
+        '27.3 Build version 27C47  · macOS 27.2  · rustc 1.99.1 (58cf8f9c3 '
+        '2026-10-13) ","ts":"2027-01-02T02:24:20.972024"}\n'
+        '{"id":"bundles-leave-by-the-clock","at":"읽음",'
+        '"ref":"2027-01-02T02:24:20.972024","from":"관제",'
+        '"ts":"2027-01-02T02:24:41.301658"}\n'
+        '📎 /shot/a-plugin-may-draw-with-floats-and-the-devices-limits-'
+        '1798596010203.png\n'
+        '📎 /shot/the-tablets-have-a-screen-beneath-too-1798185673918.png\n';
+    final records = recordsIn(said).toList();
+    expect(
+      appleAnswerOf(
+        records,
+        tree: 'd0a219d4f747bf73b1e4490106599deced142a0f',
+        files: 529,
+      ).answer,
+      AppleAnswer.green,
+    );
+    expect(commitsTold(records).values, [
+      'b7deefac5fe631054d78835aee4160f00d9c1e45',
     ]);
+  });
+
+  test('the commits a Mac told a green of, each by its tree', () {
+    final commit = '3' * 40;
+    Map<String, dynamic> line(String word, String of, {String by = ''}) => {
+      'note': '${by}apple-tests $word tree=$of commit=$commit steps=6/6 ',
+    };
+    expect(
+      commitsTold([
+        line('green', tree),
+        line('red', other),
+        line('green', other, by: '관제: '),
+        {'at': '완료'},
+      ]),
+      {tree: commit},
+    );
   });
 
   String read(String path) =>

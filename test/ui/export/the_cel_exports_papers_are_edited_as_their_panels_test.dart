@@ -344,6 +344,7 @@ void main() {
     await standOn(tester, 'document-timesheet');
 
     await expectInkShownAsItIs(tester, session, kit.timesheetInk);
+    expect(kit.lastStroke!.canReinput, isTrue);
   });
 
   testWidgets('🚨the cut envelope shows its ink as it is, the same', (
@@ -365,6 +366,7 @@ void main() {
     await standOn(tester, 'document-envelope');
 
     await expectInkShownAsItIs(tester, session, kit.envelopeInk);
+    expect(kit.lastStroke!.canReinput, isTrue);
   });
 
   // Card sheet-and-viewer-writing-that-would-not-read-is-not-read-again.

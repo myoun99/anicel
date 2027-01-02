@@ -13,6 +13,8 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/brush_preset.dart';
 import 'package:anicel/src/models/brush_preset_id.dart';
 import 'package:anicel/src/models/brush_settings.dart';
+import 'package:anicel/src/models/cel_layer_preset.dart';
+import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/fx_preset.dart';
 import 'package:anicel/src/models/label_words.dart';
 import 'package:anicel/src/models/layer_color.dart';
@@ -25,12 +27,15 @@ import 'package:anicel/src/native/handed_files.dart';
 import 'package:anicel/src/services/brush_pack_file.dart';
 import 'package:anicel/src/services/brush_preset_file_service.dart';
 import 'package:anicel/src/services/brush_tip_library_service.dart';
+import 'package:anicel/src/services/cel_layer_preset_library.dart';
 import 'package:anicel/src/services/color_palette_file_service.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
 import 'package:anicel/src/services/label_words_file.dart';
 import 'package:anicel/src/services/layer_color_preset_library.dart';
 import 'package:anicel/src/services/motion_preset_library.dart';
 import 'package:anicel/src/services/persistence/app_language_settings_store.dart';
+import 'package:anicel/src/services/persistence/app_support_path.dart'
+    show appSettingsEntries;
 import 'package:anicel/src/services/persistence/file_type_groups.dart'
     show openableExtensions;
 import 'package:anicel/src/services/persistence/recent_projects.dart';
@@ -456,6 +461,12 @@ void main() {
       'dr',
       'di',
     ]);
+    final layers = CelLayers(
+      nodes: const [
+        CelLayer(number: 1, name: 'Paint'),
+        CelLayer(number: 2, name: 'Lines'),
+      ],
+    );
     final files = [
       for (final text in [
         paletteSettingsFile(
@@ -489,6 +500,9 @@ void main() {
             name: 'Handed shadow',
             color: LayerColor(main: 0xFF1030C0, sub: 0xFFD0E0FF),
           ),
+        ),
+        CelLayerPresetLibrary().settingsFileOf(
+          CelLayerPreset(id: 'handed', name: 'Handed layers', layers: layers),
         ),
         MotionPresetLibrary().settingsFileOf(
           const MotionPreset(
@@ -526,6 +540,7 @@ void main() {
       strings.sheetFormBrought(aCompanyPaper.form.name),
       strings.fxPresetBrought('Handed effects'),
       strings.layerColorPresetBrought('Handed shadow'),
+      strings.innerLayerPresetBrought('Handed layers'),
       strings.motionPresetBrought('Handed shake'),
       strings.labelWordsBrought,
     ]);
@@ -536,11 +551,25 @@ void main() {
         .active;
     expect(session.fxPresets.presets.single.name, 'Handed effects');
     expect(session.layerColorPresets.presets.single.name, 'Handed shadow');
+    final brought = session.celLayerPresets.presets.single;
+    expect(brought.name, 'Handed layers');
+    expect(brought.layers.toJson(), layers.toJson());
     expect(session.motionPresets.presets.single.name, 'Handed shake');
     expect(session.sheetForms.forms.single.name, aCompanyPaper.form.name);
     expect(session.projectSettings.labelWords, words);
 
     final kinds = [for (final file in files) file.documents.keys.single];
+    // A new kind of preset is kept in a file of its own, named there: one not
+    // handed here is told by its name. ⛔The brush library's own is no shelf's:
+    // a brush comes in a file of its own type.
+    expect(
+      [
+        for (final kept in appSettingsEntries)
+          if (kept.endsWith('_presets.json') && kept != 'brush_presets.json')
+            kept,
+      ],
+      everyElement(isIn(kinds)),
+    );
     for (final panel in [TimelinePanel, TimesheetTabHost]) {
       final mounted = find.byType(panel, skipOffstage: false);
       expect(mounted, findsWidgets, reason: '⛔premise: $panel is up');

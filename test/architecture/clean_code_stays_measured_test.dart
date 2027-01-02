@@ -1624,7 +1624,33 @@ void main() {
   /// `SheetInkController.commitStroke` and `putPhoto`.
   /// 🔬`clean_code_diff` over master (`24ea88e9ed`), which stood at 493,
   /// names those four gone and nothing added.
-  const wideSignatures = 489;
+  ///
+  /// 489 → 492 on 2026-12-29, three named (card on-the-tablet-a-stroke-soon-
+  /// after-another-waits-behind-a-blurred-cuts-frames): a frame made ahead is
+  /// laid a part at a time. `EngineStackScreen.composeByParts` (six) takes
+  /// what a lay takes — the frame, what it is laid over, who holds its chains
+  /// and for whom — and the two a part is asked by: what goes now, and how
+  /// much at once. `_plannedByParts` (ten) is `_planned`'s twin and takes its
+  /// own with those two. `FxPluginStages.recordedThrough` (five) hears of a
+  /// round given up, beside the three it told before.
+  /// 🔬`clean_code_diff` over master (`e95ca983a7`), which stood at 489,
+  /// names those three added and nothing gone.
+  ///
+  /// 492 → 495 on 2027-01-01, three named, counted over the tree the lanes
+  /// of that day make together. `RoundTipProfile.of` (five) took the way a
+  /// tip softens, a part of the key it is kept by.
+  /// `FxPluginStages._recordedOnce` (five) is one round of
+  /// `recordedThrough`, and hears what that one is handed.
+  /// `BrushLiveStrokeRasterizer._rubOnEngine` (five) is the half of a pile
+  /// that rubs, beside the half that lays, and takes what the two read.
+  /// 🔬`clean_code_diff` over master (`fe454c2ab1`), which stood at 489,
+  /// names those three beside the three above and nothing gone.
+  ///
+  /// ⚠️495 → 496 on 2027-01-01, one named: `MediaPool.addMediaFolder` takes
+  /// what was picked with the line pressed — files and folders, a set each —
+  /// beside that line and where it is born. ⛔Not one bag of the four: a
+  /// press that holds the line alone says only that.
+  const wideSignatures = 496;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2176,6 +2202,17 @@ void main() {
   /// there, an arm a kind, and says nothing else. Split, a kind's marks
   /// would have to be looked for. 🔬`clean_code_diff` over the lane under it
   /// (`b7ccead973`) names that one added and nothing gone.
+  ///
+  /// 396 as it was on 2027-01-01, four named and three gone, counted over the
+  /// tree the lanes of that day make together — master stood at 395.
+  /// `BrushShape.copyWith` and its `==` say a line a setting, and a brush
+  /// came to keep more of Clip Studio's; `EngineFramePictureStore.lay` lays a
+  /// frame by parts; `_RenderFrameScreen.takeFrom` takes what a screen is
+  /// handed, a line a thing, and what lies over it beneath the window came to
+  /// be one of them. `BrushDabInterpolator.interpolate`,
+  /// `adjustmentScopeNode` and `_lockGroup`, which decides a gesture of two
+  /// fingers, are under sixty lines again. 🔬`clean_code_diff` over master
+  /// (`fe454c2ab1`) names these and no other.
   const longBodies = 396;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
@@ -2857,7 +2894,22 @@ void main() {
   /// more. 🔬`clean_code_diff` over master (`7fe0882310`) names this one and
   /// no other class. ⛔Not split to fit: which cels the canvas stands on is
   /// one subject with what it draws, as its head says.
-  const longClasses = 106;
+  ///
+  /// ⚠️106 → 108 on 2027-01-01, THREE names, counted over the tree the lanes
+  /// of that day make together — master stood at 105. `BrushSettings`
+  /// crossed when a brush came to keep what Clip Studio's says of its spray,
+  /// its edge and its corners, `AppInputSettings` when the arc of a finger's
+  /// start and the curve of a quick stroke came to be chosen, and
+  /// `_CanvasLaying` when a script for After Effects came to say of a folder
+  /// that it cannot be passed through at a strength. 🔬`clean_code_diff` over
+  /// master (`fe454c2ab1`) names these three and no other class. ⛔Not split
+  /// to fit: the first two are a value a setting, and the third is one canvas
+  /// laid from its first row to its last.
+  ///
+  /// ⚠️108 → 109 on 2027-01-01, one named: `LayerSwitchVerbs`, as a row's
+  /// kind turns only where every cut linked with it lets it.
+  /// 🔬`clean_code_diff` over `eb58271b67` names it and no other.
+  const longClasses = 109;
 
   late CleanCodeScan scan;
   setUpAll(() {

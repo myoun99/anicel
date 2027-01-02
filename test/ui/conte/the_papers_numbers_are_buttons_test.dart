@@ -6,8 +6,6 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
-import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
-    show timelineStandingWashColor;
 import 'package:anicel/src/ui/widgets/hover_wash.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kTouchSlop;
 import 'package:flutter/material.dart';
@@ -217,15 +215,15 @@ void main() {
     expect(keyed('rename-cut-text-field'), findsOneWidget);
   });
 
-  testWidgets('🎯a cell of words hovered wears the frame area\'s hover: a '
-      'block\'s where one stands, the lift where none does', (tester) async {
+  testWidgets('🎯a cell of words hovered wears the frame area\'s lift, '
+      'whether a block stands there or none (F-777)', (tester) async {
     await pumpContePaper(tester, film: withALine());
     final mouse = await aMouse(tester);
-    for (final (cell, block) in [
-      ('conte-dialogue-0-of-a-0', false),
-      ('conte-dialogue-0-of-a-1', true),
-      ('conte-action-edit-a-0', true),
-      ('conte-action-edit-d-0', false),
+    for (final cell in [
+      'conte-dialogue-0-of-a-0',
+      'conte-dialogue-0-of-a-1',
+      'conte-action-edit-a-0',
+      'conte-action-edit-d-0',
     ]) {
       final box = tester.getRect(keyed(cell));
       await mouse.moveTo(box.center);
@@ -234,9 +232,7 @@ void main() {
       expect(wash.rect, rectMoreOrLessEquals(box, epsilon: 0.01));
       expect(
         wash.decoration,
-        BoxDecoration(
-          color: block ? timelineStandingWashColor : hoverLiftOf(Colors.black),
-        ),
+        BoxDecoration(color: hoverLiftOf(Colors.black)),
         reason: cell,
       );
     }

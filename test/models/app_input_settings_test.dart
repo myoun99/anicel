@@ -88,13 +88,54 @@ void main() {
     expect(CursorHand.right.mirrors, isFalse);
   });
 
-  // 🗣️F-749-Q1 (유저 2026-12-26): 「기본끔」 — and in a file written before
-  // the switch was there.
-  test('a fast stroke is curved only once somebody says so', () {
-    expect(const AppInputSettings().curvesFastStrokes, isFalse);
-    final before = const AppInputSettings().toJson()
-      ..remove('curvesFastStrokes');
-    expect(AppInputSettings.fromJson(before).curvesFastStrokes, isFalse);
+  // 🗣️F-749-Q2 (유저 2026-12-31): 「처음부터 켜두자」 — and in a file written
+  // before the switch was there; one that says off stays off.
+  test('a fast stroke is curved until somebody says no', () {
+    expect(const AppInputSettings().curvesFastStrokes, isTrue);
+    final kept = const AppInputSettings().toJson();
+    expect(
+      AppInputSettings.fromJson({...kept}..remove('curvesFastStrokes'))
+          .curvesFastStrokes,
+      isTrue,
+    );
+    expect(
+      AppInputSettings.fromJson({...kept, 'curvesFastStrokes': false})
+          .curvesFastStrokes,
+      isFalse,
+    );
+  });
+
+  // 🗣️유저 2026-12-31: 「지금 적용대상만 기본켬이고 그 외는 끔」.
+  test("a finger's stroke starts curved on iOS and nowhere else, until "
+      'somebody chooses — and a choice is theirs on any device', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    // As a file says nothing of it till then: another device's own answer
+    // does not come along in one.
+    final unsaid = AppInputSettings.fromJson(const AppInputSettings().toJson());
+    final before = AppInputSettings.fromJson(
+      const AppInputSettings().toJson()..remove('curvesFingerStarts'),
+    );
+    for (final platform in TargetPlatform.values) {
+      debugDefaultTargetPlatformOverride = platform;
+      final here = platform == TargetPlatform.iOS;
+      expect(unsaid.fingerStartsAreCurved, here, reason: '$platform');
+      expect(before.fingerStartsAreCurved, here, reason: '$platform');
+      for (final chosen in [true, false]) {
+        final said = const AppInputSettings().copyWith(
+          curvesFingerStarts: chosen,
+        );
+        expect(
+          AppInputSettings.fromJson(said.toJson()).fingerStartsAreCurved,
+          chosen,
+          reason: '$platform',
+        );
+        expect(
+          said.copyWith(touchIgnored: true).fingerStartsAreCurved,
+          chosen,
+          reason: '$platform',
+        );
+      }
+    }
   });
 
   // 🗣️I-61-Q3 (유저 2026-10-14): 「기본값은 off」 — and a file written before
@@ -113,6 +154,15 @@ void main() {
     expect(const AppInputSettings().touchIgnored, isFalse);
     final before = const AppInputSettings().toJson()..remove('touchIgnored');
     expect(AppInputSettings.fromJson(before).touchIgnored, isFalse);
+  });
+
+  // 🗣️F-769-Q1 (유저 2027-01-01): 0.4 s — and a file written before the time
+  // was there reads it so.
+  test('fingers rest four tenths of a second till the settings say otherwise', () {
+    expect(const AppInputSettings().fingersDecideAfter, 0.4);
+    final before = const AppInputSettings().toJson()
+      ..remove('fingersDecideAfter');
+    expect(AppInputSettings.fromJson(before).fingersDecideAfter, 0.4);
   });
 
   // 관제 2026-12-26: off as it comes, and thrown in the builds made on this
@@ -540,12 +590,17 @@ void main() {
       'curvesFastStrokes': base.copyWith(
         curvesFastStrokes: !base.curvesFastStrokes,
       ),
+      for (final chosen in [true, false])
+        'curvesFingerStarts:$chosen': base.copyWith(
+          curvesFingerStarts: chosen,
+        ),
       'penByItsReports': base.copyWith(
         penByItsReports: !base.penByItsReports,
       ),
       'extraFingerModifier': base.copyWith(
         extraFingerModifier: !base.extraFingerModifier,
       ),
+      'fingersDecideAfter': base.copyWith(fingersDecideAfter: 0),
       'strokeFingerModifier': base.copyWith(
         strokeFingerModifier: !base.strokeFingerModifier,
       ),

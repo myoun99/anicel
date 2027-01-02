@@ -158,6 +158,10 @@ const ledger = <String, Why>{
   "panels/inner_layer_hands.dart | 'inner-layer-into-folder'": Why.declined,
   "panels/inner_layer_hands.dart | 'inner-folder-dissolve'": Why.declined,
   "panels/inner_layer_hands.dart | 'inner-layer-delete'": Why.declined,
+  // … and the ＋'s own list, its presets and the window they are kept in.
+  "panels/inner_layer_hands.dart | 'inner-layer-preset-\${preset.id}'":
+      Why.declined,
+  "panels/inner_layer_hands.dart | 'inner-layer-preset-manage'": Why.declined,
   // The shortcut window's list of presets (I-107): which layout the keys
   // are, one out of the list — `key` is `'shortcut-preset-${preset.id}'`.
   'shortcuts/shortcut_settings_dialog.dart | key': Why.aChoice,

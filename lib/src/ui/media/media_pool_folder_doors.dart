@@ -27,16 +27,18 @@ final class MediaPoolFolderVerbs {
     required this.toggle,
     required this.move,
     required this.moveBeside,
-    required this.delete,
     required this.filesIn,
     required this.holds,
   });
 
-  /// A new folder, holding the file or the folder pressed — or neither,
+  /// A new folder, holding the file or the folder pressed and what was
+  /// picked with it ([MediaPool.addMediaFolder]) — or none,
   /// [into] where the pool stands.
   final void Function({
     String? holdingFile,
     MediaFolderId? holdingFolder,
+    Set<String> withFiles,
+    Set<MediaFolderId> withFolders,
     MediaFolderId? into,
   })
   add;
@@ -62,9 +64,6 @@ final class MediaPoolFolderVerbs {
     required MediaPoolGap gap,
   })
   moveBeside;
-
-  /// Deletes the folder, the folders in it and the files in them.
-  final void Function(MediaFolderId id) delete;
 
   /// The files deleting the folder takes — what its question lists the
   /// uses of.

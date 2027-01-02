@@ -188,10 +188,15 @@ class LayerLinkRegistry {
     if (group == null) {
       return const [];
     }
-    final itself = rowAcrossItsSync(cutId: cutId, layerId: layerId);
+    final itself = syncOf(cutId) == null
+        ? null
+        : rowAcrossItsSync(cutId: cutId, layerId: layerId);
     return [
       for (final member in group.members)
-        if (!itself.contains((member.cutId, member.layerId))) member,
+        if (itself == null
+            ? member.cutId != cutId || member.layerId != layerId
+            : !itself.contains((member.cutId, member.layerId)))
+          member,
     ];
   }
 
@@ -276,6 +281,11 @@ class LayerLinkRegistry {
     return groupOf(cutId: cutId, layerId: layerId)?.canonical ??
         LayerLinkMember(trackId: trackId, cutId: cutId, layerId: layerId);
   }
+
+  /// What (cut, layer) has in common with every row that shows its cels and
+  /// with no other: the group it is linked in, or itself.
+  Object bankOf({required CutId cutId, required LayerId layerId}) =>
+      groupOf(cutId: cutId, layerId: layerId) ?? (cutId, layerId);
 
   /// How many use sites share (cut, layer)'s pictures — 1 when unlinked
   /// (the link badge's "N곳에서 사용 중" count).

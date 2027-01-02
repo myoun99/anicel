@@ -10,11 +10,13 @@ import '../../models/envelope/cut_envelope_presets.dart';
 import '../../models/envelope/cut_envelope_source.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/sheet_paper.dart';
+import '../../services/cut_piece_slot.dart';
 import '../brush/brush_canvas_panel.dart' show BrushCanvasPanel;
 import '../brush/sheet_canvas_panel.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
+import '../../services/last_stroke_slot.dart';
 import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../dialogs/dialog_verb.dart';
 import '../dialogs/envelope_format_window.dart';
@@ -47,6 +49,10 @@ class CutEnvelopeTabHost extends StatefulWidget {
     this.brushToolState,
     this.colorBackground,
     this.toolHold,
+    this.lastStroke,
+    this.eyedropper,
+    this.cutPieceSlot,
+    this.hands,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
     this.imageFor,
@@ -82,6 +88,18 @@ class CutEnvelopeTabHost extends StatefulWidget {
 
   /// Pass-through — see [SheetCanvasPanel.toolHold].
   final ToolHoldMemory? toolHold;
+
+  /// Pass-through — see [SheetCanvasPanel.lastStroke].
+  final LastStrokeSlot? lastStroke;
+
+  /// Pass-through — see [SheetCanvasPanel.eyedropper].
+  final SheetEyedropper? eyedropper;
+
+  /// Pass-through — see [SheetCanvasPanel.cutPieceSlot].
+  final CutPieceSlot? cutPieceSlot;
+
+  /// Pass-through — see [SheetCanvasPanel.hands].
+  final SheetHands? hands;
 
   /// The sheet's brush switch (브러시 허용). Off by default — an envelope is
   /// read before it is written on, and the brush off protects it from stray
@@ -182,14 +200,16 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
   @override
   Widget build(BuildContext context) => _sheet();
 
+  /// Whose envelope it is now.
+  CutId? _ownerShown() => CutEnvelopeTabHost._ownerOf(
+    widget.session,
+    widget.session.cutUnderPlayhead.resolve()?.cut,
+  );
+
   /// The ink of the envelope of the cut under the playhead, laid by
   /// [layout].
   Iterable<BrushFrameKey> _inkShownOn(CutEnvelopeLayout layout) {
-    final session = widget.session;
-    final owner = CutEnvelopeTabHost._ownerOf(
-      session,
-      session.cutUnderPlayhead.resolve()?.cut,
-    );
+    final owner = _ownerShown();
     return [
       if (owner != null)
         for (final window in envelopeInkWindows(layout, owner)) window.key,
@@ -271,11 +291,17 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
               session: widget.session,
               ink: inkController,
               shows: () => _inkShownOn(layout),
+              of: _ownerShown,
               turned: _printedNews,
             ),
       brushToolState: brushToolState,
       colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,
+      lastStroke: widget.lastStroke,
+      eyedropper: widget.eyedropper,
+      cutPieceSlot: widget.cutPieceSlot,
+      hands: widget.hands,
+      historyManager: widget.session.historyManager,
       strokeHold: _strokeHold,
       content: (context, views) => ListenableBuilder(
         listenable: _printedNews,

@@ -20,7 +20,7 @@
 /// text in hand (`CelTextSession`), the floats resampled in an open box —
 /// one round for all of them (`BoxResamples`, H108 2026-11-30 · 12-01) —
 /// and the landing a row shows
-/// of a float on it (`_CanvasPanelLift.landingShownOn`, H108 the same day)
+/// of a float on it (`_LandingsShown.shownOn`, H108 the same day)
 /// are holders of it. The shape show wrote
 /// it out twice, line for line, until the screen made a third
 /// (2026-11-12); the stroke and the text had each written it out again

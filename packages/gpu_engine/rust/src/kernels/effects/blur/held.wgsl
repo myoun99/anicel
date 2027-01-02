@@ -52,14 +52,22 @@ fn held_id(id: vec3<u32>) -> vec3<u32> {
 
 // Where pixel (x, y) is among the grid's tiles — tile after tile, rows of
 // them — or none past the grid.
+//
+// 🔬LEFT BY A BRANCH, measured (검증/메인PC, 2027-01-01, Galaxy Tab S9 Ultra;
+// card a-blur-takes-twice-as-long-on-the-galaxy-since-chains-go-in-parts): a
+// box blur of 2340 × 1654, three over and 5 · 20 · 100 · 500 round, takes
+// 38 · 41 · 52 · 123 ms so. ↩️Told by a select, for a law's loops ask it tap
+// after tap, it took 47 · 51 · 64 · 148, and no law that asks it so —
+// Compound Blur, the median, the line's — was any faster.
 fn held_tile_word(x: i32, y: i32) -> i32 {
-  // One before the grid is past its end, as a u32 is. No branch: a law's
-  // loops ask it tap after tap.
-  let lx = u32(x - held.grid_x0);
-  let ly = u32(y - held.grid_y0);
-  let lies = (lx < held.grid_columns * TILE_SIDE) & (ly < held.grid_rows * TILE_SIDE);
-  let tile = (ly / TILE_SIDE) * held.grid_columns + lx / TILE_SIDE;
-  return select(-1, i32(tile * TILE_TEXELS + tile_texel(lx, ly)), lies);
+  let lx = x - held.grid_x0;
+  let ly = y - held.grid_y0;
+  if (lx < 0 || ly < 0 || u32(lx) >= held.grid_columns * TILE_SIDE
+      || u32(ly) >= held.grid_rows * TILE_SIDE) {
+    return -1;
+  }
+  let tile = (u32(ly) / TILE_SIDE) * held.grid_columns + u32(lx) / TILE_SIDE;
+  return i32(tile * TILE_TEXELS + tile_texel(u32(lx), u32(ly)));
 }
 
 // Where pixel (x, y) begins in a plane of `words` words a pixel.

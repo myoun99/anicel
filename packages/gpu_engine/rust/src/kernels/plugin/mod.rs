@@ -49,7 +49,7 @@ use crate::kernels::shared::{
     Counted, Encoded, chunks, encode, fits, le_bytes, le_words, pipeline_or_why, plane, whole, words_buffer,
 };
 
-pub(crate) use pace::{Batches, CHUNK_BUDGET, Chunked, Pace, batched_then, seconds_of, turn_time_of};
+pub(crate) use pace::{Batches, CHUNK_BUDGET, Chunked, GivenUp, Pace, batched_then, seconds_of, turn_time_of};
 pub(crate) use tiles::Tiled;
 use tiles::Tiles;
 
@@ -273,16 +273,17 @@ impl Plugin {
     /// that it was cut, or nothing where the device failed (the last error
     /// says) — back on the engine's thread once the last batch's cut is
     /// read, each batch's read there with no wait ([`pace::batched_then`]).
-    /// The plug-in's run is the caller's to keep till then.
+    /// The plug-in's run is the caller's to keep till then. Nothing is told
+    /// too where it was `given_up`.
     pub(crate) fn render_tiled_then(
         &self,
         engine: &Engine,
         over: impl Over,
         at: [i32; 2],
-        since: Option<Since>,
+        (since, given_up): (Option<Since>, GivenUp),
         then: impl FnOnce(&Engine, Option<Result<PluginMade, Cut>>) + Send + 'static,
     ) {
-        self.rendered_then(engine, over, at, (since, Laid::Asked), then);
+        self.rendered_then(engine, over, at, (since, Laid::Asked, given_up), then);
     }
 
     /// [`Self::render_tiled_then`] since `since`, its pictures laid as
@@ -292,7 +293,7 @@ impl Plugin {
         engine: &Engine,
         over: impl Over,
         at: [i32; 2],
-        (since, laid): (Option<Since>, Laid),
+        (since, laid, given_up): (Option<Since>, Laid, GivenUp),
         then: impl FnOnce(&Engine, Option<Result<PluginMade, Cut>>) + Send + 'static,
     ) {
         let begun = over.over(|frame, input, rows| self.begun(engine, frame, at, input, rows, (since, laid)));
@@ -304,7 +305,7 @@ impl Plugin {
         };
         let Rendering { chunking, made, drawn, rect, since: drawn_since, reach: laid_to } = rendering;
         let plugin = Sent(std::ptr::from_ref(self));
-        pace::batched_then(engine, chunking, Batches::default(), move |engine, chunked| {
+        pace::batched_then(engine, chunking, Batches::default(), given_up.clone(), move |engine, chunked| {
             // SAFETY: the plug-in is its caller's to keep till `then` is
             // told (above).
             let plugin = unsafe { &*plugin.taken() };
@@ -312,7 +313,7 @@ impl Plugin {
                 None => None,
                 Some(Err(cut)) => Some(Err(cut)),
                 Some(Ok(read)) if laid_to.is_some_and(|reach| read > reach) => {
-                    return plugin.rendered_then(engine, over, at, (since, Laid::Whole), then);
+                    return plugin.rendered_then(engine, over, at, (since, Laid::Whole, given_up), then);
                 }
                 Some(Ok(read)) => plugin.tiles.tiles_of(engine, &made, 0, drawn, rect).map(|tiles| {
                     let far = drawn_since.map_or(read, |since| since.far.max(read));

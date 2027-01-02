@@ -25,11 +25,22 @@
 #
 # ⚠️TWO PLACES, NOT THREE: the Dart tools ask Windows the same for themselves
 # (runAtIdle, tool/process_tree.dart) — change both or neither.
+#
+# 🗣️A LAND STANDS ONE CLASS UP (유저 2027-01-01, card bundles-leave-by-the-
+# clock-Q1 「착지만 한 단계 올리고」): what a land runs while it holds the
+# turn — LANE_LAND_TURN, tool/lane.sh — runs at BelowNormal. Measured that
+# day on a machine eighty runs deep: at Idle beside the lanes' tests the
+# engine's gate had 0.2 of a core for 1.6 threads that wanted one and stood
+# 54 minutes; one class up, 5.1 of 6.4. ⛔Never Normal, which is the user's
+# own programs', and ⛔nothing else here: the lanes' tests and cargo, and the
+# release tests after a landing, stay at Idle.
 at_idle() {
+  local class=Idle
+  [ -z "${LANE_LAND_TURN:-}" ] || class=BelowNormal
   command -v powershell.exe >/dev/null 2>&1 || return 0
   local shell=$BASHPID me=
   { read -r me <"/proc/$shell/winpid"; } 2>/dev/null
   [ -n "$me" ] || return 0
   powershell.exe -NoProfile -NonInteractive -Command \
-    "(Get-Process -Id $me).PriorityClass = 'Idle'" >/dev/null 2>&1 || true
+    "(Get-Process -Id $me).PriorityClass = '$class'" >/dev/null 2>&1 || true
 }

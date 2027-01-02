@@ -73,6 +73,7 @@ import '../conte/conte_sheet_builder.dart';
 import '../conte/conte_words_in.dart';
 import '../envelope/cut_envelope_builder.dart';
 import '../widgets/ellipsis_text.dart';
+import '../widgets/own_width_row.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/preview_beside_or_above.dart';
 import '../widgets/quiet_line.dart';
@@ -3463,23 +3464,13 @@ class ExportDialogState extends State<ExportDialog> {
       return AppText.strings.exCancelled;
     }
     // The media images the pages print (the logo, the cover's picture) and
-    // the files the ink's photos are drawn from (I-97), by asset path —
-    // WHOLE: the PDF is looked at closer than the page it prints.
-    final hold = _session.projectFile.holdMediaBytes;
+    // the files the ink's photos are drawn from (I-97), by asset path.
     for (final path in {
       ...contePageImagePaths(pages, source, words),
       for (final photos in pictures.inkPhotos.values)
         for (final photo in photos) photo.reference.assetPath,
     }) {
-      final image = await readSheetImage(hold, path, null);
-      if (image == null) {
-        continue;
-      }
-      try {
-        await pictures.takeImage(path, image);
-      } finally {
-        image.dispose();
-      }
+      await pictures.takeFile(_session.projectFile.holdMediaBytes, path);
     }
     await pictures.allIn();
     final family = source.fontFamily;
@@ -5592,14 +5583,9 @@ class ExportDialogState extends State<ExportDialog> {
           Divider(height: 11, color: Theme.of(context).dividerColor),
           _celRuleCaption(strings.exLabel),
           const SizedBox(height: 3),
-          // Both pickers give width up (their text ellipsising) before the
-          // row overflows the column.
-          Row(
-            children: [
-              Flexible(child: _celLabelPicker(spec)),
-              const SizedBox(width: 5),
-              Flexible(child: _celTakePicker(spec)),
-            ],
+          OwnWidthRow(
+            gap: 5,
+            children: [_celLabelPicker(spec), _celTakePicker(spec)],
           ),
           const SizedBox(height: 6),
           _celRuleCaption(strings.exLayerFilter),

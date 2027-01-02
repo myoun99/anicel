@@ -1,3 +1,5 @@
+import 'package:anicel/src/models/clip_import_settings.dart'
+    show ClipCelLayersAs;
 import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -78,14 +80,15 @@ String namedIn(ImportWarning warning) {
 /// then born with the project it became and every picture baked into it —
 /// with the warnings the import raised; null when the file is not one. The
 /// caller disposes it. [onProgress] hears the bake go, as the import's
-/// window does.
+/// window does; [celLayers] is where the layers inside its cels come in.
 Future<({EditorSessionManager session, List<ImportWarning> warnings})?>
 openedClip(
   String path, {
+  ClipCelLayersAs celLayers = ClipCelLayersAs.attachRows,
   EditorSessionManager Function(Project project) make = _plainSession,
   void Function(double fraction)? onProgress,
 }) async {
-  final read = await readClipProject(clipPath: path);
+  final read = await readClipProject((path: path, celLayers: celLayers));
   if (read == null) {
     return null;
   }

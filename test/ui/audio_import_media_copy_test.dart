@@ -183,7 +183,7 @@ void main() {
     expect(session.mediaPool.mediaAssets.single.carried, isFalse);
 
     expect(
-      await session.mediaPool.promoteMediaAssetIntoProject('$root/guide.wav'),
+      await session.mediaPool.promoteMediaAssetsIntoProject({'$root/guide.wav'}),
       isTrue,
     );
 
@@ -211,7 +211,7 @@ void main() {
     await session.mediaPool.importMediaFiles([source.path], copyIntoProject: true);
     final path = session.mediaPool.mediaAssets.single.path;
 
-    expect(await session.mediaPool.promoteMediaAssetIntoProject(path), isFalse);
+    expect(await session.mediaPool.promoteMediaAssetsIntoProject({path}), isFalse);
     expect(session.mediaPool.mediaAssets.single.carried, isTrue);
     session.dispose();
   });
@@ -229,10 +229,10 @@ void main() {
     await session.mediaPool.importMediaFiles([movie.path], copyIntoProject: false);
     final path = session.mediaPool.mediaAssets.single.path;
 
-    expect(await session.mediaPool.promoteMediaAssetIntoProject(path), isTrue);
+    expect(await session.mediaPool.promoteMediaAssetsIntoProject({path}), isTrue);
     expect(session.mediaPool.mediaAssets.single.carried, isTrue);
     expect(
-      await session.mediaPool.promoteMediaAssetIntoProject(path),
+      await session.mediaPool.promoteMediaAssetsIntoProject({path}),
       isFalse,
       reason: 'and there is nothing left to promote the second time',
     );
@@ -242,7 +242,7 @@ void main() {
   test('promoting an unknown path is refused', () async {
     final session = sessionWithFakeConforms();
     expect(
-      await session.mediaPool.promoteMediaAssetIntoProject('/nowhere/x.wav'),
+      await session.mediaPool.promoteMediaAssetsIntoProject({'/nowhere/x.wav'}),
       isFalse,
     );
     session.dispose();

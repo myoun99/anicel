@@ -18,9 +18,14 @@
 #    file in the hook folder for cargo to watch, which cargo writes down
 #    relative to the trunk's package and whole for a lane's — so trunk and
 #    lane build again for that alone (measured 2026-11-08, "the
-#    rerun-if-changed instructions changed").
-# 2. WITH NO BASH (Windows): a `flutter test` whose PATH holds no bash
-#    builds in a target of the checkout's own and says so in the hook's log.
+#    rerun-if-changed instructions changed"). ⚠️Asked of `pen`, not of
+#    gpu_engine: image_encode's build script compiles C since 12-10, which
+#    wants the NDK here, and with it gpu_engine was built again in both
+#    checkouts whatever it was handed (measured 2027-01-02). Every crate
+#    reads QA_CHECKOUT, and `pen` builds without a build script.
+# 2. WITH NO BASH ON PATH (Windows), as from Android Studio: the hook starts
+#    Git's own, beside the git PATH names (bash_executable.dart, 11-23), and
+#    builds in the trunk's hook folder as from a shell.
 #
 # ⚠️It builds in the trunk's hook folder (seconds once the engine is there;
 # minutes cold) and puts the lane's src/lib.rs back with git.
@@ -33,7 +38,7 @@ if [ "$LANE" = "$TRUNK" ]; then
   echo "engine_hook_checkout_test: run it from a lane — it needs the trunk as a second checkout" >&2
   exit 2
 fi
-LIB=packages/gpu_engine/rust/src/lib.rs
+LIB=packages/gpu_engine/rust/native/pen/src/lib.rs
 # The two engines alike but for the change: a file one holds and the other
 # not makes cargo build again whatever it was handed (the first run of
 # this test, a lane behind master — 2026-11-08).
@@ -62,7 +67,7 @@ hook_cargo() { # checkout, with|without, log
   [ "$2" = with ] && env+=("QA_CHECKOUT=$(native "$1/$ENGINE")/")
   (cd "$1/packages/gpu_engine" && env "${env[@]}" \
     bash "$HERE/cargo_turn.sh" --folder hook check --release \
-      --manifest-path rust/Cargo.toml --package gpu_engine --target "$TARGET") \
+      --manifest-path rust/Cargo.toml --package pen --target "$TARGET") \
     >"$3" 2>&1
 }
 
@@ -76,7 +81,7 @@ for hand in with without; do
   hook_cargo "$TRUNK" "$hand" "$LOGS/trunk_$hand.log" \
     && hook_cargo "$LANE" "$hand" "$LOGS/lane_$hand.log"
   built=$?
-  again="$(grep -cF "Checking gpu_engine v" "$LOGS/lane_$hand.log")"
+  again="$(grep -cF "Checking pen v" "$LOGS/lane_$hand.log")"
   if [ "$hand" = with ]; then
     check "with QA_CHECKOUT, cargo builds the lane's engine for the lane" \
       "$([ "$built" -eq 0 ] && [ "$again" -eq 1 ]; echo $?)"
@@ -85,7 +90,7 @@ for hand in with without; do
       "$([ "$built" -eq 0 ] && [ "$again" -eq 0 ]; echo $?)"
   fi
 done
-[ "$fail" -eq 0 ] || tail -5 "$LOGS"/*.log
+[ "$fail" -eq 0 ] || tail -n 5 "$LOGS"/*.log
 
 
 if [ -n "$WINDIR" ] && command -v cmd >/dev/null; then
@@ -93,12 +98,12 @@ if [ -n "$WINDIR" ] && command -v cmd >/dev/null; then
     | grep -viE 'Git.(usr.bin|usr.local.bin|mingw64.bin|bin)$' | grep -v '^$' | paste -sd ';')"
   printf '@echo off\r\nset "PATH=%s"\r\ncd /d "%s"\r\nflutter test test\\architecture\\tests_do_not_race_the_code_test.dart\r\n' \
     "$no_bash" "$(native "$LANE")" >"$LOGS/no_bash.bat"
-  bash "$HERE/run.sh" test_queue cmd //c "$(cd "$LOGS" && pwd -W)\\no_bash.bat" >"$LOGS/no_bash.log" 2>&1
+  bash "$HERE/run.sh" test_queue suites 1 cmd //c "$(cd "$LOGS" && pwd -W)\\no_bash.bat" >"$LOGS/no_bash.log" 2>&1
   ran=$?
   said="$(grep -h '^gpu_engine:' "$LANE"/.dart_tool/hooks_runner/gpu_engine/*/stdout.txt 2>/dev/null)"
   check "with no bash on PATH, the test is green" "$([ "$ran" -eq 0 ]; echo $?)"
-  check "and the hook says it built in a target of the checkout's own" \
-    "$(printf '%s' "$said" | grep -q "no bash .* own target"; echo $?)"
+  check "and the hook found Git's: it took the trunk's hook folder" \
+    "$(printf '%s' "$said" | grep -qE "built in the trunk's hook folder|a copy of the build of the same files"; echo $?)"
 fi
 
 echo "pass=$pass fail=$fail"

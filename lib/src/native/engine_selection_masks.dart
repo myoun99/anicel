@@ -209,6 +209,19 @@ abstract final class EngineSelectionMasks {
     height: box.height,
   );
 
+  /// [bytes], a byte a pixel of [box], as a mask the engine reads.
+  static GpuMask ofBytes(
+    Uint8List bytes, {
+    required ({int left, int top, int width, int height}) box,
+  }) => GpuMask(
+    appGpuComposite,
+    bytes,
+    x: box.left,
+    y: box.top,
+    width: box.width,
+    height: box.height,
+  );
+
   /// The pixels of [bytes] — a byte each over [box], row after row — that
   /// the selection [by] takes any of, whole, and none elsewhere: cut on the
   /// engine (`GpuSelectionMasks.cut`) and read back for the CPU, what a
@@ -219,14 +232,7 @@ abstract final class EngineSelectionMasks {
     required ({int left, int top, int width, int height}) box,
     required GpuMask by,
   }) {
-    final mask = GpuMask(
-      appGpuComposite,
-      bytes,
-      x: box.left,
-      y: box.top,
-      width: box.width,
-      height: box.height,
-    );
+    final mask = ofBytes(bytes, box: box);
     try {
       final cut = kernels.cut(mask, by);
       try {

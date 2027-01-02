@@ -40,6 +40,7 @@ BrushShape _everyFieldNonDefault() => BrushShape(
   scatterRadiusRatio: 0.5,
   scatterCount: 3,
   scatterBothAxes: false,
+  scatterBias: 0.25,
   dualMask: _maskFor('dual'),
   dualMaskScale: 0.7,
   dualSpacing: 0.35,
@@ -50,6 +51,7 @@ BrushShape _everyFieldNonDefault() => BrushShape(
   dualScatterRadiusRatio: 0.8,
   dualScatterCount: 4,
   dualScatterBothAxes: false,
+  dualScatterBias: -0.5,
   textureMaskSource: _maskFor('texture'),
   textureInvert: true,
   textureBrightness: -0.4,
@@ -98,6 +100,7 @@ void main() {
       expect(base.copyWith(scatterRadiusRatio: 0), isNot(base));
       expect(base.copyWith(scatterCount: 1), isNot(base));
       expect(base.copyWith(scatterBothAxes: true), isNot(base));
+      expect(base.copyWith(scatterBias: 0), isNot(base));
       expect(base.copyWith(dualMask: _maskFor('other')), isNot(base));
       expect(base.copyWith(dualMaskScale: 1.0), isNot(base));
       expect(base.copyWith(dualSpacing: 0.1), isNot(base));
@@ -111,6 +114,7 @@ void main() {
       expect(base.copyWith(dualScatterRadiusRatio: 0), isNot(base));
       expect(base.copyWith(dualScatterCount: 1), isNot(base));
       expect(base.copyWith(dualScatterBothAxes: true), isNot(base));
+      expect(base.copyWith(dualScatterBias: 0), isNot(base));
       expect(base.copyWith(textureMaskSource: _maskFor('other')), isNot(base));
       expect(base.copyWith(textureInvert: false), isNot(base));
       expect(base.copyWith(textureBrightness: 0.0), isNot(base));
@@ -178,6 +182,7 @@ void main() {
           scatterRadiusRatio: 0.8,
           scatterCount: 4,
           scatterBothAxes: false,
+          scatterBias: -0.5,
         ),
       );
       expect(base.withMask(BrushMaskSlot.dual, null).secondTip, isNull);

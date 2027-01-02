@@ -228,6 +228,42 @@ void main() {
     expect(tester.widget<FieldSlider>(bar).value, 16);
   });
 
+  // 🗣️F-769 (유저 2027-01-01): 「이 확정 제한시간은 설정에 옵션으로」.
+  testWidgets('how long fingers rest before they are decided is a bar of '
+      'tenths, off at its low end', (tester) async {
+    await pumpDialog(tester);
+    final bar = find.byKey(
+      const ValueKey<String>('settings-fingers-decide-after'),
+    );
+    await tester.ensureVisible(bar);
+    await tester.pumpAndSettle();
+    Finder within(String key) =>
+        find.descendant(of: bar, matching: find.byKey(ValueKey<String>(key)));
+    expect(find.descendant(of: bar, matching: find.text('0.4s')), findsOne);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is AppTooltip &&
+            widget.message == AppText.strings.inputFingersDecideAfterHelp,
+      ),
+      findsOne,
+    );
+
+    await tester.tap(within('field-slider-step-up'));
+    await tester.pumpAndSettle();
+    expect(AppInput.settings.value.fingersDecideAfter, closeTo(0.5, 1e-9));
+
+    for (var step = 0; step < 5; step += 1) {
+      await tester.tap(within('field-slider-step-down'));
+      await tester.pumpAndSettle();
+    }
+    expect(AppInput.settings.value.fingersDecideAfter, 0);
+    expect(
+      find.descendant(of: bar, matching: find.text(AppText.strings.commonOff)),
+      findsOne,
+    );
+  });
+
   // 🗣️F-480 (유저 2026-10-26): 「왼쪽 UI크기 텍스트, 오른쪽에 고르는거. 이렇게
   // 다른탭도 통일」 · 「세로가 서로 어긋나있음」 — a bar's control stands in the
   // pickers' column, at their width.
@@ -461,12 +497,14 @@ void main() {
     expect(AppInput.settings.value.extraFingerModifier, navigation);
   });
 
-  // 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」, 「기본끔」 — on every
+  // 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」 — on every
   // platform, under the pen's pressure.
   testWidgets('curving fast strokes is a switch beneath the pressure curve: '
-      'off as it comes, pressed it is on, and pressed again off', (
+      'on as it comes, pressed it is off, and pressed again on', (
     tester,
   ) async {
+    // As the app comes: the tests' own baseline lays a line straight.
+    AppInput.settings.value = const AppInputSettings();
     await pumpDialog(tester);
     final row = find.byKey(
       const ValueKey<String>('settings-curve-fast-strokes'),
@@ -478,9 +516,9 @@ void main() {
       tester.getTopLeft(row).dy,
       greaterThan(tester.getTopLeft(pressure).dy),
     );
-    expect(AppInput.settings.value.curvesFastStrokes, isFalse);
+    expect(AppInput.settings.value.curvesFastStrokes, isTrue);
 
-    for (final on in [true, false]) {
+    for (final on in [false, true]) {
       await tester.pressRingIn(row);
       await tester.pumpAndSettle();
       expect(AppInput.settings.value.curvesFastStrokes, on);
@@ -525,6 +563,27 @@ void main() {
       await tester.pressRingIn(row);
       await tester.pumpAndSettle();
       expect(AppInput.settings.value.penByItsReports, on);
+    }
+  }, variant: TargetPlatformVariant.all());
+
+  // 🗣️유저 2026-12-31: 「지금 적용대상만 기본켬이고 그 외는 끔」.
+  testWidgets("curving a finger's start is a switch of the touch section on "
+      'every device: on as it comes on iOS alone', (tester) async {
+    await pumpDialog(tester);
+    final row = find.byKey(
+      const ValueKey<String>('settings-curve-finger-starts'),
+    );
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    final here = defaultTargetPlatform == TargetPlatform.iOS;
+    bool shown() => tester.booleanDotIn(row).value;
+    bool curved() => AppInput.settings.value.fingerStartsAreCurved;
+    expect((shown(), curved()), (here, here));
+    for (final on in [!here, here]) {
+      await tester.pressRingIn(row);
+      await tester.pumpAndSettle();
+      expect((shown(), curved()), (on, on));
+      expect(AppInput.settings.value.curvesFingerStarts, on);
     }
   }, variant: TargetPlatformVariant.all());
 

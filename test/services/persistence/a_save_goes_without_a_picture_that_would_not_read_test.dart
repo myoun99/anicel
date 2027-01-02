@@ -20,6 +20,7 @@ import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_file_a_public_release_saved.dart';
 import '../../helpers/a_picture_kept_nowhere.dart';
 import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/os_file_modes.dart';
@@ -51,6 +52,15 @@ void main() {
   final pasted = key('pasted');
   final drawn = key('drawn');
   final moved = key('moved');
+
+  /// [pasted]'s cel on another row: a block moved there keeps its drawing.
+  final onAnotherRow = BrushFrameKey(
+    projectId: pasted.projectId,
+    trackId: pasted.trackId,
+    cutId: pasted.cutId,
+    layerId: const LayerId('another'),
+    pictureId: pasted.pictureId,
+  );
 
   BitmapSurface ink(int seed) => aCelOfManyColours(canvas, seed);
   Uint8List pixelsOf(BitmapSurface surface) => surface.tiles[origin]!
@@ -190,6 +200,94 @@ void main() {
     expect(store.dirtyCelKeysSinceSave, {pasted});
     expect(store.isCelFileBacked(pasted), isFalse);
   });
+
+  // Card a-cel-pasted-over-then-moved-and-left-out-of-a-save-drops-its-
+  // older-picture: the save takes the name it had out of the file.
+  for (final whole in [false, true]) {
+    test('🚨one moved to another row since keeps what the file last held of '
+        'it, under the name it has now — '
+        '${whole ? 'a whole write' : 'in place'}', () async {
+      await savedThenPastedOver();
+      store.rekeyFrames([(pasted, onAnotherRow)]);
+      project = showingCels(createDefaultProject(), [onAnotherRow, drawn]);
+      final to = whole ? '${directory.path}/elsewhere.anicel' : path;
+      AnicelWrittenSpans? inPlace;
+
+      await save(
+        to,
+        goingWithout: true,
+        lastSavedIn: path,
+        onWrote: (wrote) => inPlace = wrote,
+      );
+
+      expect(inPlace == null, whole, reason: '⛔premise: how it saved');
+      expect(goneWithout(), [onAnotherRow]);
+      // ⛔Mutation: asked by the name it has now → in no file any more.
+      expect(await opened(to, onAnotherRow), pixelsOf(ink(1)));
+      expect(await opened(to, pasted), isNull);
+      expect(await opened(to, drawn), pixelsOf(ink(3)));
+      expect(
+        (BrushFrameStore()
+              ..restoreFromFile((await service.open(filePath: to)).cels))
+            .isNotAsSaved(onAnotherRow),
+        isFalse,
+        reason: 'it is what was saved, relabelled',
+      );
+      // The name it left too: no row shows it, so no save wrote it.
+      expect(store.dirtyCelKeysSinceSave, {onAnotherRow, pasted});
+
+      // The file has it under the name it has now: moved back, it is asked
+      // by that one.
+      store.rekeyFrames([(onAnotherRow, pasted)]);
+      project = showingCels(createDefaultProject(), [pasted, drawn]);
+      await save(to, goingWithout: true, lastSavedIn: to);
+
+      expect(await opened(to, pasted), pixelsOf(ink(1)));
+      expect(await opened(to, onAnotherRow), isNull);
+    });
+  }
+
+  // 관제 2026-12-31: a file that went public names its cels as it did then.
+  for (final sample in publicSamplesIn('test/fixtures/public_files')) {
+    for (final whole in [false, true]) {
+      test('🚨so of a cel in a file a public release saved, format '
+          '${formatSavedIn(sample)} — ${whole ? 'whole' : 'to its place'}',
+          () async {
+        sample.copySync(path);
+        final file = await service.open(filePath: path);
+        store.restoreFromFile(file.cels);
+        final was = file.cels.keys.first;
+        final before = store.bakedSurfaceOrNull(was)!;
+        final now = BrushFrameKey(
+          projectId: was.projectId,
+          trackId: was.trackId,
+          cutId: was.cutId,
+          layerId: const LayerId('another'),
+          pictureId: was.pictureId,
+        );
+        store
+          ..storeBakedSurface(was, aPictureKeptNowhere(ink(4)))
+          ..rekeyFrames([(was, now)]);
+        project = showingCels(file.project, [now]);
+        final to = whole ? '${directory.path}/elsewhere.anicel' : path;
+
+        await save(to, goingWithout: true, lastSavedIn: path);
+
+        expect(goneWithout(), [now]);
+        final after = await service.open(filePath: to);
+        expect(
+          after.cels.keys.toSet(),
+          {...file.cels.keys.where((key) => key != was), now},
+        );
+        final read = (BrushFrameStore()..restoreFromFile(after.cels))
+            .bakedSurfaceOrNull(now)!;
+        expect(read.tiles.keys.toSet(), before.tiles.keys.toSet());
+        for (final MapEntry(key: at, value: tile) in before.tiles.entries) {
+          expect(read.tiles[at]!.pixels, tile.pixels, reason: '$at');
+        }
+      });
+    }
+  }
 
   test('one never saved before is in no file, and the rest is', () async {
     store

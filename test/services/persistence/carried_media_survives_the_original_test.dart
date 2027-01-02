@@ -262,7 +262,7 @@ void main() {
       await pool.addMediaAssets([path]);
       expect(pool.mediaAssets.single.carried, isFalse);
 
-      final pending = pool.promoteMediaAssetIntoProject(path);
+      final pending = pool.promoteMediaAssetsIntoProject({path});
       expect(
         pool.mediaAssets.single.carried,
         isFalse,
@@ -286,7 +286,7 @@ void main() {
       );
 
       expect(
-        await pool.promoteMediaAssetIntoProject(path),
+        await pool.promoteMediaAssetsIntoProject({path}),
         isTrue,
       );
 
@@ -305,7 +305,7 @@ void main() {
       final path = compressibleFile('linked.wav');
       final original = File(path).readAsBytesSync();
       await pool.addMediaAssets([path]);
-      await pool.promoteMediaAssetIntoProject(path);
+      await pool.promoteMediaAssetsIntoProject({path});
 
       File(path).deleteSync();
 
@@ -314,13 +314,37 @@ void main() {
       expect(source.readSync(), original);
     });
 
+    test('several promoted are one undo step — and one whose file is not '
+        'there stays a reference, never a carry with no bytes', () async {
+      final there = compressibleFile('one.wav');
+      final also = compressibleFile('two.wav');
+      final gone = compressibleFile('gone.wav');
+      await pool.addMediaAssets([there, also, gone]);
+      File(gone).deleteSync();
+      Set<String> carried() => {
+        for (final asset in pool.mediaAssets)
+          if (asset.carried) asset.path,
+      };
+
+      expect(
+        await pool.promoteMediaAssetsIntoProject({there, also, gone}),
+        isTrue,
+      );
+      expect(carried(), {there, also});
+      session.undo();
+      expect(carried(), isEmpty);
+
+      expect(await pool.promoteMediaAssetsIntoProject({gone}), isFalse);
+      expect(carried(), isEmpty);
+    });
+
     test('promoting something already carried changes nothing', () async {
       final path = compressibleFile('take.wav');
       await pool.addMediaAssets([path], carried: true);
       final staged = stagedCopyIn(session, path)!;
 
       expect(
-        await pool.promoteMediaAssetIntoProject(path),
+        await pool.promoteMediaAssetsIntoProject({path}),
         isFalse,
       );
       expect(stagedCopyIn(session, path)!.path, staged.path);
@@ -594,7 +618,7 @@ void main() {
       File(path).setLastModifiedSync(DateTime(2026, 9, 2, 8, 15));
       await pool.addMediaAssets([path]);
 
-      await pool.promoteMediaAssetIntoProject(path);
+      await pool.promoteMediaAssetsIntoProject({path});
 
       expect(
         pool.mediaAssets.single.carriedAs!.modified,

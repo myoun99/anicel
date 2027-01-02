@@ -141,9 +141,10 @@ void main() {
     await press(tester, keyed('$colours-collapse'));
     expect(heightOf(tester, colours), isFolded, reason: '⛔premise');
 
-    groupOf(tester, colours).onTabMoved!(
-      EditorPanelTabDragData(
-        tabId: EditorWorkspace.onionSkinTabId,
+    groupOf(tester, colours).onPanelsDropped!(
+      PanelsInHand(
+        tabIds: [EditorWorkspace.onionSkinTabId],
+        front: EditorWorkspace.onionSkinTabId,
         fromGroupId: onion,
       ),
       0,

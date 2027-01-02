@@ -39,8 +39,11 @@
 //   bash tool/run.sh affected_tests --no-cache        # run the record's greens too
 //   bash tool/run.sh affected_tests --reds-to <file>  # write the reds there
 //   bash tool/run.sh affected_tests --first-in-line   # the wide check's own
+//   bash tool/run.sh affected_tests --when-free       # its own, unasked
 //   bash tool/run.sh affected_tests --twin <checkout>  # a second compiler there
-//   bash tool/run.sh affected_tests --bundle          # ten files a compile
+//   bash tool/run.sh affected_tests --bundle          # ten files a compile,
+//       as a run of more than ten files is anyway ([bundleFor])
+//   bash tool/run.sh affected_tests --no-bundle       # a compile a file
 //   bash tool/run.sh affected_tests --bundle-reversed # each bundle backwards
 //   bash tool/run.sh affected_tests --files-from parity.txt  # a given list
 //   bash tool/run.sh affected_tests --files-from parity.txt --outside-the-line
@@ -51,6 +54,9 @@
 // reads changes, and on the board (`test_results.dart`, 유저
 // tests-crowd-the-machine-Q4).
 //
+// 🆕A WHOLE RUN — --all, --wide, or every structure test — asks for a reason
+// (`whole_run.dart`, 관제 2027-01-01): ANICEL_WHOLE="<why>" before it.
+//
 // Exit code is flutter test's own, or 0 when nothing needed running.
 
 import 'dart:async';
@@ -58,16 +64,17 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'bash_executable.dart';
 import 'held_assets.dart';
 import 'import_graph.dart';
 import 'master_check.dart';
 import 'process_tree.dart';
+import 'say_on_board.dart';
 import 'stuck_stacks.dart';
 import 'test_queue.dart';
 import 'test_results.dart';
 import 'test_bundles.dart';
 import 'test_seconds.dart';
+import 'whole_run.dart';
 
 /// Changing one of these means the graph cannot answer, so we do not ask it:
 /// what every suite reads without naming it — the green record's own list
@@ -387,20 +394,44 @@ const kNearConfigImports = 0;
 /// A run that says `--first-in-line` stands at its head — the build's wide
 /// check, which `master_check` asks for (유저 10-22, tests-crowd-the-machine-
 /// Q18; `waitingInTurn` has why).
-({bool inTheLine, bool first, String? refusal}) lineFor(List<String> args) {
+///
+/// One that says `--when-free` stands at its end ([Standing.last]): the wide
+/// check a landing leaves behind it, which nobody waits for.
+({bool inTheLine, bool first, bool last, String? refusal}) lineFor(
+  List<String> args,
+) {
   final first = args.contains('--first-in-line');
+  final last = !first && args.contains('--when-free');
   if (!args.contains('--outside-the-line')) {
-    return (inTheLine: true, first: first, refusal: null);
+    return (inTheLine: true, first: first, last: last, refusal: null);
   }
   if (!args.contains('--files-from')) {
     return (
       inTheLine: true,
       first: first,
+      last: last,
       refusal: "--outside-the-line is a CI shard's, for a --files-from "
           'list',
     );
   }
-  return (inTheLine: false, first: first, refusal: null);
+  return (inTheLine: false, first: first, last: last, refusal: null);
+}
+
+/// How a run of [count] files asked with [args] compiles: bundled, each
+/// bundle forwards or reversed — or null, a compile a file.
+///
+/// 🗣️유저 2026-11-20, the-wide-check-takes-five-hours-Q3 「a 묶는다 — 혼자
+/// 서야 하는 파일만 따로」, both checks; on GitHub since 11-23, and here only
+/// when asked till 2027-01-01 (관제, bundles-leave-by-the-clock: every lane
+/// paid a compile a file while the machine stood full). A run no larger than
+/// one bundle has nothing to share, and says of each file what it does
+/// alone.
+({bool reversed})? bundleFor(List<String> args, int count) {
+  if (args.contains('--bundle-reversed')) return (reversed: true);
+  if (args.contains('--no-bundle')) return null;
+  return args.contains('--bundle') || count > kFilesPerBundle
+      ? (reversed: false)
+      : null;
 }
 
 /// What a change to [changed] — every changed file, Dart or not — can have
@@ -472,10 +503,6 @@ Future<void> main(List<String> args) async {
   }
   final useCache = !args.contains('--no-cache');
   final twinAsked = _flagValue(args, '--twin');
-  final reversed = args.contains('--bundle-reversed');
-  final bundle = reversed || args.contains('--bundle')
-      ? (reversed: reversed)
-      : null;
   final turn = lineFor(args);
   if (turn.refusal != null) {
     stderr.writeln('${turn.refusal}.');
@@ -499,10 +526,18 @@ Future<void> main(List<String> args) async {
   final changed = _changedFiles(base);
 
   Future<Never> run(
-    List<String> files, [
+    List<String> files, {
     Map<String, Set<String>>? imports,
-  ]) async => exit(
-    await _runTests(
+    String? whole,
+  }) async {
+    final why = listOnly ? null : wholeBecause(files, asked: whole);
+    final refusal = wholeRunRefusal(why, Platform.environment);
+    if (refusal != null) {
+      stderr.writeln('$refusal.');
+      exit(2);
+    }
+    keepWholeReason(why, Platform.environment);
+    exit(await _runTests(
       files,
       listOnly: listOnly,
       concurrency: concurrency,
@@ -512,10 +547,11 @@ Future<void> main(List<String> args) async {
       redsTo: redsTo,
       inTheLine: turn.inTheLine,
       firstInLine: turn.first,
+      lastInLine: turn.last,
       twin: twin,
-      bundle: bundle,
-    ),
-  );
+      bundle: bundleFor(args, files.length),
+    ));
+  }
 
   if (list != null) {
     final given = filesListed(
@@ -533,7 +569,7 @@ Future<void> main(List<String> args) async {
 
   if (runAll) {
     _report('--all: running the whole suite.');
-    await run(_wholeSuite());
+    await run(_wholeSuite(), whole: '--all');
   }
 
   if (changed.isEmpty && named.isEmpty) {
@@ -546,7 +582,7 @@ Future<void> main(List<String> args) async {
   if (blanket.isNotEmpty) {
     _report('running everything: ${blanket.first} changed'
         '${blanket.length > 1 ? ' (and ${blanket.length - 1} more like it)' : ''}.');
-    await run(_wholeSuite());
+    await run(_wholeSuite(), whole: '${blanket.first} 이 바뀌어 모든 시험');
   }
   final imports = buildImportGraph(roots: kGraphRoots);
   final tests = _suitesIn(imports);
@@ -594,7 +630,11 @@ Future<void> main(List<String> args) async {
   _report('longest first, by this machine\'s times '
       '(${present.where(known.containsKey).length} of ${present.length} '
       'files timed before).');
-  await run(longestFirst(present, known), imports);
+  await run(
+    longestFirst(present, known),
+    imports: imports,
+    whole: wide ? '--wide' : null,
+  );
 }
 
 /// What `master_check` reads a run by: the files red in [batches] but those
@@ -693,16 +733,13 @@ _writeBundles(List<String> batch, int i, String root, {required bool reversed}) 
 /// What each file of a bundled batch did ([runsOfFiles]), with its times
 /// laid over the machine's record ([_keepTimes]).
 ///
-/// ⏸️NO GREEN KEPT till the census has measured whether a bundle gives a
-/// green its file alone would not (관제 11-20, the fake green): kept, one
-/// would skip that file's next run.
-/// ↩️Its TIME is kept (2026-11-23, card ci-heaviest-files-draw-on-the-cpu —
-/// till then this kept neither, for the green's reason): a time skips no
-/// run, and the CI shards, bundled since, deal the next run's files by the
-/// times they leave — kept by none, every file would go to the size deal.
+/// Its greens go to a record of their own ([ResultCache.inCompany], which
+/// has why); its times to everyone's (2026-11-23, card ci-heaviest-files-
+/// draw-on-the-cpu: the CI shards deal the next run's files by them).
 List<SuiteRun> _bundledRuns(
   File report,
-  Map<String, List<String>> entries, {
+  Map<String, List<String>> entries,
+  ResultCache? cache, {
   required String root,
 }) {
   if (!report.existsSync()) return const [];
@@ -717,6 +754,7 @@ List<SuiteRun> _bundledRuns(
     return const [];
   }
   _keepTimes(runs);
+  _keep(cache, runs, bundled: true);
   return runs;
 }
 
@@ -730,6 +768,38 @@ List<({String path, String name})> _redTestsIn(
     return redTests(report.readAsStringSync(), root: root);
   } on FileSystemException {
     return const [];
+  }
+}
+
+/// The last lines of a red run: each file of [runs] whose red holds the
+/// verdict back, and the first of its reason in [reasons].
+///
+/// 🆕관제 2027-01-02: a gate ended 「FAILED — batch(es) 1, 2 of 5」, four
+/// files still red among thirty-three asked again; two were read and the
+/// rest taken for the crowd's, and a real red cost the night an hour. Last,
+/// for a run is read through `tail`, and a land reads these lines for who
+/// is red (tool/lane.sh, `gates`).
+List<String> redsAtTheEnd(
+  Iterable<SuiteRun> runs,
+  bool Function(String file) forgiven,
+  Map<String, String> reasons,
+) => [
+  for (final file
+      in {
+        for (final run in runs)
+          if (run.green != true && !forgiven(run.path)) run.path,
+      }.toList()..sort())
+    'RED $file · ${reasons[file] ?? 'the report says nothing of it: it '
+        'did not end, or never began'}',
+];
+
+/// [whyRed] of the report in the file [report], and nothing where there is
+/// none to read.
+Map<String, String> _whyRedIn(File report, {required String root}) {
+  try {
+    return whyRed(report.readAsStringSync(), root: root);
+  } on FileSystemException {
+    return const {};
   }
 }
 
@@ -832,9 +902,9 @@ void _keepTimes(List<SuiteRun> runs) {
 }
 
 /// Lays [runs] over the green record of [cache] ([ResultCache.keep]).
-void _keep(ResultCache? cache, List<SuiteRun> runs) {
+void _keep(ResultCache? cache, List<SuiteRun> runs, {bool bundled = false}) {
   try {
-    cache?.keep(runs);
+    cache?.keep(runs, bundled: bundled);
   } on FileSystemException catch (e) {
     _report('what this batch said was not kept: ${e.message}');
   }
@@ -1306,11 +1376,17 @@ Future<int> _runTests(
   String? redsTo,
   bool inTheLine = true,
   bool firstInLine = false,
+  bool lastInLine = false,
   String? twin,
   ({bool reversed})? bundle,
 }) async {
   final selected = useCache && cache != null
-      ? _withoutStillGreen(files, cache, changed: changed)
+      ? _withoutStillGreen(
+          files,
+          cache,
+          changed: changed,
+          bundled: bundle != null,
+        )
       : files;
   if (selected == null) {
     _report(listOnly
@@ -1363,6 +1439,8 @@ Future<int> _runTests(
   // red there, and those of the files that were green alone after.
   final redInBundle = <String>{};
   final bundledReds = <({String path, String name})>[];
+  // Why each file was red, by the last run that says so ([redsAtTheEnd]).
+  final reasons = <String, String>{};
   // Each file's bundle, in the order it ran: a batch's entries are gone as
   // it ends ([placeInBundle] says why the census needs them).
   final bundleOf = <String, List<String>>{};
@@ -1532,7 +1610,7 @@ Future<int> _runTests(
         take: (left) {
           asked = DateTime.now();
           return turn.take(
-            files: filesNamed(left),
+            files: filesNamed(left)?.length,
             work: workOf(left, known),
             longest: longestOf(left, known),
           );
@@ -1556,7 +1634,12 @@ Future<int> _runTests(
       if (entries == null) {
         runsOf[i] = _recordBatch(report, cache, root: root);
       } else {
-        final runs = runsOf[i] = _bundledRuns(report, entries, root: root);
+        final runs = runsOf[i] = _bundledRuns(
+          report,
+          entries,
+          cache,
+          root: root,
+        );
         redInBundle.addAll([
           for (final run in runs)
             if (run.green == false) run.path,
@@ -1576,6 +1659,7 @@ Future<int> _runTests(
           redInBundle.addAll(stood);
         }
       }
+      reasons.addAll(_whyRedIn(report, root: root));
       slow.addAll(_slowIn(report, root: root));
       skipped += result.skipped;
       if (result.exitCode != 0) exits[i] = result.exitCode;
@@ -1610,6 +1694,7 @@ Future<int> _runTests(
     for (final files in rerunsOf(reds, stoodInCut)) {
       await runAll(files, (i, report, result, root, _) {
         again.addAll(_recordBatch(report, null, root: root));
+        reasons.addAll(_whyRedIn(report, root: root));
       });
     }
     // ⚠️「The same inputs」 is measured after the second run, not assumed
@@ -1652,11 +1737,13 @@ Future<int> _runTests(
       say: _report,
       asked: concurrency,
       first: firstInLine,
+      last: lastInLine,
     );
   } else {
     await outsideTheLine(
       'affected_tests',
       runBatches,
+      beside: queueFolder(Platform.environment),
       say: _report,
       asked: concurrency,
     );
@@ -1759,6 +1846,9 @@ Future<int> _runTests(
         'a pass: a machine whose tester makes one sees them. '
         '${unrun.join(', ')}');
   }
+  redsAtTheEnd([
+    for (final i in failed) ...?runsOf[i - 1],
+  ], forgiven, reasons).forEach(_report);
   return nowhere.isNotEmpty && worst == 0 ? 1 : worst;
 }
 
@@ -1793,10 +1883,11 @@ List<String>? _withoutStillGreen(
   List<String> files,
   ResultCache cache, {
   required Set<String> changed,
+  required bool bundled,
 }) {
   final past = pastTheCache(
     files,
-    green: cache.stillGreenAmong(files),
+    green: cache.stillGreenAmong(files, bundled: bundled),
     changed: changed,
   );
   if (past.kept.isNotEmpty) {
@@ -1822,35 +1913,14 @@ void _quarantine(List<String> flaky, ResultCache? cache) {
   } on FileSystemException catch (e) {
     _report('the quarantine was not kept: ${e.message}');
   }
-  final line = jsonEncode({
+  sayOnBoard({
     'id': kFlakyCard,
     'note': '⚠️**불안정 — 같은 입력으로 빨강 → 초록**(affected_tests, 기계 '
         '`${Platform.localHostname}`): '
         '${flaky.map((file) => '`$file`').join(' · ')}. 그 파일이 읽는 것'
         '(시험 · import · 도우미 · 읽는 파일 · Flutter · 엔진)이 바뀔 '
         '때까지 이 기계에서 격리 — 빨강이 판정을 안 막는다.',
-  });
-  final board = Platform.environment['ANICEL_BOARD'];
-  if (board == null || board.isEmpty) {
-    _report('no board named here — record it with board_say: $line');
-    return;
-  }
-  final lines = File('${Directory.systemTemp.path}/affected-flaky-$pid.jsonl')
-    ..writeAsStringSync('$line\n');
-  try {
-    final said = Process.runSync(bashExecutable, [
-      'tool/run.sh', 'board_say', board, lines.path, //
-    ]);
-    if (said.exitCode != 0) {
-      _report('the board did not take it — record it with board_say: $line');
-    }
-  } finally {
-    try {
-      lines.deleteSync();
-    } on FileSystemException {
-      // The temp folder's to clear.
-    }
-  }
+  }, _report);
 }
 
 /// The tests of [report] that took a minute ([slowTests]); none when it

@@ -43,7 +43,7 @@ import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart';
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 import 'package:anicel/src/ui/text/app_strings.dart' show AppStrings;
@@ -541,6 +541,7 @@ void main() {
                 strokeActive: strokeActive,
                 strokes: strokes,
                 anEditMayBegin: null,
+                readsOn: null,
               ),
             ),
           ),
@@ -634,6 +635,7 @@ void main() {
                 strokeActive: strokeActive,
                 strokes: strokes,
                 anEditMayBegin: null,
+                readsOn: null,
               ),
             ),
           ),

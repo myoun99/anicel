@@ -3,12 +3,91 @@ import '../../models/frame.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../models/layer_kind_choices.dart' show ridersTurningWith;
+import '../../models/layer_kind_choices.dart'
+    show canTurnInto, ridersTurningWith;
 import '../../models/project.dart';
+import '../../models/storyboard_coverage.dart'
+    show panelsFromTheConteStart, storyboardDivisionKeys;
 import '../../models/timeline_exposure.dart';
+import '../../models/track_transitions.dart' show cutTransitionHandlesIn;
 import '../project_lookup.dart' show requireCut, requireLayerAnywhere;
 import 'link_mirror.dart' show linkMirrorTargets;
 import 'mirrored_field_command.dart';
+
+/// Whether the row ([cutId], [layerId]) can turn into [kind]: it turns in
+/// every cut linked with its own ([UpdateLayerKindCommand]), so in each it
+/// has to be one that can ([canTurnInto]) — and a cut holding two of the
+/// linked rows would hold two contes.
+///
+/// ↩️The row pressed was asked alone: empty in its cut it was offered the
+/// image, and the cels the others show became one block; the conte was
+/// offered where another had one, and the press threw (상담 2027-01-01).
+bool rowCanTurnInto(
+  Project project, {
+  required CutId cutId,
+  required LayerId layerId,
+  required LayerKind kind,
+}) {
+  final members = linkMirrorTargets(project, cutId: cutId, layerId: layerId);
+  final cuts = {for (final member in members) member.cutId};
+  if (kind == LayerKind.storyboard && cuts.length < members.length) {
+    return false;
+  }
+  return members.every(
+        (member) => canTurnInto(
+          requireLayerAnywhere(project, member.layerId),
+          kind,
+          cut: requireCut(project, member.cutId),
+        ),
+      ) &&
+      (kind != LayerKind.storyboard ||
+          rowsTurningTogether(
+            project,
+            cutId: cutId,
+            layerId: layerId,
+            kind: kind,
+          ).every((row) => _hasAFrameForEach(project, row)));
+}
+
+/// Whether the conte of [row]'s cut has a frame for each block [row] would
+/// make a panel of — those in the のりしろ before it too
+/// ([panelsFromTheConteStart]).
+bool _hasAFrameForEach(
+  Project project,
+  ({CutId cutId, LayerId layerId}) row,
+) {
+  final duration = requireCut(project, row.cutId).duration;
+  return storyboardDivisionKeys(
+        timeline: requireLayerAnywhere(project, row.layerId).timeline,
+        cutDuration: duration,
+        conteStart: cutTransitionHandlesIn(project, row.cutId).head,
+      ).length <=
+      duration;
+}
+
+/// The rows that turn into [kind] with the row ([cutId], [layerId]), itself
+/// first: those of its link group, each with the rows riding it that wear
+/// its kind ([ridersTurningWith], F-708).
+List<({CutId cutId, LayerId layerId})> rowsTurningTogether(
+  Project project, {
+  required CutId cutId,
+  required LayerId layerId,
+  required LayerKind kind,
+}) => [
+  for (final member in linkMirrorTargets(
+    project,
+    cutId: cutId,
+    layerId: layerId,
+  )) ...[
+    member,
+    for (final rider in ridersTurningWith(
+      requireLayerAnywhere(project, member.layerId),
+      kind,
+      requireCut(project, member.cutId),
+    ))
+      (cutId: member.cutId, layerId: rider.id),
+  ],
+];
 
 /// Changes a layer's kind — and, when it is LINKED, every member of its
 /// group in the same command (kind is a shared property like name/mark:
@@ -41,24 +120,15 @@ class UpdateLayerKindCommand
 
   // The kind is what seats a row in a conte group — not something the
   // group's rows share ([LinkMirroredLayerFieldCommand.ofTheHead]): the
-  // link group alone, each member with the rows riding it
-  // ([ridersTurningWith], F-708), which wear its kind.
+  // link group alone, each member with the rows riding it.
   @override
-  List<({CutId cutId, LayerId layerId})> membersOf(Project project) => [
-    for (final member in linkMirrorTargets(
-      project,
-      cutId: cutId,
-      layerId: layerId,
-    )) ...[
-      member,
-      for (final rider in ridersTurningWith(
-        requireLayerAnywhere(project, member.layerId),
-        value,
-        requireCut(project, member.cutId),
-      ))
-        (cutId: member.cutId, layerId: rider.id),
-    ],
-  ];
+  List<({CutId cutId, LayerId layerId})> membersOf(Project project) =>
+      rowsTurningTogether(
+        project,
+        cutId: cutId,
+        layerId: layerId,
+        kind: value,
+      );
 
   @override
   LayerKind valueOf(
@@ -95,7 +165,15 @@ class UpdateLayerKindCommand
           requireLayerAnywhere(project, member.layerId),
         ),
     };
-    super.execute();
+    try {
+      super.execute();
+    } on Object {
+      // A cut refuses its own ([ProjectRepository.updateLayerKind]), and the
+      // rows written before it asked would stay turned, in no step an undo
+      // takes back.
+      undo();
+      rethrow;
+    }
   }
 
   @override

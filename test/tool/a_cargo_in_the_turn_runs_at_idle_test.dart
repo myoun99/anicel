@@ -23,15 +23,15 @@ void main() {
       'lowered', () {
     final turn = read('tool/cargo_turn.sh');
     final hold = turn.indexOf('  cat <&0 >/dev/null &\n');
-    final otherwise = turn.indexOf('\nelse\n', hold);
-    final lowered = turn.indexOf('\n  at_idle\n');
-    final cargo = turn.indexOf(r'CARGO_TARGET_DIR="$SHARED_TARGET" cargo "$@"');
+    final held = turn.indexOf('\n  exit\nfi\n', hold);
+    final lowered = turn.indexOf('\nat_idle\n');
+    final cargo = turn.indexOf(RegExp('^ *cargo ', multiLine: true));
 
     expect(turn, contains(r'. "$TOOL_DIR/at_idle.sh"'));
-    expect(hold, isNonNegative);
+    expect([hold, held], everyElement(isNonNegative));
     expect(
       lowered,
-      greaterThan(otherwise),
+      greaterThan(held),
       reason: "the hook's cargo is its caller's, under a flutter command "
           'this script did not start',
     );
@@ -66,7 +66,14 @@ void main() {
   test('one at_idle for both scripts — tool/at_idle.sh, sourced by each', () {
     final law = read('tool/at_idle.sh');
     expect(law, contains('at_idle() {'));
-    expect(law, contains("PriorityClass = 'Idle'"));
+    expect(law, contains(r"PriorityClass = '$class'"));
+    expect(law, contains('local class=Idle'));
+    // 유저 2027-01-01 「착지만 한 단계 올리고」: the land's own, and no more.
+    expect(
+      law,
+      contains(r'[ -z "${LANE_LAND_TURN:-}" ] || class=BelowNormal'),
+    );
+    expect('class='.allMatches(law), hasLength(2));
     expect(read('tool/lane.sh'), contains(r'. "$ROOT/tool/at_idle.sh"'));
     for (final path in ['tool/lane.sh', 'tool/cargo_turn.sh']) {
       expect(

@@ -1,11 +1,10 @@
-import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:anicel/src/ui/dashed_path.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// THE ONE WALK every dashed line in the app is drawn by ([dashesAlong]) —
-/// the selection's ants, the timeline's repeat span and drop silhouette,
+/// a header graph's box, the timeline's repeat span and drop silhouette,
 /// the text tool's resting boxes. Where a dash is, is measured here once;
 /// what each painter does with its dashes is its own test's.
 void main() {
@@ -38,23 +37,6 @@ void main() {
     expect(spans(dashesAlong(line(0, 8), fiveFour)), [(0, 5)]);
   });
 
-  test('🚨a phase slides the pattern BACK along the line — and what that '
-      'leaves of a dash before the start is not drawn', () {
-    // Three back: the dash that stood at 9 stands at 6, and the one that
-    // stood at 0 would run from -3 to 2 — the line opens on a gap instead.
-    expect(spans(dashesAlong(line(0, 20), fiveFour.marchedBy(3))), [
-      (6, 11),
-      (15, 20),
-    ]);
-  });
-
-  test('a phase of one whole pattern is no phase', () {
-    expect(
-      spans(dashesAlong(line(0, 20), fiveFour.marchedBy(9))),
-      spans(dashesAlong(line(0, 20), fiveFour)),
-    );
-  });
-
   test('every contour is walked from its OWN start', () {
     final two = Path()
       ..addPath(line(0, 7), Offset.zero)
@@ -68,24 +50,11 @@ void main() {
   });
 
   test('whether a point along a line is on a dash is the walk\'s own '
-      'answer — a phase\'s piece before the start not drawn there either', () {
+      'answer, and none is before its start', () {
     // Dashes 0–5, 9–14 and from 18.
     expect(
-      [0.5, 4.5, 6.0, 8.5, 9.5, 13.5, 16.0, 18.5].map(fiveFour.dashesAt),
-      [true, true, false, false, true, true, false, true],
-    );
-    // Three back: dashes 6–11 and from 15, and none before 6.
-    expect(
-      [
-        1.0,
-        3.0,
-        5.5,
-        6.5,
-        10.5,
-        12.0,
-        15.5,
-      ].map(fiveFour.marchedBy(3).dashesAt),
-      [false, false, false, true, true, false, true],
+      [-0.5, 0.5, 4.5, 6.0, 8.5, 9.5, 13.5, 16.0, 18.5].map(fiveFour.dashesAt),
+      [false, true, true, false, false, true, true, false, true],
     );
   });
 
@@ -153,74 +122,5 @@ void main() {
       }
     });
 
-    test('marches by its phase', () {
-      final [_, over] = strokedBy(
-        (canvas) => paintDashedOutline(
-          canvas,
-          line(0, 20),
-          color: const Color(0xFF000000),
-          dashes: fiveFour.marchedBy(3),
-        ),
-      );
-
-      // From 6 and from 15 — the whole dashes a phase of three leaves.
-      expect(over.lengths, [5, 5]);
-    });
-  });
-
-  group('an outline of straight sides cut along its sides', () {
-    /// A block 10 × 4 at (2, 3), and a staircase of pixel steps with a
-    /// hole: polygons the ants draw, a point a pair, each closed.
-    final starts = Uint32List.fromList([0, 4, 12, 16]);
-    final xy = Int32List.fromList([
-      2, 3, 12, 3, 12, 7, 2, 7, //
-      20, 0, 23, 0, 23, 2, 26, 2, 26, 5, 22, 5, 22, 3, 20, 3, //
-      23, 3, 23, 4, 25, 4, 25, 3,
-    ]);
-
-    /// The same polygons laid as a path, as the ants' outline is.
-    Path asPath() {
-      final path = Path();
-      for (var polygon = 0; polygon + 1 < starts.length; polygon += 1) {
-        path.addPolygon([
-          for (var at = starts[polygon]; at < starts[polygon + 1]; at += 1)
-            Offset(xy[2 * at].toDouble(), xy[2 * at + 1].toDouble()),
-        ], true);
-      }
-      return path;
-    }
-
-    /// Each dash of [dashed] by where it starts, where it ends and how long
-    /// it runs — its turns at a corner included.
-    List<(Offset, Offset, double)> each(Path dashed) => [
-      for (final metric in dashed.computeMetrics())
-        (
-          _near(metric.getTangentForOffset(0)!.position),
-          _near(metric.getTangentForOffset(metric.length)!.position),
-          (metric.length * 1000).roundToDouble() / 1000,
-        ),
-    ];
-
-    for (final (name, pattern) in [
-      ('the ants\' own', fiveFour),
-      ('marched part of a period', fiveFour.marchedBy(3.25)),
-      ('measured a third as long', fiveFour.marchedBy(7).scaledBy(1 / 3)),
-    ]) {
-      test('lays the very dashes the one walk cuts — $name', () {
-        final walked = Path();
-        for (final dash in dashesAlong(asPath(), pattern)) {
-          walked.addPath(dash, Offset.zero);
-        }
-        final cut = dashedPolygons(starts, xy, pattern);
-        expect(each(cut), each(walked));
-        expect(each(cut), isNotEmpty);
-      });
-    }
   });
 }
-
-/// [offset] to the thousandth: a path keeps its points in single precision.
-Offset _near(Offset offset) => Offset(
-  (offset.dx * 1000).roundToDouble() / 1000,
-  (offset.dy * 1000).roundToDouble() / 1000,
-);

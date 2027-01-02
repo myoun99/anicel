@@ -1,8 +1,8 @@
-import 'package:collection/collection.dart'
-    show IterableExtension, compareAsciiLowerCaseNatural;
+import 'package:collection/collection.dart' show IterableExtension;
 
 import '../../models/attached_layer_resolve.dart';
 import '../../models/camera_instruction.dart';
+import '../../models/cels_of_a_bank.dart' show inCelOrder;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/drawing_guide.dart' show DrawingGuide;
@@ -799,7 +799,7 @@ Layer exportCelsAxisByTheRules(List<Layer> pictures, Layer base) {
 /// A drawing two blocks show is one cel, called by the first.
 ///
 /// Every other row's are its NAMED frames ([exportCelNamesOf]), by name
-/// ([_inCelOrder]).
+/// ([inCelOrder]).
 Iterable<_RowCel> _celsOf(
   Layer axis,
   CameraInstructionSet terms, {
@@ -807,7 +807,7 @@ Iterable<_RowCel> _celsOf(
 }) sync* {
   if (axis.kind != LayerKind.instruction) {
     final nameOf = exportCelNamesOf(axis);
-    for (final frame in _inCelOrder(axis.frames, nameOf)) {
+    for (final frame in inCelOrder(axis.frames, nameOf)) {
       if (nameOf(frame) case final celName?) {
         yield (
           row: axis,
@@ -1202,34 +1202,6 @@ String? _fileCelName(Layer axis, Frame frame) =>
             authoredBlockOf(axis)?.frameId == frame.id
         ? ''
         : null);
-
-/// [frames] in the order their cels are listed and written: by the name
-/// [nameOf] files each under (a conte row's unnamed ones too, I-178),
-/// the way a file browser orders names — digits by value, letters without
-/// case.
-///
-/// 🚨F-177 (유저 2026-09-22): 「셀 출력시 미리보기의 셀 정렬, 지금 C1,2,3이
-/// 있다면 C2,3,1 이런식으로 되있거나 A1,2,2a,3 이렇게 됬으면하는게
-/// A1,2,3,4,5,6,7,8,9,2a 이렇게 됨. 즉 정렬을 윈도우 기준? 으로 해줬으면함」.
-/// The bank's order is the order the drawings were MADE in — 2a, drawn last,
-/// came after 9.
-///
-/// ⚠️Stable where two names are equal: the namer hands out `A1` and `A1_2`
-/// in the order it meets them, and the bank's order still decides that.
-List<Frame> _inCelOrder(
-  List<Frame> frames,
-  String? Function(Frame) nameOf,
-) {
-  final indexed = [for (var i = 0; i < frames.length; i += 1) (frames[i], i)]
-    ..sort((a, b) {
-      final byName = compareAsciiLowerCaseNatural(
-        nameOf(a.$1) ?? '',
-        nameOf(b.$1) ?? '',
-      );
-      return byName != 0 ? byName : a.$2.compareTo(b.$2);
-    });
-  return [for (final (frame, _) in indexed) frame];
-}
 
 /// Whether this cel has anything to draw: 「그림이 존재하는 영역만 출력」 —
 /// a picture member whose frame there [drawn] says shows something.

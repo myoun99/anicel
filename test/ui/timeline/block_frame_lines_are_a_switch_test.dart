@@ -548,7 +548,7 @@ void main() {
         blockFrameLines: lines,
       );
       final spy = _OrderSpy();
-      painter.paint(spy, FlipHudMetrics.sizeFor(FlipHudAxis.frame));
+      painter.paint(spy, FlipHudMetrics.size);
       return spy.order;
     }
 

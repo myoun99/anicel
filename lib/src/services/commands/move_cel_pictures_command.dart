@@ -32,6 +32,8 @@ typedef _Hung = ({CopiedPicture picture, BrushFrameKey to});
 /// Undo runs the moves backwards. Each key is resolved to its canonical cel
 /// first — a 겸용 row is a window onto its group's cel — and a move from a
 /// cel to itself, or of a cel an earlier move already gave, does nothing.
+/// ⛔Two pictures for one cel are no trade (`everyCelGivesOnce`): refused
+/// before any is written, for the one under would be nowhere.
 ///
 /// 🚨A cel that takes a picture and gives none — the layer one cel holds
 /// and the other had deleted — may keep one no row shows, the deletion's to
@@ -111,7 +113,11 @@ class MoveCelPicturesCommand
   List<_Hung> _taken(List<(BrushFrameKey from, BrushFrameKey to)> hangs) {
     final store = coordinator.frameStore;
     final given = _given(hangs);
+    final taking = <BrushFrameKey>{};
     for (final (_, to) in given) {
+      if (!taking.add(store.canonicalKeyOf(to))) {
+        throw StateError('Two pictures for the one cel $to.');
+      }
       coordinator.refuseAWriteTo(to);
     }
     return [

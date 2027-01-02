@@ -1,4 +1,5 @@
-import 'dart:ui' show Offset, Rect, Size;
+import 'dart:typed_data';
+import 'dart:ui' show Offset, Path, Rect;
 
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_dab.dart';
@@ -9,9 +10,9 @@ import '../../models/guide_transform.dart';
 import '../../services/brush_dab_dirty_region.dart';
 import '../../services/brush_stroke_commit_data.dart';
 import '../../services/brush_stroke_dabs.dart';
-import '../../services/canvas_selection_region.dart';
 import '../../services/canvas_segment_clipper.dart';
 import '../../services/input/pen_readings.dart';
+import '../../services/layer_pose_matrix.dart' show placedRectBounds;
 import '../../services/selection_clip.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/stroke_goes_on.dart';
@@ -21,26 +22,49 @@ import 'sheet_windows.dart';
 /// Another window of the sheet as a mark on one of them reaches it: what of
 /// its cel it keeps, and the way there.
 final class SheetPlaneMap {
-  SheetPlaneMap._(this._windows, this._index, GuideTransform toPaper)
-    : way = _ontoTheCelOf(_windows[_index]).compose(toPaper);
+  SheetPlaneMap._(this._ground, this._windows, this._index, GuideTransform on)
+    : way = paperOntoTheCelOf(_windows[_index]).compose(on);
 
+  final SheetStrokeGround _ground;
   final List<SheetWindow> _windows;
   final int _index;
 
   SheetWindow get window => _windows[_index];
 
-  /// Worked out where it is asked: most marks come to no other window.
-  late final CanvasSelectionRegion? _region = sheetInkRegionOf(
-    _windows,
-    _index,
-  );
+  /// What of its cel the window keeps ([SheetStrokeGround.keepsAt]). Worked
+  /// out where it is asked: most marks come to no other window.
+  late final SelectionClip? keeps = _ground.keepsAt(_windows, _index);
 
-  /// What of its cel the window keeps ([sheetInkRegionOf]) — null for one
-  /// the windows above it cover whole.
-  late final SelectionClip? keeps = switch (_region) {
-    final region? => SelectionClip.outline(region),
-    null => null,
-  };
+  /// What the window keeps of the pixels [dabs] can lay on — null where the
+  /// GPU would be asked for it ([SelectionClip.readsHere]).
+  ///
+  /// 🚨ASKED ONCE FOR THE STROKE. ↩️A dab at a time, each a wait for the GPU:
+  /// 🔬검증/맥 2027-01-02 (card F-778), a MacBook Neo, a stroke of 606 dabs
+  /// drawn in a conte's picture stood the app still for 236–267 ms as the pen
+  /// lifted, asking of the cell under it, and the next stroke was heard late.
+  _Kept? _keptUnder(List<BrushDab> dabs) {
+    final keeps = this.keeps;
+    if (keeps != null && !keeps.readsHere) {
+      return null;
+    }
+    final reached = dabs
+        .map(dirtyRegionForBrushDab)
+        .nonNulls
+        .fold<DirtyRegion?>(null, (all, one) => all?.union(one) ?? one);
+    final box = switch (keeps?.box) {
+      (:final left, :final top, :final width, :final height) =>
+        reached?.intersection(
+          DirtyRegion(
+            left: left,
+            top: top,
+            rightExclusive: left + width,
+            bottomExclusive: top + height,
+          ),
+        ),
+      null => null,
+    };
+    return box == null ? const _Kept.none() : _Kept(box, keeps!);
+  }
 
   /// Whether [stroke], cut to what the window [keeps], leaves anything on its
   /// cel. One that only came near leaves nothing — no block, no cut — though
@@ -51,10 +75,15 @@ final class SheetPlaneMap {
   /// held nothing there: one the engine alone holds is waited for.
   bool isMarkedBy(BrushStrokeCommitData stroke) {
     final tiles = stroke.promotedTiles;
-    return tiles == null ||
-        stroke.sourceDabs.any(
-          (dab) => _region?.containsPoint(dab.center) ?? false,
-        ) ||
+    if (tiles == null) {
+      return true;
+    }
+    final kept = _keptUnder(stroke.sourceDabs);
+    if (kept != null && !kept.isAny) {
+      return false;
+    }
+    return kept != null &&
+            stroke.sourceDabs.any((dab) => kept.takes(dab.center)) ||
         tiles.any(
           (laid) =>
               stroke.promotedBase?.tileAt(laid.coord) != null ||
@@ -69,7 +98,45 @@ final class SheetPlaneMap {
   CanvasPoint point(CanvasPoint point) => way.apply(point);
 
   /// Where the window lies on its cel.
-  Rect get box => _boxThrough(_ontoTheCelOf(window), window.documentRect);
+  Rect get box => placedRectBounds(
+    paperOntoTheCelOf(window),
+    window.documentRect,
+  );
+}
+
+/// What a window keeps of its cel over a box of it, read there once.
+final class _Kept {
+  _Kept(DirtyRegion box, SelectionClip keeps)
+    : _box = box,
+      _bytes = keeps.maskFor(
+        left: box.left,
+        top: box.top,
+        width: box.rightExclusive - box.left,
+        height: box.bottomExclusive - box.top,
+      );
+
+  const _Kept.none() : _box = null, _bytes = null;
+
+  final DirtyRegion? _box;
+  final Uint8List? _bytes;
+
+  /// Whether it keeps any pixel there.
+  bool get isAny => _bytes?.any((byte) => byte > 0) ?? false;
+
+  /// Whether it keeps what lies at [point].
+  bool takes(CanvasPoint point) {
+    final (box, bytes) = (_box, _bytes);
+    if (box == null || bytes == null) {
+      return false;
+    }
+    final (x, y) = (point.x.floor() - box.left, point.y.floor() - box.top);
+    final width = box.rightExclusive - box.left;
+    return x >= 0 &&
+        x < width &&
+        y >= 0 &&
+        y * width < bytes.length &&
+        bytes[y * width + x] > 0;
+  }
 }
 
 /// The planes under a mark made on [from]: every other of [windows] that
@@ -79,44 +146,41 @@ final class SheetPlaneMap {
 List<SheetPlaneMap> sheetPlanesUnder(
   List<SheetWindow> windows, {
   required SheetWindow from,
+  required SheetStrokeGround ground,
 }) {
-  final toPaper = _ontoTheCelOf(from).back;
+  final toPaper = paperOntoTheCelOf(from).back;
   if (toPaper == null) {
     return const [];
   }
   return [
     for (final (index, window) in windows.indexed)
       if (window.id != from.id && window.shows != null)
-        SheetPlaneMap._(windows, index, toPaper),
+        SheetPlaneMap._(ground, windows, index, toPaper),
   ];
 }
 
 /// The paper onto [window]'s cel: the one map the window has
-/// ([SheetWindow.surfaceShapeOf]), read off three points of it.
-GuideTransform _ontoTheCelOf(SheetWindow window) {
-  const span = 1024.0;
-  final [zero, across, down] = window.surfaceShapeOf(const [
-    Offset.zero,
-    Offset(span, 0),
-    Offset(0, span),
-  ]).points;
-  return GuideTransform(
-    (across.x - zero.x) / span,
-    (across.y - zero.y) / span,
-    (down.x - zero.x) / span,
-    (down.y - zero.y) / span,
-    zero.x,
-    zero.y,
-  );
-}
+/// ([SheetWindow.surfacePointOf]).
+GuideTransform paperOntoTheCelOf(SheetWindow window) => GuideTransform.of(
+  (point) => window.surfacePointOf(Offset(point.x, point.y)),
+);
 
 /// What a stroke running on over a sheet asks of it.
 abstract interface class SheetStrokeGround {
   /// The sheet's windows now, bottom of the stack first.
   List<SheetWindow> get strokeWindows;
 
+  /// Every window of the papers on screen, one too far off to be drawn
+  /// through among them: a fill reaches it, and lands in it.
+  List<SheetWindow> get fillWindows;
+
   /// [window]'s cel as it stands.
   BitmapSurface celOf(SheetWindow window);
+
+  /// What of its cel the window at [index] of [windows] keeps of a mark
+  /// made now: what it shows ([sheetInkRegionOf]), and of that what is
+  /// selected on the sheet — null where nothing.
+  SelectionClip? keepsAt(List<SheetWindow> windows, int index);
 
   /// What shows a stroke on [window] ([SheetInkStrokes.of]).
   ActiveStrokeOverlayModel strokeOn(SheetWindow window);
@@ -184,6 +248,9 @@ final class SheetStrokeAcross implements StrokeGoesOn {
   void goesTo(PenPoint to) => _running?.goTo(to);
 
   @override
+  void looksAhead(PenPoint? to) => _running?.looksAhead(to);
+
+  @override
   bool get waits => _running?.waits ?? false;
 
   @override
@@ -204,18 +271,66 @@ final class SheetStrokeAcross implements StrokeGoesOn {
   }
 }
 
-/// The box [rect] lies in through [map].
-Rect _boxThrough(GuideTransform map, Rect rect) => [
-  for (final corner in [
-    rect.topLeft,
-    rect.topRight,
-    rect.bottomRight,
-    rect.bottomLeft,
-  ])
-    map.apply(CanvasPoint(x: corner.dx, y: corner.dy)),
-].map((at) => Offset(at.x, at.y) & Size.zero).reduce(
-  (all, point) => all.expandToInclude(point),
-);
+/// The windows of a sheet that take no ink, each saying why once a mark
+/// comes to it — at the cursor, as the canvas does on an empty cell.
+final class SheetRefusals {
+  SheetRefusals(this._windows, {required void Function(String why) refuse})
+    : _refuse = refuse,
+      _yetToSay = [
+        for (final window in _windows)
+          if (window.refusal != null) window,
+      ];
+
+  final List<SheetWindow> _windows;
+  final void Function(String why) _refuse;
+  final List<SheetWindow> _yetToSay;
+
+  /// Those the line from [from] to [to], both on the paper, crosses.
+  void along(Offset from, Offset to) => _say((window) {
+    final across = const CanvasSegmentClipper().clip(
+      previous: CanvasPoint(x: from.dx, y: from.dy),
+      current: CanvasPoint(x: to.dx, y: to.dy),
+      wall: DirtyRegion.wholePixelsOf(window.documentRect),
+    );
+    return across == null
+        ? null
+        : Offset(
+            (across.start.x + across.end.x) / 2,
+            (across.start.y + across.end.y) / 2,
+          );
+  });
+
+  /// Those [outline], on the paper, goes round.
+  void within(List<Offset> outline) {
+    if (_yetToSay.isEmpty) {
+      return;
+    }
+    final inside = Path()..addPolygon(outline, true);
+    _say((window) {
+      final middle = window.documentRect.center;
+      return inside.contains(middle) ? middle : null;
+    });
+  }
+
+  /// Those what is laid over [box], of the paper, comes to.
+  void over(Rect box) => _say((window) {
+    final shared = box.intersect(window.documentRect);
+    return shared.isEmpty ? null : shared.center;
+  });
+
+  /// Those a mark comes to at the point [comesTo] answers, where they are
+  /// the window on top.
+  void _say(Offset? Function(SheetWindow window) comesTo) {
+    _yetToSay.removeWhere((window) {
+      final at = comesTo(window);
+      if (at == null || sheetInkOwnerAt(_windows, at)?.id != window.id) {
+        return false;
+      }
+      _refuse(window.refusal!);
+      return true;
+    });
+  }
+}
 
 /// One stroke on its way over the sheet, begun on [own].
 final class _Running {
@@ -225,16 +340,13 @@ final class _Running {
     this._stroke,
     this._from,
   ) : _windows = _ground.strokeWindows,
-      _toPaper = _ontoTheCelOf(own).back,
+      _toPaper = paperOntoTheCelOf(own).back,
       _at = _from.at {
     _planes = [
-      for (final map in sheetPlanesUnder(_windows, from: own))
+      for (final map in sheetPlanesUnder(_windows, from: own, ground: _ground))
         _PlaneStroke(map, _stroke, _from.at),
     ];
-    _refusing = [
-      for (final window in _windows)
-        if (window.refusal != null) window,
-    ];
+    _refusing = SheetRefusals(_windows, refuse: _ground.refuse);
   }
 
   final SheetStrokeGround _ground;
@@ -255,8 +367,7 @@ final class _Running {
 
   late final List<_PlaneStroke> _planes;
 
-  /// The windows that take no ink and have not said why.
-  late final List<SheetWindow> _refusing;
+  late final SheetRefusals _refusing;
 
   void press(PenReadings readings, double? directionDegrees) {
     _press = (readings: readings, directionDegrees: directionDegrees);
@@ -280,6 +391,15 @@ final class _Running {
     }
   }
 
+  void looksAhead(PenPoint? to) {
+    for (final plane in _planes) {
+      if (!plane.walks && to != null && plane.isNearing(to.position)) {
+        _walkOn(plane);
+      }
+      plane.looksAhead(to);
+    }
+  }
+
   /// The line comes near [plane] for the first time: the brush walks it
   /// there from its beginning, so it is as far along — in its 入り, its
   /// dice, the way it goes — as the line is.
@@ -294,31 +414,14 @@ final class _Running {
   /// Has each refusing window the line crosses from [from] to [to] say why,
   /// once.
   void _refuseAlong(CanvasPoint from, CanvasPoint to) {
-    final toPaper = _toPaper;
-    if (toPaper == null || _refusing.isEmpty) {
-      return;
+    if (_toPaper case final toPaper?) {
+      Offset onPaper(CanvasPoint point) {
+        final there = toPaper.apply(point);
+        return Offset(there.x, there.y);
+      }
+
+      _refusing.along(onPaper(from), onPaper(to));
     }
-    final previous = toPaper.apply(from);
-    final current = toPaper.apply(to);
-    _refusing.removeWhere((window) {
-      final across = const CanvasSegmentClipper().clip(
-        previous: previous,
-        current: current,
-        wall: DirtyRegion.wholePixelsOf(window.documentRect),
-      );
-      if (across == null) {
-        return false;
-      }
-      final middle = Offset(
-        (across.start.x + across.end.x) / 2,
-        (across.start.y + across.end.y) / 2,
-      );
-      if (sheetInkOwnerAt(_windows, middle)?.id != window.id) {
-        return false;
-      }
-      _ground.refuse(window.refusal!);
-      return true;
-    });
   }
 
   bool get waits => _planes.any((plane) => plane.waits);
@@ -335,6 +438,8 @@ final class _Running {
   /// where no mark may begin there.
   StrokeOnACel? _open(SheetPlaneMap map) {
     final SheetPlaneMap(:window, :keeps) = map;
+    // Read as the stroke lands ([SheetPlaneMap.isMarkedBy]).
+    keeps?.asksAhead();
     return keeps != null && _ground.mayMark(window)
         ? (StrokeOnACel(
             celNow: () => _ground.celOf(window),
@@ -376,7 +481,7 @@ final class _PlaneStroke {
     return _PlaneStroke._(
       map,
       box,
-      DirtyRegion.wholePixelsOf(box.inflate(_farthestOf(stroke))),
+      DirtyRegion.wholePixelsOf(box.inflate(strokeReachOf(stroke))),
       map.point(from),
     );
   }
@@ -409,19 +514,28 @@ final class _PlaneStroke {
   /// Whether one of them comes to the window: the others are laid with it.
   bool _comes = false;
 
-  bool get waits => _comes && _waiting.isNotEmpty;
+  /// What is shown past them ([StrokeGoesOn.looksAhead]), and whether it is
+  /// what the last step showed.
+  List<BrushDab> _ahead = const [];
+  bool _aheadIsShown = true;
+
+  bool get waits => _comes && (_waiting.isNotEmpty || !_aheadIsShown);
 
   /// Whether the line comes near on its way to [to].
   bool isNear(CanvasPoint to) {
-    final from = _at;
+    final near = isNearing(to);
     _at = _map.point(to);
-    return const CanvasSegmentClipper().clip(
-          previous: from,
-          current: _at,
-          wall: _wall,
-        ) !=
-        null;
+    return near;
   }
+
+  /// [isNear], the line left where it is.
+  bool isNearing(CanvasPoint to) =>
+      const CanvasSegmentClipper().clip(
+        previous: _at,
+        current: _map.point(to),
+        wall: _wall,
+      ) !=
+      null;
 
   void begins(BrushEditCanvasInputSettings stroke, StrokeOpening from) {
     _dabs = BrushStrokeDabs(
@@ -448,26 +562,39 @@ final class _PlaneStroke {
     ),
   );
 
-  void goesTo(PenPoint to) => _hears(
-    _dabs?.goTo((position: _map.point(to.position), readings: to.readings)),
-  );
+  void goesTo(PenPoint to) => _hears(_dabs?.goTo(_here(to)));
+
+  /// [to] as it lies on this cel.
+  PenPoint _here(PenPoint to) =>
+      (position: _map.point(to.position), readings: to.readings);
 
   void _hears(List<BrushDab>? dabs) {
     if (_shut || dabs == null) {
       return;
     }
     _waiting.addAll(dabs);
-    _comes = _comes ||
-        dabs.any(
-          (dab) => dirtyRegionForBrushDab(dab)?.rect.overlaps(_box) ?? false,
-        );
+    _comes = _comes || dabs.any(_reachesTheWindow);
+  }
+
+  bool _reachesTheWindow(BrushDab dab) =>
+      dirtyRegionForBrushDab(dab)?.rect.overlaps(_box) ?? false;
+
+  void looksAhead(PenPoint? to) {
+    if (_shut) {
+      return;
+    }
+    final ahead = to == null ? null : _dabs?.ahead(_here(to));
+    _aheadIsShown = _ahead.isEmpty && (ahead?.isEmpty ?? true);
+    _ahead = ahead ?? const [];
+    _comes = _comes || _ahead.any(_reachesTheWindow);
   }
 
   void lays({required StrokeOnACel? Function(SheetPlaneMap map) open}) {
     final on = this.on ??= open(_map);
     _shut = on == null;
-    on?.lay(List.of(_waiting));
+    on?.lay(List.of(_waiting), ahead: _ahead);
     _waiting.clear();
+    _aheadIsShown = true;
   }
 
   void lands(BrushEditCanvasInputSettings stroke) {
@@ -475,10 +602,4 @@ final class _PlaneStroke {
       on?.land(dabs.laid, blendMode: stroke.blendMode, end: dabs.at);
     }
   }
-
-  /// How far from the line a brush lays anything: the line is walked this
-  /// far outside a window, so what it lays inside is what it lays there
-  /// however it came.
-  static double _farthestOf(BrushEditCanvasInputSettings stroke) =>
-      stroke.size * 2 * (1 + stroke.scatterRadiusRatio);
 }

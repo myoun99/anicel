@@ -371,8 +371,8 @@ void main() {
     await pool.addMediaAssets([path], carried: true);
     await save();
     final gone = normalizedMediaPath('${root.path}/never-there.wav');
-    await pool.addMediaAssets([gone]);
-    expect(await pool.promoteMediaAssetIntoProject(gone), isTrue);
+    await pool.addMediaAssets([gone], carried: true);
+    expect(carryIn(session, gone), isNotNull, reason: 'the premise');
     expect(stagedCopyIn(session, gone), isNull, reason: 'the premise');
 
     await save();
@@ -484,7 +484,7 @@ void main() {
       await hydrate(tester);
       expect(movies.openedAt.last.path, movie, reason: 'the premise');
 
-      await tester.runAsync(() => pool.promoteMediaAssetIntoProject(movie));
+      await tester.runAsync(() => pool.promoteMediaAssetsIntoProject({movie}));
       await hydrate(tester);
 
       expect(

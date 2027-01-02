@@ -80,12 +80,60 @@ class _LinkCommands {
   }) {
     final name = _nameWhere(placed.landing, sourceCutId: sourceCutId);
     _coordinator.historyManager.runAsOneStep('Create linked cut $name', () {
-      linkAsItStands(
-        _coordinator._cuts.copyCut(copied, placed: placed, newName: name),
-        sourceCutId: sourceCutId,
-        carry: carry,
+      final landed = _coordinator._cuts.copyCut(
+        copied,
+        placed: placed,
+        newName: name,
       );
+      _linkRowsAsIn(copied.id, landed);
+      linkAsItStands(landed, sourceCutId: sourceCutId, carry: carry);
     });
+  }
+
+  /// Links the rows of [landed], a copy of the cut [copied], that are copies
+  /// of rows linked with each other there. A copy's rows are each on their
+  /// own, and two rows of a cut that are so stay so when it is made a 겸용
+  /// ([partnersByOrigin]): a linked paste of a cut with a row pasted linked
+  /// in it gave both cuts that row once more.
+  void _linkRowsAsIn(CutId copied, DuplicatedCut landed) {
+    final project = _coordinator.repository.requireProject();
+    final links = project.linkRegistry;
+    final trackId = requireCutPosition(project, landed.cutId).trackId;
+    final groups = [...links.groups];
+    for (final group in links.groups) {
+      final rows = [
+        for (final member in group.members)
+          if (member.cutId == copied) ?landed.rows[member.layerId],
+      ];
+      if (rows.length < 2) {
+        continue;
+      }
+      groups.add(
+        LayerLinkGroup(
+          id: firstUnusedName({
+            for (final group in groups) group.id,
+          }, (index) => 'link-$index'),
+          members: [
+            for (final row in rows)
+              LayerLinkMember(
+                trackId: trackId,
+                cutId: landed.cutId,
+                layerId: row,
+              ),
+          ],
+        ),
+      );
+    }
+    if (groups.length > links.groups.length) {
+      _coordinator.historyManager.execute(
+        SetCutsLayersCommand(
+          repository: _coordinator.repository,
+          layers: const {},
+          links: links.copyWith(groups: groups),
+          description: 'Link rows',
+        ),
+      );
+    }
   }
 
   /// [landed] — a copy just put down, its pictures not yet carried — made
@@ -164,7 +212,7 @@ class _LinkCommands {
     final project = _coordinator.repository.requireProject();
     final cut = requireCut(project, cutId);
     final source = requireLayer(project, cutId: cutId, layerId: layerId);
-    final anyLinked = attachedGroupSlice(
+    final anyLinked = attachedGroupMembers(
       attachBaseIdOf(source),
       cut.layers,
     ).any(
@@ -228,7 +276,7 @@ class _LinkCommands {
   /// being true. 🗣️유저 2026-09-12: 「링크컷인데 컷 하나 캔버스크기 바꾸면
   /// 다른 링크된컷도 바뀌어야 하는데 안바뀌거든?」 — the RESIZE was never
   /// the broken half (`ResizeCutCanvasCommand` already fans out through
-  /// `linkedCutSiblings`, measured both ways). This was: a convert left
+  /// `cutsOnOnePaper`, measured both ways). This was: a convert left
   /// the two at whatever sizes they happened to have, and the dialog
   /// merely SAID the origin's size wins. A pair that starts out of step
   /// stays out of step, which is what reads as "the other cut does not

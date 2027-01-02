@@ -3,7 +3,8 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart';
-import '../../models/cel_pictures.dart' show cutWithLayersHung;
+import '../../models/cel_pictures.dart'
+    show cutWithLayersHung, rowWithLayersHung;
 import '../../models/cut.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
@@ -11,7 +12,10 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../services/canvas_read_source.dart';
 import '../../services/cel_layers_laid.dart' show celLayersShown;
+import '../../services/command.dart';
+import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
+import '../../services/project_repository.dart';
 
 /// Which of its layers the hand stands on in each cel: the one it last
 /// picked there — what a stroke draws into, a pixel verb with no range takes
@@ -44,12 +48,62 @@ final class StandingCelLayers {
   ValueListenable<int> get turns => _turns;
   final ValueNotifier<int> _turns = ValueNotifier(0);
 
-  /// The hand picks the layer [number] of [cel]. ⚠️Nobody is told: a verb
-  /// that writes the cel tells of both at once, and a hand that only stands
-  /// goes through `CelLayerVerbs.standOn`.
-  void pick(FrameId cel, int number) {
-    if (_picked[cel] != number) {
-      _picked[cel] = number;
+  /// The hand picks the layer [number] of [cel]. ⚠️Nobody is told: a hand
+  /// that only stands goes through `CelLayerVerbs.standOn`, and one that
+  /// writes the cel stands by its step ([hangingStepOf]).
+  void pick(FrameId cel, int number) => _stand({cel: number});
+
+  /// THE ONE STEP THAT GIVES CELS THAT STAY OTHER LAYERS: [row]'s with those
+  /// [hung] gives each — null where every one holds them already. ⛔No other
+  /// writes them (`which_picture_of_a_cel_has_one_answer_test`): an undo of
+  /// one that does leaves the hand on another layer than it drew on, and the
+  /// next stroke goes there.
+  ///
+  /// [handedOn] says the layer the hand is left on in a cel — null where
+  /// every layer of it is another now, and it is come to as for the first
+  /// time. In the others it stays.
+  ///
+  /// 🔬An undo of the change stands the hand where it stood right before it,
+  /// and a redo where it was left right after — wherever it was put in
+  /// between: Clip Studio Paint EX's own (검증/메인PC 2027-01-01: from 1 a
+  /// new layer, 2 pressed, undone: on 1).
+  Command? hangingStepOf(
+    ProjectRepository repository,
+    Layer row,
+    Map<FrameId, CelLayers> hung, {
+    Map<FrameId, int?> handedOn = const {},
+  }) {
+    final after = rowWithLayersHung(row, hung);
+    if (identical(after, row)) {
+      return null;
+    }
+    return oneStepOf('Hang layers in cels', [
+      _StandsInCels(this, [
+        for (final MapEntry(key: cel, value: layers) in hung.entries)
+          if (row.frameById(cel)?.layers != layers) cel,
+      ], handedOn: handedOn),
+      UpdateLayerTimelineCommand(
+        repository: repository,
+        before: row,
+        after: after,
+      ),
+    ]);
+  }
+
+  void _stand(Map<FrameId, int?> on) {
+    var turned = false;
+    for (final MapEntry(key: cel, value: number) in on.entries) {
+      if (_picked[cel] == number) {
+        continue;
+      }
+      turned = true;
+      if (number == null) {
+        _picked.remove(cel);
+      } else {
+        _picked[cel] = number;
+      }
+    }
+    if (turned) {
       _turns.value += 1;
     }
   }
@@ -159,4 +213,32 @@ final class StandingCelLayers {
       laying: cel.layers.laying,
     );
   }
+}
+
+/// Where the hand stands in cels a step changes the layers of
+/// ([StandingCelLayers.hangingStepOf]).
+class _StandsInCels implements Command {
+  _StandsInCels(this._standing, this.cels, {required this.handedOn});
+
+  final StandingCelLayers _standing;
+  final List<FrameId> cels;
+  final Map<FrameId, int?> handedOn;
+
+  /// As the step first ran: what a redo comes back over is not where the
+  /// hand was put after the undo.
+  late final Map<FrameId, int?> _before = {
+    for (final cel in cels) cel: _standing._picked[cel],
+  };
+
+  @override
+  String get description => 'Stand on an inner layer';
+
+  @override
+  void execute() => _standing._stand({
+    for (final MapEntry(key: cel, value: stood) in _before.entries)
+      cel: handedOn.containsKey(cel) ? handedOn[cel] : stood,
+  });
+
+  @override
+  void undo() => _standing._stand(_before);
 }

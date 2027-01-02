@@ -180,6 +180,7 @@ class _FrameReading {
         CompositeLeaf(payload: final _PaintActiveSurface active) => active,
         CompositeLeaf() => null,
         CompositeGroup(:final children) => _activeRowIn(children),
+        CompositePassing(:final children) => _activeRowIn(children),
         CompositeAdjustment(:final children) => _activeRowIn(children),
         CompositeBackdropBlend(:final children) => _activeRowIn(children),
         CompositeClip(:final children) => _activeRowIn(children),

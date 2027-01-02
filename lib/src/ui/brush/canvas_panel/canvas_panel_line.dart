@@ -77,17 +77,28 @@ class _CanvasPanelLine implements GradientLine {
 
   /// What the ants draw of this hand's line — the line and every copy the
   /// guide makes of it.
-  final ValueNotifier<List<List<CanvasPoint>>> trails =
-      ValueNotifier<List<List<CanvasPoint>>>(const []);
+  List<List<CanvasPoint>> _trails = const [];
 
   /// What the ants draw of a gradient's drag (F-641) — its line, or none.
-  /// ⛔Not in [trails]: each takes back its own line and never the other's.
-  final ValueNotifier<List<List<CanvasPoint>>> gradientTrail =
+  /// ⛔Not in [_trails]: each takes back its own line and never the other's.
+  List<List<CanvasPoint>> _gradientTrail = const [];
+
+  /// The lines of both that the app draws: none while the canvas's picture
+  /// has them in it ([told]).
+  final ValueNotifier<List<List<CanvasPoint>>> _inTheApp =
       ValueNotifier<List<List<CanvasPoint>>>(const []);
 
-  /// Whether the ants have a line to draw ([ants]).
-  bool get drawsALine =>
-      trails.value.isNotEmpty || gradientTrail.value.isNotEmpty;
+  /// The ants of both, drawn by the app where [byTheApp] says so.
+  List<Ants> told({required bool byTheApp}) {
+    final trails = [..._trails, ..._gradientTrail];
+    _inTheApp.value = byTheApp && trails.isNotEmpty ? trails : const [];
+    return linesInHand(
+      outlines: const [],
+      openTrails: trails,
+      trailCarries: const [],
+      cursor: null,
+    );
+  }
 
   void bind() {
     CanvasLineHold.held.addListener(refresh);
@@ -98,8 +109,7 @@ class _CanvasPanelLine implements GradientLine {
     CanvasLineHold.held.removeListener(refresh);
     _state._toolCursorHover.removeListener(follow);
     inForce.dispose();
-    trails.dispose();
-    gradientTrail.dispose();
+    _inTheApp.dispose();
   }
 
   /// [stroke] has landed: where its path ended, at its last dab's pressure
@@ -189,10 +199,16 @@ class _CanvasPanelLine implements GradientLine {
     _landingPress = press.pressure;
     _state._landTraced(
       copies,
-      laidAs: _TracedAs.stroke,
-      pressure: _from!.pressure,
+      _laying,
     );
   }
+
+  /// A stroke at the pressure the last one was let go with, and no head.
+  _TraceLaying get _laying => (
+    as: _TracedAs.stroke,
+    pressure: _from!.pressure,
+    heads: LineArrowheads.none,
+  );
 
   /// The shape tool's line from [_from] to [hand] — the census's, local to
   /// the deck ([_straight]). The hand only hovers; [besides] is the press
@@ -268,8 +284,8 @@ class _CanvasPanelLine implements GradientLine {
             seat.pointOnTheCanvas(drag.to),
             keepsRatio: false,
           );
-    gradientTrail.value = line == null ? const [] : [line.points];
-    _state._runPanelAnts();
+    _gradientTrail = line == null ? const [] : [line.points];
+    _state._tellTheAnts();
   }
 
   /// Shows [line] with every copy the guide makes of it — the ants over,
@@ -286,40 +302,32 @@ class _CanvasPanelLine implements GradientLine {
     );
     _state._showTraced(
       copies,
-      laidAs: _TracedAs.stroke,
-      pressure: _from!.pressure,
+      _laying,
     );
   }
 
   void _setTrails(List<List<CanvasPoint>> next, {required bool shown}) {
     _shown = shown;
-    trails.value = next;
-    _state._runPanelAnts();
+    _trails = next;
+    _state._tellTheAnts();
   }
 
-  /// The line's ants over the deck: what [trails] and [gradientTrail] say,
-  /// nothing while both are empty — the painter the shape tool's drag draws
+  /// The line's ants over the deck, where the app draws them ([told]),
+  /// nothing while there are none — the painter the shape tool's drag draws
   /// its line with.
   Widget ants() => IgnorePointer(
     child: RepaintBoundary(
       child: ListenableBuilder(
-        listenable: Listenable.merge([
-          trails,
-          gradientTrail,
-          _state._viewShownMoves,
-        ]),
+        listenable: Listenable.merge([_inTheApp, _state._viewShownMoves]),
         builder: (context, _) {
           final shown = _state._viewShown;
           return CustomPaint(
             painter: SelectionAntsPainter(
-              repaint: _state._idleAnts,
+              repaint: _state._march.inTheApp,
               viewport: shown,
               committed: null,
               screenOffset: Offset.zero,
-              openTrails: _endsOnTheirClocks([
-                ...trails.value,
-                ...gradientTrail.value,
-              ], shown),
+              openTrails: _endsOnTheirClocks(_inTheApp.value, shown),
               trailCarries: guideCarriesOf(_state.widget.guides),
             ),
             child: const SizedBox.expand(),

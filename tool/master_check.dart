@@ -30,6 +30,19 @@
 // Usage:
 //   bash tool/run.sh master_check          # check what landed since
 //   bash tool/run.sh master_check --list   # say what it keeps, run nothing
+//   bash tool/run.sh master_check --when-free
+//
+// 🆕`--when-free` IS THE ONE A LANDING LEAVES BEHIND IT (관제 2027-01-01,
+// card bundles-leave-by-the-clock): nobody asks for it and nobody waits, so
+// it stands at the line's end and takes what the others leave
+// (`Standing.last` in test_queue.dart) — by day a little, by night all.
+// ⛔It is not begun again for a landing that comes meanwhile: it ends what it
+// began, and goes on with the master it then finds — or no day would see
+// one end. ↩️It was asked by hand till then, at the line's head: that
+// evening it held six suites for four and a half thousand files while every
+// session's tests stood behind it, and was called off.
+// A check asked by hand beside it calls it to the head, and waits for it
+// ([kHurryFile]): a build goes out up to what it finds.
 
 import 'dart:convert';
 import 'dart:io';
@@ -37,7 +50,10 @@ import 'dart:io';
 import 'bash_executable.dart';
 import 'import_graph.dart';
 import 'process_tree.dart';
+import 'say_on_board.dart';
+import 'test_queue.dart';
 import 'test_seconds.dart';
+import 'whole_run.dart';
 
 /// The lane the check runs in.
 const kCheckLane = 'master-check';
@@ -58,6 +74,13 @@ const kTwinLane = 'master-check-twin';
 /// ↩️Its share is no longer anyone's: two thirds beside another run (유저
 /// 2026-11-20, the-wide-check-takes-five-hours-Q1 — `wideCheckShare`).
 const kWideCheckStandsFirst = '--first-in-line';
+
+/// What they say in its place where nobody asked for the check.
+const kWideCheckStandsLast = '--when-free';
+
+/// A red the check found by itself is a card of its own, named by this and
+/// the master it was found on.
+const kWideRedCard = 'the-wide-check-is-red-at';
 
 /// A landing on master: the commit it left master at, and the lane's name.
 typedef Landing = ({String sha, String name});
@@ -159,8 +182,12 @@ class MasterRecords {
   Map<String, String> get misses => _read(_misses);
 
   /// Keeps a check of [checked]: its [reds], and [checked] as green when
-  /// there are none.
-  void keep({required String checked, required Map<String, Landing> reds}) {
+  /// there are none and [android] is not red.
+  void keep({
+    required String checked,
+    required Map<String, Landing> reds,
+    bool android = true,
+  }) {
     updatePairs(_reds, (_) => {
       for (final MapEntry(:key, :value) in reds.entries)
         key: '${value.sha} ${value.name}',
@@ -168,7 +195,7 @@ class MasterRecords {
     updatePairs(_check, (known) => {
       ...known,
       'checked': checked,
-      if (reds.isEmpty) 'green': checked,
+      if (reds.isEmpty && android) 'green': checked,
     });
   }
 
@@ -219,20 +246,49 @@ Future<void> main(List<String> args) async {
     return;
   }
   final root = _mainCheckout();
-  final lock = _lockFor(root);
-  if (lock == null) {
-    _say('a check is already running.');
+  final whenFree = args.contains(kWideCheckStandsLast);
+  var lock = _lockFor(root);
+  if (lock == null && whenFree) {
+    _say('a check runs already — it goes on to what landed since.');
     return;
   }
+  final hurry = switch (queueFolder(Platform.environment)) {
+    final folder? => File('${folder.path}/$kHurryFile'),
+    null => null,
+  };
+  if (lock == null) {
+    _say('a check runs already — called to the head of the line.');
+    hurry?.writeAsStringSync('$pid');
+    while ((lock = _lockFor(root)) == null) {
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+  }
   try {
-    exit(await _check(root, records));
+    if (hurry != null && hurry.existsSync()) hurry.deleteSync();
+    if (!whenFree) exit(await _check(root, records));
+    exit(await _whileItMoves(root, records));
   } on _Unfinished catch (e) {
     _say('⚠️the check did not finish — ${e.why}. Nothing was kept.');
     exit(1);
   }
 }
 
-Future<int> _check(String root, MasterRecords records) async {
+/// Checks until master stands where the last check left it: what lands while
+/// one runs is the next one's.
+Future<int> _whileItMoves(String root, MasterRecords records) async {
+  var code = 0;
+  while (_git(root, ['rev-parse', 'master']) != records.checked) {
+    code = await _check(root, records, stands: kWideCheckStandsLast);
+    if (code == 2) return code;
+  }
+  return code;
+}
+
+Future<int> _check(
+  String root,
+  MasterRecords records, {
+  String stands = kWideCheckStandsFirst,
+}) async {
   final head = _git(root, ['rev-parse', 'master']);
   final checked = records.checked ?? _git(root, ['rev-parse', 'origin/master']);
   if (head == checked) {
@@ -263,7 +319,8 @@ Future<int> _check(String root, MasterRecords records) async {
   final lane = await _laneAt(root, head);
   final twin = await _laneAt(root, head, name: kTwinLane);
   final known = records.reds;
-  final red = await _redsAt(root, lane, [
+  final android = _androidAt(root, head);
+  final red = await _redsAt(root, lane, stands, [
     '--wide',
     '--base',
     checked,
@@ -275,7 +332,7 @@ Future<int> _check(String root, MasterRecords records) async {
   final away = _distances(lane, fresh);
   final found = await culprits(fresh, landings.length, (i, files) async {
     final at = await _laneAt(root, landings[i].sha);
-    return _redsAt(root, at, [
+    return _redsAt(root, at, stands, [
       for (final file in files)
         if (File('$at/$file').existsSync()) file,
     ]);
@@ -290,8 +347,9 @@ Future<int> _check(String root, MasterRecords records) async {
         '${landings[i].sha} $file':
             '${away(file, _changedBy(root, landings[i - 1].sha, landings[i].sha)) ?? '-'}',
   };
+  final compiles = await android;
   records
-    ..keep(checked: head, reds: reds)
+    ..keep(checked: head, reds: reds, android: compiles)
     ..noteMisses(misses);
   for (final file in known.keys) {
     if (!red.contains(file)) _say('✅green again: $file');
@@ -302,11 +360,75 @@ Future<int> _check(String root, MasterRecords records) async {
     _say('🔴$file — red since ${landing.name} (${_short(landing.sha)})'
         '${far == null ? '' : ', $far import(s) from its change'}');
   }
-  _say(reds.isEmpty
+  if (stands == kWideCheckStandsLast && (fresh.isNotEmpty || !compiles)) {
+    sayOnBoard(
+      wideRedLine(head, {
+        for (final file in fresh) file: reds[file]!,
+      }, compiles),
+      _say,
+      root: root,
+    );
+  }
+  if (!compiles) {
+    _say("🔴the engine's tests do not compile for Android at "
+        '${_short(head)} — asked again by: '
+        'bash tool/lane.sh engine android');
+  }
+  _say(reds.isEmpty && compiles
       ? 'GREEN through ${_short(head)} — a bundle PR may go up to it.'
-      : 'RED — ${reds.length} file(s); the last green master is '
+      : 'RED — ${reds.length} file(s)${compiles ? '' : ' and Android'}; the last green master is '
           '${_short(records.green ?? '(none)')}.');
-  return reds.isEmpty ? 0 : 1;
+  return reds.isEmpty && compiles ? 0 : 1;
+}
+
+/// What the board is told of a check nobody waited for that went red at
+/// [head]: each file of [reds] under the landing that made it so, to the
+/// control tower. ⛔A green says nothing there: `--list` has it.
+Map<String, Object> wideRedLine(
+  String head,
+  Map<String, Landing> reds,
+  bool compiles,
+) {
+  final byLanding = <String, List<String>>{};
+  for (final MapEntry(key: file, value: landing) in reds.entries) {
+    byLanding
+        .putIfAbsent('${landing.name} (${_short(landing.sha)})', () => [])
+        .add('`$file`');
+  }
+  return {
+    'kind': 'item',
+    'id': '$kWideRedCard-${_short(head)}',
+    'title': '착지 뒤의 넓은 검사가 빨강을 찾았다',
+    'at': '할 일',
+    'owner': '관제',
+    'from': '보드/인프라',
+    'to': '관제',
+    'note': '🔴넓은 검사가 ${_short(head)} 에서 빨강을 찾았다. '
+        '${[
+          for (final MapEntry(:key, :value) in byLanding.entries)
+            '**$key** 의 착지부터: ${value.join(' · ')}',
+          if (!compiles) '안드로이드로 엔진 시험이 지어지지 않는다',
+        ].join('. ')}. 그 착지의 주인이 고친다.',
+  };
+}
+
+/// Whether the engine's tests compile for Android at [sha] — what a landing
+/// asks itself only of a lane that touched Android's own
+/// (tool/landing_steps.tsv, `android-after`). It runs beside the tests: one
+/// compile, in the landing's own place. True on a machine that names none.
+Future<bool> _androidAt(String root, String sha) async {
+  final folder = machineCacheFolder(Platform.environment);
+  if (folder == null || !File('$folder/landing_place').existsSync()) {
+    _say('⚠️no landing_place here: Android was not asked.');
+    return true;
+  }
+  final run = await Process.start(
+    bashExecutable,
+    ['tool/lane.sh', 'engine', 'android', sha],
+    workingDirectory: root,
+    mode: ProcessStartMode.inheritStdio,
+  );
+  return await run.exitCode == 0;
 }
 
 /// How far each of [reds] stands from a change ([importsAway]), asked of
@@ -337,16 +459,23 @@ Set<String> _changedBy(String root, String from, String to) =>
 
 /// The files `affected_tests` found red in [lane] with [args] — run once
 /// more and still red, and not quarantined.
-Future<Set<String>> _redsAt(String root, String lane, List<String> args) async {
+Future<Set<String>> _redsAt(
+  String root,
+  String lane,
+  String stands,
+  List<String> args,
+) async {
   final out = File('${Directory.systemTemp.path}/master-check-$pid.reds');
   if (out.existsSync()) out.deleteSync();
   final run = await Process.start(
     bashExecutable,
     [
-      '$root/tool/run.sh', 'affected_tests', kWideCheckStandsFirst, //
+      '$root/tool/run.sh', 'affected_tests', stands, //
       '--reds-to', out.path, ...args,
     ],
     workingDirectory: lane,
+    // It is the wide run the lanes leave to it (whole_run.dart).
+    environment: const {kWholeReason: 'master_check — 착지 뒤의 넓은 검사'},
     mode: ProcessStartMode.inheritStdio,
   );
   final code = await run.exitCode;

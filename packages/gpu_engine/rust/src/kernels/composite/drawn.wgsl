@@ -9,7 +9,8 @@
 
 // A draw's record: the step's words as the plan lays a quadrilateral's or
 // a cut's (mod.rs `quad_step`) — its outline's right after it —, then a
-// sheet's or a buffer's own (drawn.rs `record_of`).
+// sheet's or a buffer's own (drawn.rs `record_of`). A line's is its own
+// (`line_strip`).
 @group(0) @binding(0) var<storage, read> plan: array<u32>;
 @group(0) @binding(1) var sheet: texture_2d<f32>;
 @group(0) @binding(2) var by: sampler;
@@ -198,12 +199,13 @@ fn drawn_tent(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
 }
 
 // A quadrilateral: its colour, premultiplied as a surface holds it, over
-// the share of the pixel its outline covers.
+// the share of the pixel its outline covers, or leaves (mod.rs
+// `quad_step`).
 @fragment
 fn drawn_quad(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
   let x = i32(centre.x);
   let y = i32(centre.y);
-  let cover = outline_cover(plan[6u], x, y);
+  let cover = outline_cover(plan[6u], x, y) ^ plan[7u];
   if (cover == 0u) {
     return vec4<f32>(0.0);
   }
@@ -215,7 +217,53 @@ fn drawn_quad(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
 // — the blender multiplies by it (drawn.rs).
 @fragment
 fn drawn_within(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
-  return vec4<f32>(f32(outline_cover(plan[6u], i32(centre.x), i32(centre.y))) / 255.0);
+  return vec4<f32>(f32(outline_cover(plan[6u], i32(centre.x), i32(centre.y)) ^ plan[7u]) / 255.0);
+}
+
+// A LINE'S STRIP (line.rs), two corners at each of its turns: `aside` a
+// corner's own side of the line, half a pixel past its edge, for the edge to
+// cover a pixel in part. ⛔Bits of the corner's number and no share of it by a
+// written constant (Adreno).
+struct OnTheLine {
+  @builtin(position) at: vec4<f32>,
+  @location(0) aside: f32,
+  @location(1) along: f32,
+}
+
+// Where the turns start in the line's words: past the target's size and
+// how it looks (line.rs `Lines::words`).
+const LINE_TURNS: u32 = 8u;
+
+fn line_f32(at: u32) -> f32 {
+  return bitcast<f32>(plan[at]);
+}
+
+@vertex
+fn line_strip(@builtin(vertex_index) corner: u32) -> OnTheLine {
+  let turn = LINE_TURNS + (corner >> 1u) * 5u;
+  let side = corner & 1u;
+  let x = line_f32(turn + side * 2u) / line_f32(0u);
+  let y = line_f32(turn + side * 2u + 1u) / line_f32(1u);
+  var out: OnTheLine;
+  out.at = vec4<f32>(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0);
+  out.aside = (line_f32(2u) + 0.5) * (1.0 - 2.0 * f32(side));
+  out.along = line_f32(turn + 4u);
+  return out;
+}
+
+// The line's light, and its dark where a dash lies: each by what it covers of
+// the pixel.
+@fragment
+fn line_dashes(line: OnTheLine) -> @location(0) vec4<f32> {
+  let period = line_f32(3u);
+  let way = line.along + line_f32(5u);
+  // Into the dash begun last, and how far the next still is.
+  let into = way - floor(way / period) * period;
+  let begun = clamp(min(into, line_f32(4u) - into) + 0.5, 0.0, 1.0);
+  let begins = clamp(into - period + 0.5, 0.0, 1.0);
+  let colour = mix(unpack4x8unorm(plan[6u]), unpack4x8unorm(plan[7u]), max(begun, begins));
+  let cover = clamp(line_f32(2u) + 0.5 - abs(line.aside), 0.0, 1.0) * colour.a;
+  return vec4<f32>(colour.rgb * cover, cover);
 }
 
 // A buffer closed: its texel under the pixel — a buffer is the target's

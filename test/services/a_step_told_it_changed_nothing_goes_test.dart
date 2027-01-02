@@ -221,6 +221,10 @@ void main() {
         "as a cel's steps are let go of",
         (history) => history.cutStepsOf(_cel),
       ),
+      (
+        'as what is left to undo is let go of',
+        (history) => history.letGoOfWhatIsLeft(undo: true),
+      ),
     ]) {
       test(name, () async {
         final history = HistoryManager();

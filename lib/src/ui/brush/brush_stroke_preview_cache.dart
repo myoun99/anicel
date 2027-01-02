@@ -19,6 +19,7 @@ import '../../native/app_kernels_ahead.dart' show onceTheAppIsLetGo;
 import '../../native/engine_tile_ledger.dart';
 import '../../native/lost_screen.dart';
 import '../../services/brush_dab_interpolator.dart';
+import '../../services/brush_dab_share.dart';
 import '../../services/brush_in_and_out_along.dart';
 import '../../services/brush_pressure_dynamics.dart';
 import '../../services/brush_second_stroke.dart';
@@ -286,11 +287,17 @@ BrushDabSequence brushStrokeSampleDabs(
   // the canvas's law (R20-B), and a floor of its own (0.02) stood here
   // while the canvas clamped at 0.05.
   final interpolator = BrushDabInterpolator.of(settings.shape);
-  final spacing = interpolator.spacingForBrushSize(
-    baseSize,
-    BrushToolState.clampSpacing(settings.spacing),
+  final spacingRatio = BrushToolState.clampSpacing(settings.spacing);
+  final walk = BrushDabWalk(interpolator, spacingOf: (_) => spacingRatio);
+  // How far apart the curve is read: a step of the spacing, and close enough
+  // for a wide one to be measured along the curve.
+  final reach = math.min(
+    interpolator.strideForBrushSize(
+      baseSize,
+      interpolator.spacingForBrushSize(baseSize, spacingRatio),
+    ),
+    stampStepFor(baseSize),
   );
-  final stride = interpolator.strideForBrushSize(baseSize, spacing);
   final margin = baseSize * 0.5 + 1;
   final run = width - margin * 2;
   final swing = height * 0.18;
@@ -317,10 +324,14 @@ BrushDabSequence brushStrokeSampleDabs(
       for (var step = 0; step <= curveSteps; step += 1) curveAt(step),
     ]),
   );
-  double? previousX;
-  double? previousY;
+  // Of the brush's flow, before its stamps are thinned for how close they
+  // lie ([BrushShape.stampFlowAt]).
+  final leastFlow = settings.shape
+      .copyWith(flow: 0.05)
+      .stampFlowAt(baseSize);
+  BrushDab floored(BrushDab dab) => _floored(dab, leastFlow: leastFlow);
   BrushDab? previousDab;
-  var pendingDistance = double.infinity;
+  var sinceRead = 0.0;
   var sequence = 0;
   final dynamics = BrushStrokeDynamics(
     settings: BrushEditCanvasInputSettings.fromShape(settings.shape),
@@ -333,20 +344,12 @@ BrushDabSequence brushStrokeSampleDabs(
     final x = point.x;
     final y = point.y;
     inAndOut.goTo(point);
-    if (previousX != null && previousY != null) {
-      final dx = x - previousX;
-      final dy = y - previousY;
-      pendingDistance += math.sqrt(dx * dx + dy * dy);
-    }
-    previousX = x;
-    previousY = y;
-    if (pendingDistance < stride) {
+    final toNext = point.distanceTo(curveAt(step + 1));
+    if (step > 0 && step < curveSteps && sinceRead + toNext <= reach) {
+      sinceRead += toNext;
       continue;
     }
-    // The stretch since the dab before, which is what this one stands for
-    // (`BrushDab.pathStep`) — none for the first, which opens the stroke.
-    final stretch = pendingDistance;
-    pendingDistance = 0;
+    sinceRead = toNext;
 
     final pressure = math.sin(t * math.pi).clamp(0.08, 1.0).toDouble();
     // BB-3: the preview's synthetic pressure arc rides the SAME curves as
@@ -359,14 +362,15 @@ BrushDabSequence brushStrokeSampleDabs(
     // ACCUMULATED swatch once, at the end — on the dab it would not cap
     // anything, and the preview would go on darkening past the setting
     // exactly the way the canvas did.
-    final read = applyBrushInputDynamics(
+    final laid = walk.to(
       BrushDab(
-        center: CanvasPoint(x: x, y: y),
+        center: point,
         color: 0xFF000000,
         size: baseSize,
         opacity: 1.0,
-        flow: settings.flow,
+        flow: settings.shape.stampFlowAt(baseSize),
         hardness: settings.hardness,
+        falloff: settings.falloff,
         pressure: pressure,
         sequence: sequence,
         roundness: settings.roundness,
@@ -376,7 +380,8 @@ BrushDabSequence brushStrokeSampleDabs(
         keepsDarkest: settings.keepsDarkestDab,
         textureMask: settings.textureMask,
         textureScale: settings.textureScale,
-        textureDensity: settings.textureDensity,
+        textureOnStroke: settings.textureOnStroke,
+        textureDensity: settings.shape.stampTextureDensity,
         textureMode: settings.textureMode,
         // The swatch has to show the brush the canvas will draw, so the
         // edge step belongs here too.
@@ -386,25 +391,20 @@ BrushDabSequence brushStrokeSampleDabs(
         // nothing moves nothing. Showing the blur itself needs something
         // under it to smear — I-75 round ⓑ (설계 10-27).
         blurs: false,
-        pathStep: settings.adjustsFlowBySpacing && stretch.isFinite
-            ? stretch
-            : null,
-        sweep: previousDab == null
-            ? null
-            : interpolator.sweepBetween(
-                previousDab.center,
-                point,
-                stretch: stretch,
-                spacing: spacing,
-              ),
       ),
-      shape: settings.shape,
+      firstSequence: sequence,
     );
+    if (laid.isEmpty) {
+      continue;
+    }
     final curved = sweptFromSizeToSize(
-      inAndOut.taper([read]),
+      inAndOut.taper([
+        for (final dab in laid)
+          applyBrushInputDynamics(dab, shape: settings.shape),
+      ]),
       previous: previousDab,
-    ).single;
-    previousDab = curved;
+    );
+    previousDab = curved.last;
     // The curve's own heading here: the canvas reads the pen's last move,
     // and its opening dab waits for the first (H43) — which is this.
     final heading = strokeDirectionDegrees(
@@ -415,21 +415,21 @@ BrushDabSequence brushStrokeSampleDabs(
       ),
     );
     final placed = dynamics.apply(
-      [curved],
+      curved,
       firstSequence: sequence,
       directionDegrees: heading,
     );
     sequence += placed.length;
-    dabs.addAll(placed.map(_floored));
+    dabs.addAll(placed.map(floored));
     // The second tip's stroke along the curve — the canvas's one producer
     // of it ([BrushSecondStroke]).
     if (second != null) {
       final along = second.follow(
-        [curved],
+        curved,
         firstSequence: sequence,
         directionDegrees: heading,
       );
-      dabs.addAll(along.map(_floored));
+      dabs.addAll(along.map(floored));
     }
   }
 
@@ -455,10 +455,13 @@ BrushDabSequence brushStrokeSampleDabs(
 /// engine) to its next landing: every size a dab of the pressure arc
 /// reached was its own, a round tip's tables made anew for each, and a
 /// tip that is not round went to the engine as no pen lays it.
-BrushDab _floored(BrushDab placed) => BrushTipStampCache.instance.resolveDab(
+BrushDab _floored(
+  BrushDab placed, {
+  required double leastFlow,
+}) => BrushTipStampCache.instance.resolveDab(
   placed.copyWith(
     size: math.max(1.0, placed.size),
     opacity: placed.opacity.clamp(0.05, 1.0),
-    flow: placed.flow.clamp(0.05, 1.0),
+    flow: placed.flow.clamp(leastFlow, 1.0),
   ),
 );

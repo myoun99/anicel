@@ -33,6 +33,13 @@ void main() {
       expect(whyAlone('void helper() {}'), contains('no main'));
     });
 
+    test('when it deletes what another file of the entry may hold', () {
+      expect(
+        whyAlone('void main() {\n  eachTestStartsWithNoRoomsOfRuns();\n}'),
+        contains('the rooms of every run'),
+      );
+    });
+
     test("and not for flutter_test's own binding, nor what a comment says",
         () {
       expect(
@@ -262,7 +269,9 @@ void main() {
           ).allMatches(body))
             set[1],
         ],
-        ['_documents'],
+        // The second is the run's own too: what hears a test fail, laid over
+        // the framework's once, its one word put back at every tearDown.
+        ['_documents', 'reportTestException'],
         reason: 'a value testExecutable sets is set once an entry — in a '
             'bundle, the second file starts from what the first left. It '
             "belongs in startATestFile; the run's own temp and the Documents "
@@ -640,7 +649,7 @@ void main() {
   });
 
   test('a bundled run says what its bundles did where they are read — and '
-      'keeps its times, and no green till the census', () {
+      'keeps its times, and its greens in a record of their own', () {
     final source = File('tool/affected_tests.dart').readAsStringSync()
         .replaceAll('\r\n', '\n');
     // Only the first pass bundles, only the crowd; the reds run alone.
@@ -661,8 +670,10 @@ void main() {
     );
     expect(
       source,
-      contains('final runs = runsOf[i] = _bundledRuns(report, entries, '
-          'root: root);'),
+      contains('final runs = runsOf[i] = _bundledRuns(\n'
+          '          report,\n'
+          '          entries,\n'
+          '          cache,\n'),
     );
     // Red in a bundle, green alone: no flake, and forgiven.
     expect(
@@ -706,7 +717,9 @@ void main() {
       source.indexOf('List<SuiteRun> _bundledRuns('),
       source.indexOf('List<({String path, String name})> _redTestsIn('),
     );
-    expect(bundledRuns, isNot(contains('_keep(')));
+    // ↩️No green of a bundle was kept at all till 2027-01-01.
+    expect('_keep('.allMatches(bundledRuns), hasLength(1));
+    expect(bundledRuns, contains('_keep(cache, runs, bundled: true);'));
     // A time skips no run, and the CI shards deal by it (_bundledRuns).
     expect(bundledRuns, contains('_keepTimes(runs);'));
   });

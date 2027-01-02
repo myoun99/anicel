@@ -19,6 +19,7 @@ import '../../models/bitmap_tile.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cel_text.dart';
+import '../../models/clip_import_settings.dart' show ClipCelLayersAs;
 import '../../models/cut.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/media_asset.dart' show normalizedMediaPath;
@@ -93,7 +94,11 @@ final class ClipProjectRead {
   final List<String> _sounds;
 }
 
-/// Reads the CLIP STUDIO file at [clipPath] and plans the project it opens
+/// A CLIP STUDIO file asked for: where it is, and where the layers inside
+/// its cels are to come in.
+typedef ClipAsked = ({String path, ClipCelLayersAs celLayers});
+
+/// Reads the CLIP STUDIO file [asked] for and plans the project it opens
 /// as — or null when it is not one.
 ///
 /// The embedded database is read on a worker (a large file's is tens of
@@ -102,12 +107,13 @@ final class ClipProjectRead {
 ///
 /// [onRead] is told how much of the database is in as it is read
 /// ([readClipPlace]): the window's bar, while the file comes down.
-Future<ClipProjectRead?> readClipProject({
-  required String clipPath,
+Future<ClipProjectRead?> readClipProject(
+  ClipAsked asked, {
   WaitReport? onWaiting,
   bool Function()? isCancelled,
   void Function(double fraction)? onRead,
 }) async {
+  final (path: clipPath, :celLayers) = asked;
   final passes = ReadPasses(onRead);
   final source = await FolderPicker.materializeOpenedFile(
     clipPath,
@@ -145,9 +151,10 @@ Future<ClipProjectRead?> readClipProject({
   );
   final plan = planClipImport(
     document: document,
+    celLayers: celLayers,
     name: name,
     trackId: _track,
-    mint: ImportIdMint.forANewProject(),
+    mint: const ImportIdMint.ofTheRun(),
     soundPaths: sounds,
   );
   return ClipProjectRead._(
@@ -629,6 +636,7 @@ final class ClipImportDoor {
       left: left,
       top: top,
       wall: item.wall,
+      alpha: item.bake.alpha,
       tileSize: defaultCelTileSize,
     );
     final ClipCelBake(:source, :texts) = item.bake;

@@ -38,7 +38,7 @@ void main() {
     final turn = read('tool/cargo_turn.sh');
     final taken = turn.indexOf(r'echo "$$" >"$TURN/pid"');
     final emptied = turn.indexOf('\nempty_a_crowded_crate_folder\n');
-    final cargo = turn.indexOf(r'CARGO_TARGET_DIR="$SHARED_TARGET" cargo "$@"');
+    final cargo = turn.indexOf(RegExp('^ *cargo ', multiLine: true));
     final hold = turn.indexOf('  say_folder\n  cat <&0 >/dev/null &\n');
 
     expect(taken, isNonNegative);

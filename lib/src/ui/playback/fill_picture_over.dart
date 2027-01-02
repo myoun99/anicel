@@ -15,6 +15,7 @@ import '../canvas/canvas_layer_stack_view.dart';
 import '../canvas/fx_plugin_stages.dart';
 import '../editor_session_manager.dart';
 import '../session/editing_canvas.dart';
+import 'colour_on_frame.dart' show RowOfAFrame;
 import 'frame_pictures.dart';
 
 /// The range a fill pressed at [point] makes on the frame [session] stands
@@ -24,7 +25,9 @@ import 'frame_pictures.dart';
 /// the project's pasteboard reaches (I-109), in [space]: the space [point]
 /// is in, the artwork of the row the dab lands on where that is posed. The
 /// picture is read in the space the seed arrives in, and the symmetry's
-/// copies are made in it: one [space], handed on to both.
+/// copies are made in it: one [space], handed on to both. Pressed [on]
+/// another frame than [session] stands on — a picture of the conte — it is
+/// that frame's and its row's.
 ///
 /// ⛔ONE DOOR, a canvas's and a test's that presses a fill on a session: a
 /// test that spelled the canvas's call again pinned its own spelling
@@ -36,12 +39,20 @@ Future<FillRange?> fillRangeOn(
   required LayerPlacement? space,
   double opacity = 1.0,
   SymmetryShape? symmetry,
+  RowOfAFrame? on,
 }) {
+  final (cut: whole, :frameIndex, :row) =
+      on ??
+      (
+        cut: session.requireActiveCut,
+        frameIndex: session.currentFrameIndex,
+        row: session.activeLayer?.id,
+      );
   final cut = session.standingCelLayers.readBy(
     options.source,
-    session.requireActiveCut,
-    row: session.activeLayer?.id,
-    frameIndex: session.currentFrameIndex,
+    whole,
+    row: row,
+    frameIndex: frameIndex,
   );
   return fillRangeAt(
     canvasSize: cut.canvasSize,
@@ -49,9 +60,9 @@ Future<FillRange?> fillRangeOn(
       pictures: session.playbackRig.framePictures,
       canvas: session.editingCanvas,
       cut: cut,
-      frameIndex: session.currentFrameIndex,
+      frameIndex: frameIndex,
       source: options.source,
-      activeLayerId: session.activeLayer?.id,
+      activeLayerId: row,
       space: space,
     ),
     point: point,

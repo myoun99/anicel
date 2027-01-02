@@ -1,0 +1,81 @@
+@TestOn('vm')
+library;
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// 🚨WHAT IS FIRM LANDS AT ONCE, ONE ALONE OR MANY (유저 2027-01-01 「그냥
+/// 되는대로 착지하면서 쌓이면 묶음하고」, and that evening 「착지는 일부러
+/// 묶음으로 안기다리고 바로바로 하고있는거맞지? 밀린거만 묶음으로 …
+/// 도구로 강제되고있나」): a bundle is what piled up behind a land, never
+/// something waited for. So a lane waits for two things alone — a test not
+/// yet green, and the land before it — and no hour, age or number of lanes
+/// stands in the line's way. tool/lane_test.sh (T5) lands one alone; this
+/// holds the reasons to their list.
+void main() {
+  final script = File('tool/lane.sh')
+      .readAsStringSync()
+      .replaceAll('\r\n', '\n')
+      .replaceAll(RegExp(r'\\\n\s*'), '');
+
+  List<String> bodyOf(String name) {
+    final start = script.indexOf('\n$name() {\n');
+    expect(start, isNot(-1), reason: '⛔premise: $name is in lane.sh');
+    return [
+      for (final line
+          in script.substring(start, script.indexOf('\n}\n', start)).split('\n'))
+        if (!line.trimLeft().startsWith('#')) line.trim(),
+    ];
+  }
+
+  test('🚨a firm lane is passed by for these reasons, and no other', () {
+    final body = bodyOf('firm_batch');
+    final reasons = [
+      for (final (i, line) in body.indexed)
+        if (line.contains('continue'))
+          if (line == 'continue')
+            body.sublist(0, i).lastWhere((line) => line.startsWith('if '))
+          else
+            line,
+    ];
+    expect(reasons, [
+      // It lands now, or is being measured with what does.
+      r'named_in "$name" "$@" && continue',
+      // The trunk stands still, by somebody's word (`hold`).
+      r'let_through "$name" || continue',
+      // Its test on the Mac is not green yet.
+      r'if apple_touched "$TRUNK" "work/$name" && ! apple_green "work/$name" '
+          r'&& [ -z "${LANE_APPLE_LATER:-}" ]; then',
+      // The engine's and the app's go apart: the land after this one.
+      r'[ "$its" = "$kind" ] || continue',
+      // A bundle is full: the land after this one.
+      r'[ "$all" -eq 0 ] || [ $(( all + count )) -le "$LUMP_OVER" ] '
+          '|| continue',
+    ]);
+  });
+
+  test('🚨no hour, no age and no least number is asked on the way', () {
+    final waits = RegExp(
+      r'\b(sleep|nap|date|SECONDS|EPOCHSECONDS|mmin|newermt|at_idle)\b'
+      r'|-(lt|ge)\b|(FIRM|batch)\S* -(gt|ne|eq) [1-9]',
+    );
+    for (final name in ['firm_lanes', 'firm_batch', 'land_the_firm']) {
+      expect(bodyOf(name).where(waits.hasMatch), isEmpty, reason: name);
+    }
+    // 40 is the most a bundle holds, and no least.
+    expect(
+      [
+        for (final line in script.split('\n'))
+          if (!line.trimLeft().startsWith('#'))
+            for (final use in RegExp(r'-\w\w "\$LUMP_OVER"').allMatches(line))
+              use[0],
+      ],
+      [r'-gt "$LUMP_OVER"', r'-le "$LUMP_OVER"'],
+    );
+  });
+
+  test('🚨to say firm is to land it: nothing stands between', () {
+    expect(bodyOf('cmd_firm').last, 'land_the_firm');
+  });
+}

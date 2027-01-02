@@ -68,9 +68,8 @@ void main() {
 
   /// Every cel [store] keeps, in whichever tier.
   Set<BrushFrameKey> keptIn(BrushFrameStore store) {
-    final (:hot, :cold, :fileRefs, notAsSaved: _, dirtyTicks: _) = store
-        .bakedSnapshotForSave();
-    return {...hot.keys, ...cold.keys, ...fileRefs.keys};
+    final kept = store.bakedSnapshotForSave();
+    return {...kept.hot.keys, ...kept.cold.keys, ...kept.fileRefs.keys};
   }
 
   final moved = pixelsOf(inked(1));

@@ -1,4 +1,4 @@
-import '../../models/cel_rekey.dart' show CelPictureMove;
+import '../../models/cel_rekey.dart' show CelPictureMove, everyCelGivesOnce;
 import '../../models/conte_group.dart' show contePanelsOf;
 import '../../models/cut_id.dart';
 import '../../models/exposure_memo.dart';
@@ -126,9 +126,9 @@ class ConteWords {
   ///
   /// A cell is a panel of the cut's storyboard row, so the text lands on the
   /// exposure that OPENS it — block-owned like the inbetween dots, which is
-  /// what lets it ride every move and copy with no re-indexing. Typing into
-  /// a cut with no storyboard row does nothing yet: there is no block to
-  /// hang it on until the row exists.
+  /// what lets it ride every move and copy with no re-indexing. In a cut with
+  /// no storyboard row it does nothing: there is no block to hang it on, and
+  /// the paper gives the cut one first (F-776).
   void write({
     required CutId cutId,
     required int cellIndex,
@@ -162,6 +162,9 @@ class ConteWords {
   /// What lands [moves], a trade among [trackId]'s blocks
   /// ([conteWordsTraded]) — null where they change nothing written there.
   Command? trading(TrackId trackId, List<CelPictureMove> moves) {
+    if (!everyCelGivesOnce(moves, bankOf: (row) => row)) {
+      return null;
+    }
     final traded = conteWordsTraded(
       blocksOn(trackId),
       moves,

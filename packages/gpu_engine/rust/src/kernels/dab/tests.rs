@@ -2,8 +2,8 @@
 //! what the formula gives by hand — never against a CPU copy of it
 //! (`kernels/mod.rs` has why).
 
-use super::{
-    Dab, Dabs, Edge, Paper, RoundProfile, Second, Shape, StrokeTile, Table, Texture, Turn, Written,
+use super::{Ahead,
+    Dab, Dabs, Edge, Paper, Ramp, RoundProfile, Second, Shape, StrokeTile, Table, Texture, Turn, Written,
     paper_mode,
 };
 use crate::kernels::blend::mode::{
@@ -128,7 +128,7 @@ fn pile_into(
     let pages = (&buffers.planes[..], &buffers.view[..]);
     let papers = (paper, second.as_ref());
     let reached = (stroke.as_slice(), &Written::new());
-    kernel.pile_by(engine, reached, dabs, papers, pages, kept.per_pass, None)?;
+    kernel.pile_by(engine, reached, (dabs, Ahead::NONE), papers, pages, kept.per_pass, None)?;
     Some(buffers)
 }
 
@@ -307,7 +307,7 @@ pub(crate) fn radial<'a>(
     reach: f64,
     inner: f64,
 ) -> RoundProfile<'a> {
-    RoundProfile { coverage, pile, scale: 16.0, reach, inner, row_length: 0 }
+    RoundProfile { coverage, pile, scale: 16.0, reach, inner, row_length: 0, ramp: None }
 }
 
 /// A round dab at `centre` over its radius's box, as the app gives it
@@ -443,6 +443,80 @@ fn a_table_not_as_long_as_it_is_read_is_refused() {
     assert!(Table::of(&[]).is_none());
 }
 
+/// What a hard tip 16 long and 8 thick with a ramp of 2 lays at pixel
+/// (10 + across, 10 + down)'s centre, its own at `centre`.
+fn ramped(turn: Turn, centre: [f64; 2], places: &[[i32; 2]]) -> Vec<u32> {
+    ramped_over(1.0, turn, centre, places)
+}
+
+/// [`ramped`] over tables that lay `covers` all through.
+fn ramped_over(covers: f64, turn: Turn, centre: [f64; 2], places: &[[i32; 2]]) -> Vec<u32> {
+    let (coverage, pile) = (table(&[covers; 144]), table(&[1.0; 144]));
+    let profile = RoundProfile {
+        ramp: Some(Ramp { rim: 8.0, wide: 2.0 }),
+        ..radial(&coverage, &pile, 8.5, -1.0)
+    };
+    let piled = piled(&[(0, 0)], [0; 4], &[Dab { turn, ..round(&profile, centre) }]);
+    let at = |[across, down]: &[i32; 2]| {
+        piled.at(0, (10 + across) as usize, (10 + down) as usize).0[3]
+    };
+    places.iter().map(at).collect()
+}
+
+// 🎯Clip Studio's flat nib: whole within the ellipse 6 by 2, and out to the
+// one 8 by 4 each row falls straight. On the row of the middle that is (8 −
+// x)/2: 1 at 6, ½ at 7, 0 at 8. A pixel down, the inner ends at 6·√(1 − ¼) =
+// 5.196 and the outer at 8·√(1 − 1/16) = 7.746: 0.685 at 6 and 0.293 at 7. At
+// 2 down the inner is gone — a row falls from the middle, whole there, to
+// 6.928: 0.567 at 3 —, and at 3 down it is half as dark: 0.5, and 0.5·(1 −
+// 3/5.292) = 0.217 at 3. In units of 1/256 px and rounded, within 0.004.
+#[test]
+fn a_flat_tips_ramp_falls_along_its_rows() {
+    let flat = Turn { roundness: 0.5, ..Turn::STRAIGHT };
+    let places = [
+        [0, 0], [6, 0], [7, 0], [8, 0], [5, 1], [6, 1], [7, 1], [0, 2], [3, 2], [0, 3], [3, 3],
+        [-3, -3], [0, 4],
+    ];
+    let want = [
+        1.0, 1.0, 0.5, 0.0, 1.0, 0.685, 0.293, 1.0, 0.567, 0.5, 0.217, 0.217, 0.0,
+    ];
+    for (laid, want) in ramped(flat, [10.5, 10.5], &places).iter().zip(want) {
+        assert!((f64::from(*laid) / 65535.0 - want).abs() < 0.004, "{laid} for {want}");
+    }
+    // Stood up, its rows are its columns.
+    let upright = Turn { cos: 0.0, sin: 1.0, roundness: 0.5 };
+    let turned = ramped(upright, [10.5, 10.5], &places.map(|[across, down]| [-down, across]));
+    assert_eq!(turned, ramped(flat, [10.5, 10.5], &places));
+    // Over what its tables lay — a tip that softens under its ramp.
+    for (laid, want) in ramped_over(0.5, flat, [10.5, 10.5], &places).iter().zip(want) {
+        assert!((f64::from(*laid) / 65535.0 - want / 2.0).abs() < 0.004, "{laid} for {want}/2");
+    }
+}
+
+// Past the ramp's end and within the tip's reach still, nothing is laid: 8.2
+// px of the major out along a row, and 8.2 of the stretched minor down.
+#[test]
+fn nothing_is_laid_past_a_flat_tips_ramp() {
+    let flat = Turn { roundness: 0.5, ..Turn::STRAIGHT };
+    let far_along = ramped(flat, [10.3, 10.5], &[[8, 0], [8, 1], [7, 0]]);
+    assert_eq!(far_along[..2], [0, 0]);
+    assert!(far_along[2] > 0, "the row reaches till there");
+    let far_down = ramped(flat, [10.5, 10.4], &[[0, 4], [1, 4], [0, 3]]);
+    assert_eq!(far_down[..2], [0, 0]);
+    assert!(far_down[2] > 0, "the tip reaches till there");
+}
+
+// A nib thinner than the ramp is wide is whole along its middle row alone,
+// and falls from there: ⅔ at a third of the way to its side.
+#[test]
+fn a_ramp_is_no_wider_than_the_nib_is_thick() {
+    let thin = Turn { roundness: 0.1875, ..Turn::STRAIGHT };
+    let laid = ramped(thin, [10.5, 10.5], &[[0, 0], [0, 1], [0, 2]]);
+    assert_eq!(laid[0], ONE);
+    assert!((f64::from(laid[1]) / 65535.0 - 1.0 / 3.0).abs() < 0.005, "{laid:?}");
+    assert_eq!(laid[2], 0);
+}
+
 /// A table of 1 − (column + row)/24, 26 entries a row.
 fn falling(count: u32) -> Vec<f64> {
     (0..count * count)
@@ -469,6 +543,7 @@ fn a_small_circle_is_read_by_its_square_tables() {
         reach: 1.5,
         inner: -1.0,
         row_length: count,
+        ramp: None,
     };
     let piled = piled(&[(0, 0)], [0; 4], &[round(&profile, [10.27, 10.5])]);
     assert_eq!(piled.at(0, 10, 10).0[3], 55466);
@@ -654,7 +729,7 @@ fn papered(paper: &Paper, dab: Dab) -> [u32; 4] {
 #[test]
 fn the_paper_tiles_from_the_canvas_origin() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY, over: None };
     assert_eq!(papered(&paper, on_paper(1.0)), [ONE, 32896, 16448, 0]);
     let piled = laid(&mut new_dabs(), &[(0, 0), (-1, 0)], [0; 4], Some(&paper), &[
         on_paper(1.0),
@@ -672,8 +747,65 @@ fn the_paper_tiles_from_the_canvas_origin() {
 #[test]
 fn a_dab_takes_the_paper_by_its_density() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY, over: None };
     assert_eq!(papered(&paper, on_paper(0.5)), [ONE, 49215, 40991, 32767]);
+}
+
+/// The alphas the view shows on pixels (0, 0), (1, 0), (0, 1) and (1, 1),
+/// and those the planes hold there, where `dabs` are piled over `paper`.
+fn shown_over(paper: &Paper, tip: Option<&Dual>, dabs: &[Dab]) -> ([u32; 4], [u32; 4]) {
+    let piled = pile_on(&mut new_dabs(), &[(0, 0)], [0; 4], Some(paper), tip, dabs).expect("pile");
+    let at = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(x, y)| piled.at(0, x, y));
+    (at.map(|(_, view)| view >> 24), at.map(|(planes, _)| planes[3]))
+}
+
+// 🚨A paper the whole stroke takes once (`Paper::over`) is met as it shows,
+// from what the dabs piled to: of n dabs of half a flow the stroke stands
+// 1 − ½ⁿ high, and shows that times the paper, over 255, 128, 64 and 0 — the
+// grain as deep after sixteen as after one. Met dab by dab, the dabs over it
+// fill it: 1 − (1 − t/2)¹⁶.
+#[test]
+fn a_stroke_takes_its_paper_once_however_its_dabs_pile() {
+    let grain = texture(&CORNERS, 2);
+    let once = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY, over: Some(1.0) };
+    let half = || Dab { density: Some(1.0), ..square([0, 0, 4, 4], RED, 0.5) };
+    let dabs = |count: usize| (0..count).map(|_| half()).collect::<Vec<_>>();
+    let near = |shown: [u32; 4], high: f64| {
+        for (alpha, paper) in shown.into_iter().zip([1.0, 128.0 / 255.0, 64.0 / 255.0, 0.0]) {
+            assert!((f64::from(alpha) - 255.0 * high * paper).abs() <= 1.0, "{shown:?} at {high}");
+        }
+    };
+    for count in [1, 2, 16] {
+        let (shown, held) = shown_over(&once, None, &dabs(count));
+        near(shown, 1.0 - 0.5f64.powi(count as i32));
+        assert_eq!(held, [held[0]; 4], "the planes hold the stroke without it");
+    }
+    let each = Paper { over: None, ..once };
+    let (shown, _) = shown_over(&each, None, &dabs(16));
+    assert!(shown[1] > 250, "each its own: {shown:?}");
+    // Half of it, by the density the stroke takes it at and not the dabs'.
+    let (shown, _) = shown_over(&Paper { over: Some(0.5), ..each }, None, &dabs(16));
+    assert!((f64::from(shown[3]) - 127.5).abs() <= 1.0, "{shown:?}");
+    // And under a second tip's view.
+    let tip = Dual { mode: MULTIPLY, density: 1.0, level: 32768 };
+    let (shown, _) = shown_over(&Paper { over: Some(1.0), ..each }, Some(&tip), &dabs(16));
+    assert_eq!(shown[3], 0);
+    near(shown, 0.5);
+}
+
+// Where the stroke laid nothing it shows nothing, by every way it may meet
+// its paper — on pixels its step walks, a dab four away in their eight.
+#[test]
+fn a_paper_taken_once_lays_nothing_past_the_stroke() {
+    let grain = texture(&CORNERS, 2);
+    for mode in [MULTIPLY, LINEAR_BURN, DARKEN, OVERLAY, COLOR_DODGE, COLOR_BURN]
+        .into_iter()
+        .chain(paper_mode::NORMAL..=paper_mode::PS_LINEAR_HEIGHT)
+    {
+        let paper = Paper { texture: &grain, scale: 1.0, mode, over: Some(1.0) };
+        let (shown, _) = shown_over(&paper, None, &[square([4, 4, 5, 5], RED, 1.0)]);
+        assert_eq!(shown, [0; 4], "{mode}");
+    }
 }
 
 // 高さ: a dab reaches density × its coverage into the paper and touches it
@@ -684,10 +816,10 @@ fn a_dab_takes_the_paper_by_its_density() {
 #[test]
 fn the_papers_height_cuts_where_it_stands_below_the_dab() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, mode: paper_mode::HEIGHT };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: paper_mode::HEIGHT, over: None };
     assert_eq!(papered(&paper, on_paper(0.5)), [ONE, 516, 0, 0]);
     let high = texture(&[0.75; 4], 2);
-    let paper = Paper { texture: &high, scale: 1.0, mode: paper_mode::HEIGHT };
+    let paper = Paper { texture: &high, scale: 1.0, mode: paper_mode::HEIGHT, over: None };
     assert_eq!(papered(&paper, on_paper(0.5)), [ONE; 4]);
 }
 
@@ -751,7 +883,7 @@ fn each_way_is_laid(ways: &[(&str, u32, Way)]) {
     let (tip, grain) = (texture(&covers, 16), texture(&papers, 16));
     let kernel = &mut new_dabs();
     for &(name, mode, way) in ways {
-        let paper = Paper { texture: &grain, scale: 1.0, mode };
+        let paper = Paper { texture: &grain, scale: 1.0, mode, over: None };
         for d in [1.0, 0.5, 0.0] {
             let dab = Dab { density: Some(d), ..tipped(&tip, 8.0, Turn::STRAIGHT, [8.0, 8.0]) };
             let piled = laid(kernel, &[(0, 0)], [0; 4], Some(&paper), &[dab]).expect("pile");
@@ -772,7 +904,7 @@ fn each_way_is_laid(ways: &[(&str, u32, Way)]) {
 fn a_paper_met_by_no_way_is_refused() {
     let grain = texture(&CORNERS, 2);
     for mode in [0, SCREEN, SUBTRACT, NORMAL, 44] {
-        let paper = Paper { texture: &grain, scale: 1.0, mode };
+        let paper = Paper { texture: &grain, scale: 1.0, mode, over: None };
         assert!(laid(&mut new_dabs(), &[(0, 0)], [0; 4], Some(&paper), &[on_paper(1.0)]).is_none(), "{mode}");
     }
 }
@@ -788,7 +920,7 @@ fn a_paper_met_by_no_way_is_refused() {
 fn a_paper_wraps_by_its_own_side() {
     let row = [1.0, 128.0 / 255.0, 0.0];
     let grain = texture(&[row, row, row].concat(), 3);
-    let paper = Paper { texture: &grain, scale: 2.0, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 2.0, mode: MULTIPLY, over: None };
     let dab = Dab { region: [-400, 0, 8, 4], ..on_paper(1.0) };
     let kernel = &mut new_dabs();
     let piled = laid(kernel, &[(0, 0), (-3, 0)], [0; 4], Some(&paper), &[dab]).expect("pile");
@@ -809,7 +941,7 @@ const STRIPES: [f64; 4] = [1.0, 0.0, 1.0, 0.0];
 #[test]
 fn the_paper_runs_on_between_its_texels_and_across_the_tiles() {
     let grain = texture(&STRIPES, 2);
-    let paper = Paper { texture: &grain, scale: 2.0, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 2.0, mode: MULTIPLY, over: None };
     let dab = Dab { region: [-4, 0, 132, 4], ..on_paper(1.0) };
     let tiles = [(0, 0), (1, 0), (-1, 0)];
     let piled = laid(&mut new_dabs(), &tiles, [0; 4], Some(&paper), &[dab]);
@@ -832,7 +964,7 @@ fn a_paper_that_is_not_square_tiles_by_each_of_its_sides() {
     let dab = Dab { region: [-90, -90, 90, 90], ..on_paper(1.0) };
     for scale in [1.0, 2.0, 0.7, 3.3] {
         let [by_own, by_squared] = [&own, &squared].map(|texture| {
-            let paper = Paper { texture, scale, mode: MULTIPLY };
+            let paper = Paper { texture, scale, mode: MULTIPLY, over: None };
             laid(&mut new_dabs(), &tiles, [0; 4], Some(&paper), &[dab]).expect("pile").planes
         });
         assert_eq!(by_own, by_squared, "at {scale}");
@@ -853,7 +985,7 @@ fn a_tip_that_is_not_square_is_refused() {
 fn a_paper_past_what_the_integers_hold_is_refused() {
     let grain = texture(&CORNERS, 2);
     for scale in [0.0, 1e-6, 200000.0] {
-        let paper = Paper { texture: &grain, scale, mode: MULTIPLY };
+        let paper = Paper { texture: &grain, scale, mode: MULTIPLY, over: None };
         let kernel = &mut new_dabs();
         assert!(laid(kernel, &[(0, 0)], [0; 4], Some(&paper), &[on_paper(1.0)]).is_none());
     }
@@ -868,7 +1000,7 @@ fn a_paper_past_what_the_integers_hold_is_refused() {
 fn textures_stay_on_the_plan_from_pile_to_pile() {
     let small = texture(&[0.25, 0.5, 0.75, 1.0], 2);
     let large = texture(&bristles(), 32);
-    let paper = Paper { texture: &small, scale: 1.0, mode: MULTIPLY };
+    let paper = Paper { texture: &small, scale: 1.0, mode: MULTIPLY, over: None };
     let kept = &mut new_dabs();
     for (texture, on) in [(&small, None), (&large, None), (&small, None), (&large, Some(&paper))] {
         let tip = [tipped(texture, 9.0, turn_of(1), [20.0, 20.0])];
@@ -991,7 +1123,7 @@ fn a_pile_carries_on_from_the_planes_it_finds() {
 #[test]
 fn a_second_tips_dab_takes_no_paper() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY, over: None };
     let dabs = [on_paper(1.0), second(on_paper(1.0))];
     let at = Dual { mode: MULTIPLY, density: 1.0, level: 0 };
     let kernel = &mut new_dabs();
@@ -1211,6 +1343,7 @@ fn every_device_piles_the_pinned_strokes() {
         reach: 2.5,
         inner: -1.0,
         row_length: count,
+        ramp: None,
     };
     let evening: Vec<f64> = (0..1026)
         .map(|entry| 1.0 - (1.0 - f64::from(entry.min(1024)) / 1024.0).sqrt())
@@ -1267,7 +1400,7 @@ fn every_device_piles_the_pinned_strokes() {
     let grain = texture(&grain(), 32);
     let across = [(-1, -1), (0, -1), (-1, 0), (0, 0)];
     for (name, mode) in [("paper", MULTIPLY), ("paper-height", paper_mode::HEIGHT)] {
-        let paper = Paper { texture: &grain, scale: 0.7, mode };
+        let paper = Paper { texture: &grain, scale: 0.7, mode, over: None };
         let dabs = along(&profile, 24, |k, dab| {
             dab.flow = 0.5;
             dab.edge_held = true;
@@ -1333,7 +1466,7 @@ fn a_tile_past_the_strokes_pages_is_refused() {
         let second = Second { plane: &levels, mode: MULTIPLY, density: 1.0 };
         let pages = (&planes[..], &view[..]);
         let reached = (stroke.as_slice(), &Written::new());
-        let piled = kernel.pile(engine, reached, &[dab], None, Some(&second), pages, None);
+        let piled = kernel.pile(engine, reached, (&[dab], Ahead::NONE), None, Some(&second), pages, None);
         (piled.is_some(), planes.iter().all(|page| words(page).iter().all(|&word| word == 0)))
     };
     assert_eq!(piles(1, 2, 2), (false, true));

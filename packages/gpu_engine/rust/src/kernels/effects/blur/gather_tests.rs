@@ -6,16 +6,17 @@
 //! (2.4 out) 3 × 3.
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use super::super::iris::{Focus, Iris};
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, wrapped};
 use super::super::{Edge, GROUP, Hands, Paper, TileRect};
-use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, Passed, PutAgain, PutOver, gather_share, lit_bytes, sums_bytes};
+use super::{BlurMap, By, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, ONLY, Passed, PutAgain, PutOver, gather_share, lit_bytes, sums_bytes};
 use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::Lent;
-use crate::kernels::plugin::{Batches, CHUNK_BUDGET, Chunked, Pace, batched_then};
+use crate::kernels::plugin::{Batches, CHUNK_BUDGET, Chunked, GivenUp, Pace, batched_then};
 use crate::kernels::shared::{built_here, room};
 use crate::testing::{
     an_engine_of_its_own, assert_pinned, first_engine, grown_past, one_pair_holds, read_buffer,
@@ -111,11 +112,24 @@ fn blurred_in(
     });
     let tiles = tiles(engine, rect, pixel);
     let built = built_here();
-    let out = blur.run_in(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (lens, map), (room, pace));
+    let by = |way| {
+        ONLY.set(Some(way));
+        let out = blur.run_in(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (lens, map), (room, pace));
+        ONLY.set(None);
+        Some(Blurred::read(engine, rect, &out?))
+    };
+    // 🚨Whichever way it goes: what a device is reckoned to do quicker is no
+    // reason for another picture (유저: 플러그인은 모든 기기에서 같은 그림이 먼저).
+    let out = by(By::Rows);
+    let turned = by(By::Spectrum);
+    assert_eq!(turned.is_some(), out.is_some(), "{lens:?}");
+    if let Some((out, turned)) = out.as_ref().zip(turned) {
+        assert!(turned.words == out.words, "{lens:?} by its spectrum");
+    }
     // ↩️A lens that parted its colours had a kernel of its own made as it was
     // first run, and the canvas stood still for it (12-31).
     assert_eq!(built_here(), built, "{lens:?} runs on the kernels a lens is made with");
-    Some(Blurred::read(engine, rect, &out?))
+    out
 }
 
 /// `blurred_in` apart: its sums and gather a batch at a time, each told
@@ -138,7 +152,7 @@ fn blurred_apart(
     let handed = (&tiles, rect, [Hands::Tiles; 2]);
     let gathering = blur.gathering(engine, handed, picture, (lens, map), (room, pace), None)?;
     let (tell, told) = std::sync::mpsc::channel();
-    batched_then(engine, gathering, Batches::default(), move |_, out| {
+    batched_then(engine, gathering, Batches::default(), GivenUp::NEVER, move |_, out| {
         let _ = tell.send(out);
     });
     let out = told.recv().expect("the blur told")?;
@@ -436,6 +450,33 @@ fn a_row_summed_past_32_bits_reads_whole() {
     assert_eq!(blur.expect("blur").row(64, 668..671), [grey(28), grey(14), grey(0)]);
 }
 
+/// The lightest there is, 6619035 a channel, passes a word at 649 pixels: one
+/// row of it, read whole by a square as wide — a corner 459 out — is a grey of
+/// 6619035 / 649, 40. By its low word alone it is black. One 647 wide reads as
+/// much of a word as it holds.
+///
+/// Parted, each channel reads by a square of its own, 649 wide, 551 and 455:
+/// where one's run is past a word's the others' are not.
+#[test]
+fn a_run_past_what_a_word_holds_reads_both() {
+    let rect = TileRect { columns: 8, rows: 8, ..ONE_TILE };
+    let light = Light { gain: 100.0, threshold: 0.0, ..Light::STORED };
+    let row = |_, y| if y == 512 { WHITE } else { grey(0) };
+    for (radius, aberration, read) in [
+        (362.0, 0.0, [511, 511, 511]),
+        (363.0, 0.0, [513, 513, 513]),
+        (458.0, 0.0, [647, 647, 647]),
+        (459.0, 0.0, [649, 649, 649]),
+        (459.0, 1.0, [649, 551, 455]),
+        (459.0, -1.0, [455, 551, 649]),
+    ] {
+        let lens = Lens { light, colours: rim(aberration), ..lens(radius) };
+        let blur = blurred(rect, rect.pixels(), &lens, row, None).expect("blur");
+        let [r, g, b] = read.map(|wide| (6619035.0 / f64::from(wide) / 257.0).round() as u32);
+        assert_eq!(blur.at(512, 512), rgba(r, g, b, 255), "radius {radius}, parted {aberration}");
+    }
+}
+
 /// A boosted light spread over what is clear covers it (🗣️I-132-Q20 a): a
 /// white lamp at gain 1 is 131070 a channel, a ninth of it 14563 — past the
 /// ninth of its alpha, 7282 — so its bokeh is stored at alpha 57, not 28.
@@ -490,11 +531,21 @@ fn an_edge_softer_by_less_than_a_pixel_is_the_smaller_circle() {
 /// last: what a band binds at once is told by all of them.
 #[test]
 fn a_band_is_as_wide_as_its_first_circle_reads() {
-    let passed = Passed { across: [0, 100], paper: [-500, -500, 1000, 1000], edge: Edge::Nothing, reaches: vec![40, 3] };
+    let passed = Passed { across: [0, 100], paper: [-500, -500, 1000, 1000], edge: Edge::Nothing, reaches: vec![40, 3], by: vec![By::Rows; 2] };
     let puts = passed.puts([0, 8]);
     let sums = [0, 1].map(|at| sums_bytes(passed.sums(&puts, at))[0]);
     assert!(sums[0] > 2 * sums[1].max(lit_bytes(puts[0])), "⛔premise");
     assert_eq!(passed.bound([0, 8]), sums[0]);
+}
+
+/// A circle turned binds its means, and no sums: a band by one is as wide
+/// as those let it be, though it hands no light on.
+#[test]
+fn a_band_turned_is_as_wide_as_its_means() {
+    let passed = Passed { across: [0, 100], paper: [-500, -500, 1000, 1000], edge: Edge::Nothing, reaches: vec![40], by: vec![By::Spectrum] };
+    let means = lit_bytes(passed.puts([0, 8])[0]);
+    assert!(means > 0, "⛔premise");
+    assert_eq!(passed.bound([0, 8]), means);
 }
 
 /// What the first circle gathers is handed the second as bright as it is,
@@ -913,7 +964,7 @@ fn a_blur_run_apart_puts_what_its_run_puts() {
     let one = blur.run(engine, handed, picture, &lens, None).expect("at once");
     let one = Blurred::read(engine, LEDGER_TILES, &one);
     let (tell, told) = std::sync::mpsc::channel();
-    blur.run_then(engine, handed, picture, (&lens, None), None, move |_, out| {
+    blur.run_then(engine, handed, picture, (&lens, None), (None, GivenUp::NEVER), move |_, out| {
         let _ = tell.send(out);
     });
     let apart = told.recv().expect("the blur told").expect("apart");
@@ -943,7 +994,7 @@ fn a_wait_beside_a_blur_apart_waits_for_a_batch_not_the_blur() {
     let small = crate::kernels::shared::words_buffer(&engine, "read beside", &[1; 4], wgpu::BufferUsages::COPY_SRC);
     let beside = || {
         let (tell, told) = std::sync::mpsc::channel();
-        blur.run_then(&engine, handed, picture, (&lens, None), None, move |_, out| {
+        blur.run_then(&engine, handed, picture, (&lens, None), (None, GivenUp::NEVER), move |_, out| {
             let _ = tell.send(out.is_some());
         });
         let beside = Instant::now();
@@ -976,7 +1027,7 @@ fn a_small_blur_apart_has_all_gone_before_any_of_it_is_told() {
     // On the engine's thread, where a batch is told: none is, meanwhile.
     let before = gone(&engine);
     let by_then = engine.on_thread(|| {
-        blur.run_then(&engine, handed, picture, (&lens, None), None, move |engine, out| {
+        blur.run_then(&engine, handed, picture, (&lens, None), (None, GivenUp::NEVER), move |engine, out| {
             let _ = tell.send(out.is_some().then(|| gone(engine)));
         });
         gone(&engine)
@@ -984,6 +1035,49 @@ fn a_small_blur_apart_has_all_gone_before_any_of_it_is_told() {
     let last = told.recv().expect("the blur told").expect("the blur apart ran");
     assert!(by_then >= before + 2, "its sums and its gather: {before} → {by_then}");
     assert_eq!(by_then, last, "none of it went once some was told");
+}
+
+/// 🚨A RUN NOBODY WAITS FOR ANY MORE GOES NO FURTHER (card
+/// a-tamabokes-radius-dragged-shows-its-last-picture-seconds-late): given up,
+/// what is on its way of it is all of it, and it is told there with nothing
+/// made — and one given up before it began sends nothing.
+#[test]
+fn a_blur_given_up_sends_no_more_than_is_on_its_way() {
+    let engine = an_engine_of_its_own();
+    let blur = LensBlur::new(&engine);
+    let lens = lens(9.0);
+    let tiles = tiles(&engine, ONE_TILE, pattern);
+    let (handed, picture) = ((&tiles, ONE_TILE, [Hands::Tiles; 2]), ONE_TILE.pixels());
+    // Of its own words, each told apart.
+    let run = |word: &'static AtomicU32, meanwhile: &dyn Fn()| {
+        let laid = blur.gathering(&engine, handed, picture, (&lens, None), (room(&engine), chunking(&lens, 1)), None);
+        let gathering = laid.expect("laid");
+        let pieces = gathering.pieces.len() as u64;
+        assert!(pieces > 20, "⛔premise: many, {pieces}");
+        let sent = || engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+        let (tell, told) = std::sync::mpsc::channel();
+        // SAFETY: `word` lives for good.
+        let given_up = unsafe { GivenUp::told_by(word.as_ptr()) };
+        // On the engine's thread, where a batch is told: none is, meanwhile.
+        let before = engine.on_thread(|| {
+            let before = sent();
+            batched_then(&engine, gathering, Batches::default(), given_up, move |_, out| {
+                let _ = tell.send(out.is_some());
+            });
+            meanwhile();
+            before
+        });
+        (told.recv().expect("the blur told"), engine.on_thread(sent) - before, pieces)
+    };
+    static WAITED: AtomicU32 = AtomicU32::new(0);
+    let (made, went, pieces) = run(&WAITED, &|| ());
+    assert!(made && went >= pieces, "⛔premise: waited for, all of it: {went} of {pieces}");
+    static BEGUN: AtomicU32 = AtomicU32::new(0);
+    let (made, went, _) = run(&BEGUN, &|| BEGUN.store(1, Ordering::Relaxed));
+    assert_eq!((made, went), (false, 1), "its first batch alone");
+    static BEFORE: AtomicU32 = AtomicU32::new(1);
+    assert_eq!(run(&BEFORE, &|| ()).0, false, "given up before it began");
+    assert_eq!(run(&BEFORE, &|| ()).1, 0, "and none of it went");
 }
 
 /// What `blur` by `lens` over `rect` takes at once, waited for.
@@ -1061,10 +1155,23 @@ fn a_row_of_the_iris_charges() {
     }
 }
 
+/// The app's 玉ボケ (its app_fx_preset.dart's `bokeh`) over the paper `rect`.
+fn tamaboke(rect: [i32; 4]) -> Lens {
+    Lens {
+        fringe: 150.0,
+        softness: 0.1,
+        colours: rim(0.3),
+        light: Light { gain: 25.0, threshold: 110.0 / 255.0, saturation: 1.0, linear: true, preserves: 0.5 },
+        paper: Some(repeating(rect)),
+        ..lens(50.0)
+    }
+}
+
 /// 🔬What a softened edge and a rim of colour cost beside the blur without
 /// them, on this device: a new project's canvas at the radius the app's 玉ボケ
-/// blurs at and at three times it, each the middle of five — run by hand, as
-/// [`a_row_of_the_iris_charges`].
+/// blurs at and at three times it, each the middle of five — and that 玉ボケ
+/// whole, at once and apart as the app runs it: what is between the two is
+/// waited. Run by hand, as [`a_row_of_the_iris_charges`].
 #[test]
 #[ignore = "measures the device: run by hand"]
 fn what_a_rim_and_a_soft_edge_take() {
@@ -1096,6 +1203,22 @@ fn what_a_rim_and_a_soft_edge_take() {
             println!("RIM radius {radius} · {name} · {:.1} ms", took(&lens));
         }
     }
+    let whole = tamaboke(picture);
+    took(&whole);
+    println!("RIM the app's · at once · {:.1} ms", took(&whole));
+    let mut apart: Vec<f64> = (0..5)
+        .map(|_| {
+            let (tell, told) = std::sync::mpsc::channel();
+            let started = Instant::now();
+            blur.run_then(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (&whole, None), (None, GivenUp::NEVER), move |_, out| {
+                let _ = tell.send(out.is_some());
+            });
+            assert!(told.recv().expect("told"), "the blur apart ran");
+            started.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    apart.sort_by(f64::total_cmp);
+    println!("RIM the app's · apart · {:.1} ms", apart[2]);
 }
 
 // ---- Since a run before ----

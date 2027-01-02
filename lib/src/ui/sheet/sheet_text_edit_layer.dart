@@ -30,7 +30,6 @@ class SheetTextTarget {
     required this.onCommitted,
     this.form = SheetTextForm.paragraph,
     this.refusal,
-    this.look = SheetHoverLook.blank,
   });
 
   /// How the sheet sets these words.
@@ -62,9 +61,6 @@ class SheetTextTarget {
   /// window that refuses the pen says it — null where the words are the
   /// sheet's to take.
   final String? refusal;
-
-  /// What it wears while a pointer hovers it.
-  final SheetHoverLook look;
 }
 
 /// Tap-to-edit on a sheet: a tap on one of [targets] swaps in a TextField
@@ -208,7 +204,9 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
               hover: _hover,
               washOf: (key) => switch (_targetKeyed(key)) {
                 null => null,
-                final target => target.look.over(_onScreen(target.box)),
+                final target => SheetHoverLook.cell.over(
+                  _onScreen(target.box),
+                ),
               },
             ),
           ),

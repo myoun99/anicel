@@ -22,7 +22,7 @@
 //! was carried next to another —, and blocks the net lay over twice showed
 //! each a side of its own (12-31, in the app).
 
-use super::{BLOCK, BLOCK_BITS, BY_PIXEL, Blocks, FINER, FOLDED, KNOWN, Point, Warped, apart};
+use super::{ALONE, BLOCK, BLOCK_BITS, BY_PIXEL, Blocks, FINER, FOLDED, KNOWN, Point, WHOLE, Warped, apart, on_it as on_paper};
 use crate::device::by_every_core;
 
 /// How many squares a patch is cut into a side at the least, and all of the
@@ -38,6 +38,10 @@ const CELLS: usize = (BLOCK >> LAPPED_BITS) as usize;
 const CLOSE: f64 = 1.0 / 8.0;
 /// Near more squares than those a cell is told pixel by pixel, unasked.
 const FEW: usize = 64;
+/// How many parts of a pixel say how much of it lies on either side of an
+/// edge that goes through it: of each way every part is one of its own, so an
+/// edge along either goes over them one after another.
+const PARTS: usize = 16;
 /// How many squares a core works before it asks for the next ones, or a row
 /// of them where that is more.
 const AT_ONCE: usize = 2048;
@@ -347,26 +351,44 @@ impl Lapped {
             warped.told(place.unwrap_or_default(), LAPPED_BITS, place.is_some())
         };
         let mut table: Vec<u32> = known.iter().flat_map(told).collect();
-        for at in (0..side * side).filter(|at| at % side < CELLS && at / side < CELLS) {
+        let cells = || (0..side * side).filter(|at| at % side < CELLS && at / side < CELLS);
+        // What shows at the middles of the pixels told by themselves, by cell.
+        let mut shown: Vec<Vec<Option<Point>>> = vec![Vec::new(); CELLS * CELLS];
+        for at in cells() {
             let near = &near[cell(at)];
             if let [Some(a), Some(b), Some(c), Some(d)] = [at, at + 1, at + side, at + side + 1].map(|at| known[at]) {
                 let four = [a, b, c, d].map(|(place, _)| place);
                 let last = four.iter().map(|&place| warped.order(place)).fold(f64::NEG_INFINITY, f64::max);
                 // Of another side that comes after it nothing shows through its
-                // edge ([`pixels`]).
+                // edge ([`Cell::pixels`]) — and by a fold it is not read from
+                // between its places.
                 let alone = |others: Vec<&Drawn>| {
                     let after = || others.iter().all(|one| one.order > last);
-                    others.is_empty() || after() && four.iter().all(|&place| warped.whole(place) == place)
+                    let is_all_there = |&place: &Point| warped.read_on_paper(place, warped.taken_in(place)).0 == place;
+                    others.is_empty() || after() && four.iter().all(is_all_there)
                 };
                 if warped.reads_between(four, place(at), far) && others(a.1, near).is_some_and(alone) {
                     continue;
                 }
             }
             table[KNOWN * at + 2] = if near.is_empty() { FOLDED } else { BY_PIXEL };
-            if !near.is_empty() {
-                table[KNOWN * at + 3] = table.len() as u32;
-                table.extend(pixels(warped, place(at), near, &edge));
-            }
+            shown[cell(at)] = middles(warped, place(at), near);
+        }
+        for at in cells().filter(|&at| !shown[cell(at)].is_empty()) {
+            let near = &near[cell(at)];
+            // No edge goes through a cell all of one side of the net.
+            let one_side = others(near[0], near).is_some_and(|others| others.is_empty());
+            let own = Cell { corner: place(at), near, may_part: !one_side, first: table.len() };
+            let shows = |[x, y]: [i32; 2]| {
+                let pixel = [((at % side) << LAPPED_BITS) as i32 + x, ((at / side) << LAPPED_BITS) as i32 + y];
+                let known = pixel.iter().all(|at| (0..BLOCK).contains(at)).then(|| {
+                    let [[left, x], [top, y]] = pixel.map(|at| [at >> LAPPED_BITS, at % (1 << LAPPED_BITS)].map(|at| at as usize));
+                    shown[top * CELLS + left].get((y << LAPPED_BITS) + x)
+                });
+                known.flatten().copied().unwrap_or_else(|| own.shows(warped, own.middle([x, y].map(f64::from))))
+            };
+            table[KNOWN * at + 3] = own.first as u32;
+            table.extend(own.pixels(warped, &edge, shows));
         }
         (LAPPED_BITS, table)
     }
@@ -418,37 +440,166 @@ fn others<'a>(from: &'a Drawn, near: &[&'a Drawn]) -> Option<Vec<&'a Drawn>> {
     Some(others)
 }
 
-/// Of each pixel of the cell at `corner` its own place and ways
-/// ([`Warped::told_alone`]) — or [`FOLDED`] where nothing is drawn. `edge` is
-/// what of the paper's edge is by it, each place and where that goes.
+/// What a pixel an edge goes through is made of: the side that shows first of
+/// all on it and the one that shows by that — either by a place on it, and how
+/// much of the pixel it is, of [`WHOLE`]. None where no edge goes through it;
+/// nor where that is the paper's own and nothing lies under: past there a
+/// pixel reads what is clear by itself.
 ///
-/// ⛔By the paper's edge a pixel is clear by what of it lies past that, and
-/// what lies under it is read by no one: over another side it is read from as
-/// far in as it is all there. ↩️Such an edge had a dotted line of its own, of
-/// what lay under the whole effect.
-fn pixels(warped: &Warped, corner: Point, near: &[&Drawn], edge: &[(Point, Point)]) -> Vec<u32> {
+/// `shown` is the place that shows at its middle, `to`, and `shows` says which
+/// does at any.
+///
+/// ↩️A pixel showed the one that shows at its middle, all over it: what lay
+/// over the rest ended in steps (12-31, in the app).
+fn parted(
+    warped: &Warped,
+    to: Point,
+    shown: Option<Point>,
+    shows: impl Fn(Point) -> Option<Point>,
+) -> Option<[(Point, u32); 2]> {
+    let round = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]];
+    let round = round.map(|by| (by, shows([to[0] + by[0], to[1] + by[1]])));
+    let all = || round.into_iter().chain([([0.0; 2], shown)]);
+    let first = |a: (Point, Point), b: (Point, Point)| if warped.order(b.1) < warped.order(a.1) { b } else { a };
+    let (at, over) = all().filter_map(|(by, place)| Some((by, place?))).reduce(first)?;
+    let ways = warped.taken_in(over);
+    let most = warped.one_side(ways);
+    let on_it = |place: &Point| warped.far(over, *place) <= most;
+    // Where nothing shows and that side would lie past the paper, went it
+    // straight on, the paper ends; on it, it folds.
+    let ends = |by: Point| {
+        let by = [by[0] - at[0], by[1] - at[1]];
+        !on_paper([0, 1].map(|way| over[way] + ways[0][way] * by[0] + ways[1][way] * by[1]))
+    };
+    if all().all(|(by, place)| place.map_or_else(|| ends(by), |place| on_it(&place))) {
+        return None;
+    }
+    let mut parts = [0; 2];
+    // Of either side the nearest to its middle, and how far off that is.
+    let mut nearest: [Option<(Point, Point)>; 2] = [None; 2];
+    let mut lies = |place: Point, by: Point| {
+        let side = usize::from(!on_it(&place));
+        if nearest[side].is_none_or(|(least, _)| apart(by, [0.0; 2]) < apart(least, [0.0; 2])) {
+            nearest[side] = Some((by, place));
+        }
+        side
+    };
+    if let Some(shown) = shown {
+        lies(shown, [0.0; 2]);
+    }
+    for at in 0..PARTS {
+        let by = [at, 5 * at % PARTS].map(|at| (at as f64 + 0.5) / PARTS as f64 - 0.5);
+        let at = [to[0] + by[0], to[1] + by[1]];
+        let seen = shows(at);
+        // The squares end a little before a fold does: searched for from the
+        // side itself.
+        let searched = || if seen.as_ref().is_some_and(on_it) { None } else { warped.found(at, over).filter(on_it) };
+        if let Some(place) = searched().or(seen) {
+            parts[lies(place, by)] += WHOLE / PARTS as u32;
+        }
+    }
+    let [Some((_, over)), under] = nearest else { return None };
+    if parts[0] == 0 || parts[0] == WHOLE && shown.is_some_and(|shown| on_it(&shown)) {
+        return None;
+    }
+    Some([(over, parts[0]), (under.map_or(over, |(_, place)| place), parts[1])])
+}
+
+/// The places that show at the middles of a cell's pixels, the first of them
+/// at `corner`, `near` the squares by it: none where there are none.
+fn middles(warped: &Warped, corner: Point, near: &[&Drawn]) -> Vec<Option<Point>> {
     let side = 1usize << LAPPED_BITS;
     let mut before = None;
-    (0..side * side).flat_map(|at| {
+    let middle = |at: usize| {
         let to = [corner[0] + (at % side) as f64, corner[1] + (at / side) as f64];
-        let by_edge = || {
-            let (near, _) = edge.iter().min_by(|a, b| apart(a.1, to).total_cmp(&apart(b.1, to)))?;
-            let edge = warped.edge_by(to, *near);
-            let (place, _, far) = warped.beyond(to, edge);
-            (far <= std::f64::consts::FRAC_1_SQRT_2).then_some((place, edge))
-        };
-        let mut drawn = drawn_at(warped, to, near).map(|(place, _)| place);
         // From the pixel before it, where the squares lie too far off.
-        let shown = drawn.next().or_else(|| warped.found(to, before?));
+        let shown = drawn_at(warped, to, near).next().map(|(place, _)| place).or_else(|| warped.found(to, before?));
         before = shown.or(before);
-        let mut read = |place: Point| {
-            let whole = warped.whole(place);
-            let over_another = whole != place && drawn.any(|under| warped.far(under, place) > 1.0);
-            if over_another { whole } else { place }
+        shown
+    };
+    (0..if near.is_empty() { 0 } else { side * side }).map(middle).collect()
+}
+
+/// A cell whose pixels are told by themselves: where the middle of its first
+/// one lies, the squares near it, whether an edge may go through it, and how
+/// many words are told before its own.
+struct Cell<'a> {
+    corner: Point,
+    near: &'a [&'a Drawn],
+    may_part: bool,
+    first: usize,
+}
+
+impl Cell<'_> {
+    /// The place that shows at `to`.
+    fn shows(&self, warped: &Warped, to: Point) -> Option<Point> {
+        drawn_at(warped, to, self.near).next().map(|(place, _)| place)
+    }
+
+    fn middle(&self, [x, y]: Point) -> Point {
+        [self.corner[0] + x, self.corner[1] + y]
+    }
+
+    /// Of each of its pixels its own place and ways ([`Warped::told_alone`]) —
+    /// or [`FOLDED`] where nothing is drawn —, and behind them all what else
+    /// shows on those an edge goes through ([`parted`]). `edge` is what of the
+    /// paper's is by it, each place and where that goes, and `shown` says what
+    /// shows at the middle of a pixel, its own or one beside those.
+    ///
+    /// ⛔By the paper's edge a pixel is clear by what of it lies past that, and
+    /// what lies under it is read by no one: over another side it reads what is
+    /// on the paper alone ([`Warped::read_on_paper`]). ↩️Such an edge had a
+    /// dotted line of its own, of what lay under the whole effect.
+    fn pixels(
+        &self,
+        warped: &Warped,
+        edge: &[(Point, Point)],
+        shown: impl Fn([i32; 2]) -> Option<Point>,
+    ) -> Vec<u32> {
+        let side = 1i32 << LAPPED_BITS;
+        // An edge that goes through a pixel goes between its middle and that of
+        // one beside it.
+        let may_part = |[x, y]: [i32; 2], own: Option<(Point, [Point; 2])>| {
+            let mut beside = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].into_iter().map(&shown);
+            self.may_part && match own {
+                Some((place, ways)) => {
+                    let most = warped.one_side(ways);
+                    !beside.all(|one| one.is_some_and(|one| warped.far(place, one) <= most))
+                }
+                None => beside.any(|one| one.is_some()),
+            }
         };
-        let shown = shown.map(|place| (read(place), place)).or_else(by_edge);
-        shown.map_or([0, 0, FOLDED, 0, 0, 0], |(place, on)| warped.told_alone(place, on))
-    }).collect()
+        let mut others = Vec::new();
+        let mut told: Vec<u32> = (0..side * side).flat_map(|at| {
+            let pixel = [at % side, at / side];
+            let to = self.middle(pixel.map(f64::from));
+            let by_edge = || {
+                let (near, _) = edge.iter().min_by(|a, b| apart(a.1, to).total_cmp(&apart(b.1, to)))?;
+                let edge = warped.edge_by(to, *near);
+                let (place, _, far) = warped.beyond(to, edge);
+                (far <= std::f64::consts::FRAC_1_SQRT_2).then(|| (place, warped.taken_in(edge)))
+            };
+            let own = shown(pixel).map(|place| (place, warped.taken_in(place)));
+            let parts = || parted(warped, to, own.map(|(place, _)| place), |to| self.shows(warped, to));
+            if let Some([(one, part), (other, rest)]) = may_part(pixel, own).then(parts).flatten() {
+                let read = |place: Point| warped.read_on_paper(place, warped.taken_in(place));
+                let behind = if rest == 0 { 0 } else { self.first + ALONE * (side * side) as usize + others.len() };
+                if rest != 0 {
+                    others.extend(warped.told_alone(read(other), [rest, 0]));
+                }
+                return warped.told_alone(read(one), [part, behind as u32]);
+            }
+            let read = |(place, ways): (Point, [Point; 2])| {
+                let whole = warped.read_on_paper(place, ways);
+                let lies_over = || drawn_at(warped, to, self.near).any(|(under, _)| warped.far(under, place) > 1.0);
+                if whole.0 != place && lies_over() { whole } else { (place, ways) }
+            };
+            let read = own.map(read).or_else(by_edge);
+            read.map_or([0, 0, FOLDED, 0, 0, 0, 0, 0], |read| warped.told_alone(read, [WHOLE, 0]))
+        }).collect();
+        told.append(&mut others);
+        told
+    }
 }
 
 impl Warped {
@@ -464,14 +615,62 @@ impl Warped {
         apart([a[0] * self.size[0], a[1] * self.size[1]], [b[0] * self.size[0], b[1] * self.size[1]]).sqrt()
     }
 
-    /// `place`, or the nearest to it from which a pixel as wide as there reads
-    /// nothing past the paper's edge.
-    fn whole(&self, place: Point) -> Point {
-        let [across, down] = self.ways(&self.spot(place)).unwrap_or_default();
-        [0, 1].map(|way| {
-            let reach = 0.5 / self.size[way] + (across[way].abs() + down[way].abs()) / 2.0;
-            place[way].clamp(reach.min(0.5), 1.0 - reach.min(0.5))
+    /// The ways from the pixel drawn at `place` to the one beside it and to the
+    /// one under it, neither longer than what of the paper that pixel takes in.
+    ///
+    /// ↩️By a fold the way is as long as you like, the net standing still on
+    /// it: a pixel a thousandth of one from the line read some hundred of the
+    /// paper's each way, and whatever lay there (a dotted line along it, in the
+    /// app 12-31).
+    ///
+    /// 📐There the net goes from the line as the square of how far the paper
+    /// does: d pixels off it at a place √(d / k) on, the way is that by d,
+    /// 1 / (2√(kd)), and turns shorter by all of itself in 2d. From the line to
+    /// its other side the pixel takes in √((d + ½) / k): the way, 2√(d(d + ½))
+    /// times.
+    fn taken_in(&self, place: Point) -> [Point; 2] {
+        let ways = self.ways(&self.spot(place)).unwrap_or_default();
+        let turns = self.turns(place).unwrap_or_default();
+        [0, 1].map(|on| {
+            let along = |by: Point| (0..2).map(|way| ways[on][way] * by[way] * self.size[way] * self.size[way]).sum::<f64>();
+            let off = along(ways[on]) / (2.0 * along(turns[on]).abs());
+            // As it is where it turns no way: `min` lets go of what is no number.
+            let part = (2.0 * (off * (off + 0.5)).sqrt()).min(1.0);
+            ways[on].map(|way| way * part)
         })
+    }
+
+    /// How far from a place of these `ways` another drawn a pixel beside it
+    /// lies at the most, where they are of one side of the net.
+    fn one_side(&self, ways: [Point; 2]) -> f64 {
+        1.0 + 3.0 * self.long(ways)
+    }
+
+    /// Of what the pixel drawn at `place` takes in, those `ways`, what is on
+    /// the paper: its middle, and the ways that go over it.
+    ///
+    /// ⛔Not the nearest place as wide a pixel has all of itself on the paper
+    /// from: over a net that lies over itself often that is another part of it
+    /// (17 pixels off, 12-31). Nor that middle, where it is drawn more than a
+    /// pixel off: what is about the place alone, then.
+    fn read_on_paper(&self, place: Point, ways: [Point; 2]) -> (Point, [Point; 2]) {
+        // Half a pixel in, where the paper's outermost are read alone.
+        let end = self.size.map(|size| 0.5 / size);
+        let on = |way: usize, at: f64| at.clamp(end[way], 1.0 - end[way]);
+        let reach = [0, 1].map(|way| (ways[0][way].abs() + ways[1][way].abs()) / 2.0);
+        let middle = [0, 1].map(|way| {
+            let [from, to] = [place[way] - reach[way], place[way] + reach[way]];
+            let is_all = on(way, from) == from && on(way, to) == to;
+            if is_all { place[way] } else { (on(way, from) + on(way, to)) / 2.0 }
+        });
+        let is_near = middle == place || apart(self.spot(middle).at, self.spot(place).at) <= 1.0;
+        let middle = if is_near { middle } else { [0, 1].map(|way| on(way, place[way])) };
+        let part = [0, 1].map(|way| {
+            let room = (middle[way] - end[way]).min(1.0 - end[way] - middle[way]);
+            // All of it where it goes nowhere: `min` lets go of what is no number.
+            (room / reach[way]).min(1.0)
+        });
+        (middle, ways.map(|on| [on[0] * part[0], on[1] * part[1]]))
     }
 
     /// Whether the middle of a cell, `far` pixels a side from `corner` on, is
@@ -489,14 +688,17 @@ impl Warped {
     }
 
     /// A pixel's own place as the kernel reads it, and from there the ways to
-    /// the pixel beside it and the one under it, as the net goes `on` it.
-    fn told_alone(&self, place: Point, on: Point) -> [u32; KNOWN] {
+    /// the pixel beside it and the one under it; then how much of the pixel
+    /// that is and where the rest is told, `by`.
+    fn told_alone(&self, (place, ways): (Point, [Point; 2]), by: [u32; 2]) -> [u32; ALONE] {
         // The longest the kernel takes.
         const LONGEST: f64 = 134_217_728.0;
-        let ways = self.ways(&self.spot(on)).unwrap_or_default().map(|way| {
+        let ways = ways.map(|way| {
             [0, 1].map(|side| (way[side] * self.size[side] * 1024.0 * FINER).round().clamp(-LONGEST, LONGEST))
         });
         let at = [0, 1].map(|way| ((place[way] * self.size[way] - 0.5) * 1024.0).round());
-        [at[0], at[1], ways[0][0], ways[0][1], ways[1][0], ways[1][1]].map(|part| part as i32 as u32)
+        let [x, y, right, falls, slants, down] =
+            [at[0], at[1], ways[0][0], ways[0][1], ways[1][0], ways[1][1]].map(|part| part as i32 as u32);
+        [x, y, right, falls, slants, down, by[0], by[1]]
     }
 }

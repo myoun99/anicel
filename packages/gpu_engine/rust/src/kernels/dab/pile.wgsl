@@ -39,6 +39,21 @@ fn dab_shown(first: u32, level: u32) -> u32 {
   return blend_mul(first, W_ONE - density) + blend_mul(density, blend_channel(mode, level, first));
 }
 
+// How high a stroke shows where its dabs have piled `first` high: with the
+// paper laid over the whole of it once (`Paper::over`), or as it is.
+//
+// 🚨THE PLANES HOLD THE STROKE WITHOUT IT, and the paper is met anew from
+// them wherever a pixel is walked: as deep in the grain however often the
+// dabs came by, and no dearer a step however long the stroke is — a step
+// walks what its dabs reach.
+fn stroke_papered(first: u32, paper: u32) -> u32 {
+  let density = plan[HEAD_PAPER_OVER];
+  if (plan[HEAD_PAPER] == NO_TABLE || density == NO_TABLE) {
+    return first;
+  }
+  return dab_papered(first, density, paper);
+}
+
 // 🚨A TILE IS WALKED WHERE ITS DABS REACH (card push-every-hot-path-to-
 // the-gpus-limit, 2026-12-18): a pass is dispatched over the most
 // workgroups its run's tiles walk, and each walks its own from the first
@@ -79,7 +94,17 @@ fn walk(
   }
   let first = plan[tile + TILE_FIRST];
   let count = plan[tile + TILE_COUNT];
+  // 🚨WHAT IS SHOWN AHEAD IS NO PART OF THE STROKE (mod.rs's `Ahead`): the
+  // planes keep the pixel as the last dab that stays left it, and the view
+  // shows it with the rest laid over.
+  let kept = plan[tile + TILE_KEPT];
+  var stays = pixel;
+  var stays_level = level;
   for (var each = 0u; each < count; each = each + 1u) {
+    if (each == kept) {
+      stays = pixel;
+      stays_level = level;
+    }
     let at = plan[first + each];
     if ((plan[at + DAB_FLAGS] & DAB_SECOND) == 0u) {
       pixel = dab_lay(at, x, y, pixel, paper);
@@ -92,13 +117,18 @@ fn walk(
       level = blend_alpha_over(source, level);
     }
   }
-  let pair = blend_pack16(pixel);
+  if (kept == count) {
+    stays = pixel;
+    stays_level = level;
+  }
+  let pair = blend_pack16(stays);
   planes_put(k, low, pair.x);
   planes_put(k, low + 1u, pair.y);
+  let high = stroke_papered(pixel.w, paper);
   if (shown) {
-    levels_put(k, texel, level);
-    view_put(k, texel, blend_pack8(vec4<u32>(pixel.xyz, dab_shown(pixel.w, level))));
+    levels_put(k, texel, stays_level);
+    view_put(k, texel, blend_pack8(vec4<u32>(pixel.xyz, dab_shown(high, level))));
   } else {
-    view_put(k, texel, blend_pack8(pixel));
+    view_put(k, texel, blend_pack8(vec4<u32>(pixel.xyz, high)));
   }
 }

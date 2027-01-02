@@ -18,6 +18,11 @@ import '../helpers/source_ledger.dart';
 /// What each `saveLayer` of a file is for, in the order they stand in it. One
 /// that goes takes its line with it.
 const _whys = <String, List<String>>{
+  'lib/src/ui/camera/under_the_cameras_dim.dart': [
+    'the lines a painter draws past the camera\'s frame are darkened in '
+        'their own colours: black over them would lie on the canvas between '
+        'them as well, which is dimmed already',
+  ],
   'lib/src/ui/canvas/flip_hud_overlay.dart': [
     'the column is drawn whole, then both its ends are eaten away by a '
         'gradient: over the canvas itself the gradient would eat the artwork',
@@ -33,6 +38,10 @@ const _whys = <String, List<String>>{
         'the paper and the panel under them (R14)',
     'a colour matrix does not ride a coordinate laid through a shader: '
         'Impeller takes it otherwise than on an image (10-28)',
+  ],
+  'lib/src/ui/color/color_square_panel.dart': [
+    'three colours laid over one another share one edge: on the panel itself '
+        'each would cut its own, and the lowest would show in it (F-757)',
   ],
   'lib/src/ui/text/canvas_letter_passes.dart': [
     'the colour\'s own alpha, round the hard letters: a paint\'s alpha is '

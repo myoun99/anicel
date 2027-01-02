@@ -10,6 +10,8 @@ import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 
+import '../helpers/attached_run.dart';
+
 Layer _row(String id, {String? attachedTo}) => Layer(
   id: LayerId(id),
   name: id,
@@ -49,7 +51,7 @@ void main() {
         _row('y'),
       ];
       expect(
-        attachedGroupSlice(
+        attachedRun(
           const LayerId('base'),
           layers,
         ).map((layer) => layer.id.value),
@@ -59,7 +61,7 @@ void main() {
 
     test('a missing base gives an EMPTY slice, never the whole stack', () {
       final layers = [_row('x'), _row('base')];
-      expect(attachedGroupSlice(const LayerId('nope'), layers), isEmpty);
+      expect(attachedRun(const LayerId('nope'), layers), isEmpty);
     });
 
     test('the base id of a member is the row it rides; of a base, itself', () {

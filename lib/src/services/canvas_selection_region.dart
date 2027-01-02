@@ -440,6 +440,17 @@ class CanvasSelectionRegion {
         ]),
       };
 
+  /// What of [region] lies in [wall], each taken whole — null for nothing.
+  static CanvasSelectionRegion? within(
+    CanvasSelectionRegion region,
+    CanvasSelectionRegion wall,
+  ) => _noSelectionWhenEmpty(
+    CanvasSelectionRegion([
+      CanvasSelectionStep.region(region, SelectionCombineMode.replace),
+      CanvasSelectionStep.region(wall, SelectionCombineMode.intersect),
+    ]),
+  );
+
   /// 선택 반전 (I-23, 유저 2026-09-12: 「선택반전기능. 내용은 선택되지 않은
   /// 부분을 선택함」): what [region] does NOT select, out to [wall] — the
   /// pasteboard's edge (I-23-Q1: 「페이스트보드 벽까지」).
@@ -767,8 +778,8 @@ class CanvasSelectionRegion {
 
   /// 🚨★★★THE COMMITTED OUTLINE, ON THE PIXEL GRID (F-65), in CANVAS space:
   /// the closed contours of the selected pixels, their path laid once
-  /// ([PixelContours.path]) and the ants' dashes cut along their sides
-  /// (`dashedPolygons`).
+  /// ([PixelContours.path]), and the ants laid along their sides
+  /// (`AntsRound`).
   ///
   /// 유저: 「라이브로 선택중일땐 선이 픽셀에 안착안된 벡터로 보여도 상관없는데,
   /// **선택 커밋될떈 픽셀에 제대로 안착한 상태로**. 지금은 **변형되는 픽셀

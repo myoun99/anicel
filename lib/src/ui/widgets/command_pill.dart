@@ -456,6 +456,7 @@ class StrapIconButton extends StatefulWidget {
     required this.onPressed,
     this.menuKey,
     this.entriesBuilder,
+    this.opensAlone = false,
     this.accent = false,
     this.ink,
     this.shortcuts = const [],
@@ -470,6 +471,10 @@ class StrapIconButton extends StatefulWidget {
   final String tooltip;
   final VoidCallback? onPressed;
   final List<PanelFlyoutEntry> Function()? entriesBuilder;
+
+  /// Whether the caret opens while the body is dead: its list has presses of
+  /// its own, which take where the body does not.
+  final bool opensAlone;
 
   /// The actions the BODY presses — its tooltip shows their live keys
   /// (I-19), as an [AppIconButton]'s does.
@@ -535,7 +540,7 @@ class _StrapIconButtonState extends State<StrapIconButton> {
         button,
         _ExpandButton(
           menuKey: widget.menuKey!,
-          enabled: enabled,
+          enabled: enabled || widget.opensAlone,
           hovered: _bandHovered,
           pressed: _bandPressed,
           onHoverChanged: (value) => setState(() => _bandHovered = value),

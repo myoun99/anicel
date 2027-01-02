@@ -3,7 +3,7 @@ import 'dart:ui' show Offset, Rect, Size;
 import '../../models/attached_layer_resolve.dart'
     show
         attachedGroupEndIndex,
-        attachedGroupSlice,
+        attachedGroupMembers,
         attachedGroupStartIndex,
         attachedLayersOf,
         attachedMirrorCelId,
@@ -46,6 +46,7 @@ import '../layer_pose_matrix.dart'
 import '../playback/cut_frame_composite_signature.dart';
 import '../playback/cut_frame_composite_spans.dart';
 import '../project_lookup.dart' show requireCut, requireCutPosition;
+import 'rows_left_by_a_delete.dart' show foldersKeptAmongTheirGroups;
 import 'synced_cel_ids.dart';
 
 /// Why a merge's row may show otherwise than the rows it was made of did —
@@ -331,6 +332,12 @@ LayerMergeTakings? takeRowsToMergeAcross({
 /// The rows [pressed] takes as they exist in other cuts
 /// ([existenceMirrorTargets]): by cut in track order, each row's selves
 /// there by the row — and the rows with a self in [pressed]'s cut too.
+///
+/// 🚨Whatever timeline the cut stands in: every row of a link taken is one
+/// the merge takes, or it stays ([_toStay]). ↩️The open timeline's alone
+/// were asked. The cut in another one kept both rows, of no link any more
+/// ([_linksAfter]), and their pictures were kept under the rows gone — blank
+/// there, and out of the file with the next save (상담, 01-01).
 ({Map<CutId, Map<LayerId, List<LayerId>>> elsewhere, Set<LayerId> twice})
 _selvesOf(Project project, LayerMergeTaking pressed) {
   final byCut = <CutId, Map<LayerId, List<LayerId>>>{};
@@ -352,7 +359,7 @@ _selvesOf(Project project, LayerMergeTaking pressed) {
   }
   return (
     elsewhere: {
-      for (final track in project.tracks)
+      for (final track in project.tracksOfEveryTimeline)
         for (final cut in track.cuts)
           if (cut.id != pressed.cut.id && byCut[cut.id] != null)
             cut.id: byCut[cut.id]!,
@@ -980,9 +987,11 @@ LayerId? _standingFolderOf(LayerMergeTaking taking) {
 
 /// The base the topmost row taken rides, when it is not taken itself (Q14)
 /// — but the conte, which the result of its rows rides as they did
-/// ([_onTheConte]).
+/// ([_onTheConte]). A folder rides the base its rows do. ↩️One that rode none
+/// itself was none's: merged, its row stood in the midst of the group and was
+/// none of it (2027-01-02, 1.0.1 too).
 Layer? _baseLeftBy(LayerMergeTaking taking) =>
-    switch (taking._anchor.attachedToLayerId) {
+    switch (attachGroupBaseOf(taking._anchor, taking.cut.layers)) {
       final baseId?
           when taking._conte == null && !taking._taken.contains(baseId) =>
         taking.cut.layers.byId(baseId),
@@ -990,7 +999,7 @@ Layer? _baseLeftBy(LayerMergeTaking taking) =>
     };
 
 /// The rows riding the rows [taking] takes that it does not take — each
-/// base's group but the base ([attachedGroupSlice]), organizer folders and
+/// base's group but the base ([attachedGroupMembers]), organizer folders and
 /// all — by the side of the base they stand on: what is led around the
 /// result (Q8 · Q13).
 ///
@@ -1009,7 +1018,7 @@ Layer? _baseLeftBy(LayerMergeTaking taking) =>
       continue;
     }
     var side = below;
-    for (final member in attachedGroupSlice(base.id, cut.layers)) {
+    for (final member in attachedGroupMembers(base.id, cut.layers)) {
       if (member.id == base.id) {
         side = above;
       } else if (!taken.contains(member.id) && !over.contains(member.id)) {
@@ -1024,7 +1033,8 @@ Layer? _baseLeftBy(LayerMergeTaking taking) =>
 /// [result] standing where the topmost of them stood — or just outside the
 /// group of the base it rode without as the group stood, on the side it
 /// rode (Q14) — with the rows [_ledAround] it, [ridden] where it bakes them
-/// anew: those of a base's folder in the result's.
+/// anew: those of a base's folder in the result's. A folder it takes the last
+/// row of from among a group's stays the group's ([foldersKeptAmongTheirGroups]).
 List<Layer> _layersAfter(
   LayerMergeTaking taking,
   Set<LayerId> over,
@@ -1052,13 +1062,13 @@ List<Layer> _layersAfter(
     null => order[anchor.id]!,
   };
   final at = kept.where((row) => order[row.id]! < edge).length;
-  return [
+  return foldersKeptAmongTheirGroups([
     ...kept.take(at),
     for (final row in led.below) seated(row),
     result,
     for (final row in led.above) seated(row),
     ...kept.skip(at),
-  ];
+  ], conte: conteBaseOf(cut)?.id);
 }
 
 /// A row whose cels hold artwork — "a real drawing row"
@@ -1495,6 +1505,15 @@ typedef _Minting = ({
   _Ridden result,
   _Minting minting,
 ) {
+  // An empty folder that rides (F-139) has nothing to bake. ↩️It was baked
+  // as a row is and came out one, and the folders in it stood in none
+  // (01-01, 1.0.1 too).
+  if (rider.kind.groupsLayers) {
+    return (
+      row: rider.copyWith(attachedToLayerId: result.row.id),
+      pictures: const [],
+    );
+  }
   if (isSyncedAttachedLayer(rider)) {
     final cels = _celsOf(
       result.runs,

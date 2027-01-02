@@ -69,6 +69,7 @@ StackRun runOver(
   ProjectBackground paper = ProjectBackground.defaultBackground,
   QuietTurns? quietTurns,
   HeldNodesLine? line,
+  bool Function()? framesInFlight,
 }) {
   final landings = ValueNotifier<int>(0);
   addTearDown(landings.dispose);
@@ -87,6 +88,7 @@ StackRun runOver(
       ),
       quietTurns: quietTurns,
       line: line,
+      framesInFlight: framesInFlight,
     ),
   );
 }
@@ -337,6 +339,9 @@ class StoreWhoseLaysThrow extends EngineFramePictureStore<FramePictureKey> {
   final Object why;
   final List<FramePictureKey> laid = [];
 
+  /// Whether they do yet: those asked for before are laid as any store's.
+  bool throws = true;
+
   @override
   Future<EngineFramePicture?> lay(
     FramePictureKey key,
@@ -348,13 +353,23 @@ class StoreWhoseLaysThrow extends EngineFramePictureStore<FramePictureKey> {
     Object? standing,
   }) {
     laid.add(key);
-    return Future.error(why);
+    return throws
+        ? Future.error(why)
+        : super.lay(
+            key,
+            frame,
+            shownNow: shownNow,
+            gone: gone,
+            over: over,
+            holds: holds,
+            standing: standing,
+          );
   }
 
   /// Nor the frame a canvas stood: its lay is asked, and throws.
   @override
   EngineFramePicture? keepLaid(FramePictureKey key, EngineStackScreen screen) =>
-      null;
+      throws ? null : super.keepLaid(key, screen);
 
   static bool _stays() => false;
 }

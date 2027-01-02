@@ -194,11 +194,14 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
         session: widget.session,
         ink: editing.timesheetInk,
         shows: () => [timesheetInkPageKey(page.cutId, page.page)],
+        of: () => page.cutId,
         turned: null,
       ),
       brushToolState: editing.tool,
+      historyManager: widget.session.historyManager,
       colorBackground: editing.colorBackground,
       toolHold: editing.toolHold,
+      lastStroke: editing.lastStroke,
       strokeHold: _strokeHold,
       content: (context, views) => _takesPresses(
         TimesheetPaper(
@@ -250,11 +253,14 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
           for (final window in envelopeInkWindows(layout, page.owner))
             window.key,
         ],
+        of: () => page.owner,
         turned: null,
       ),
       brushToolState: editing.tool,
+      historyManager: widget.session.historyManager,
       colorBackground: editing.colorBackground,
       toolHold: editing.toolHold,
+      lastStroke: editing.lastStroke,
       strokeHold: _strokeHold,
       content: (context, views) => _takesPresses(
         CutEnvelopePaper(

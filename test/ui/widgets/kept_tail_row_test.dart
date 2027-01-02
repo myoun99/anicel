@@ -27,6 +27,7 @@ void main() {
     bool withHead = true,
     double gap = 0,
     double headKeeps = 0,
+    double? headFloor,
   }) => tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
@@ -38,6 +39,7 @@ void main() {
           child: KeptTailRow(
             gap: gap,
             headKeeps: headKeeps,
+            headFloor: headFloor,
             head: withHead ? const SizedBox(key: head, height: 10) : null,
             tail: const Row(
               mainAxisSize: MainAxisSize.min,
@@ -80,6 +82,25 @@ void main() {
     expect(shown.right, moreOrLessEquals(90));
     expect(shown.center.dy, moreOrLessEquals(rowHeight / 2));
     expect(tester.getRect(find.byKey(head)).width, 32);
+  });
+
+  testWidgets('🚨a head with a floor gives way first, down to it, and past '
+      'it the two are smaller by one factor', (tester) async {
+    await pumpRow(tester, 148, gap: 8, headKeeps: 60, headFloor: 32);
+    expect(tester.getRect(find.byKey(tail)).width, tailWidth);
+    expect(tester.getRect(find.byKey(head)).width, 40);
+
+    await pumpRow(tester, 70, gap: 8, headKeeps: 60, headFloor: 32);
+    expect(tester.takeException(), isNull);
+    final shown = tester.getRect(find.byKey(tail));
+    final place = tester.getRect(find.byKey(head));
+    expect(shown.width, moreOrLessEquals(tailWidth / 2));
+    expect(shown.height, moreOrLessEquals(tailHeight / 2));
+    expect(shown.right, moreOrLessEquals(70));
+    expect(place.width, moreOrLessEquals(16));
+    expect(place.left, 0);
+    expect(shown.center.dy, moreOrLessEquals(rowHeight / 2));
+    expect(place.center.dy, moreOrLessEquals(rowHeight / 2));
   });
 
   testWidgets('with no head the whole row is the tail\'s: no gap is kept '

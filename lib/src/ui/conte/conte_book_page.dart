@@ -15,15 +15,16 @@ import '../../models/conte/conte_page_marks.dart'
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/conte/conte_words.dart';
-import '../../models/cut_id.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
 import '../editor_session_manager.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../sheet/sheet_hover.dart' show SheetHoverLook;
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
-import '../sheet/sheet_ink_layer.dart' show SheetInkScreens, SheetInkStrokes;
+import '../sheet/sheet_ink_layer.dart' show SheetInkScreens;
+import '../sheet/sheet_ink_strokes.dart';
 import '../sheet/sheet_playhead.dart'
     show SheetPlayheadPainter, sheetPlayheadMoves;
+import '../sheet/sheet_presses.dart';
 import '../sheet/sheet_strata.dart';
 import '../sheet/sheet_text_edit_layer.dart';
 import '../sheet/sheet_windows.dart' show SheetInkWindow, sheetInkAbovePicture;
@@ -43,7 +44,6 @@ import '../widgets/tick_layer.dart' show TickLayer;
 import 'conte_fonts.dart';
 import 'conte_ink.dart';
 import 'conte_page_painter.dart';
-import 'conte_paper_presses.dart';
 import 'conte_picture_ink.dart';
 import 'conte_picture_live.dart';
 import 'conte_words_in.dart';
@@ -70,6 +70,7 @@ class ConteBookPage extends StatelessWidget {
     required this.onLengthOf,
     required this.onDialogue,
     required this.wordsRefusalOf,
+    required this.onWords,
     required this.drawing,
     this.inkWindows = const [],
     this.inkStrokes,
@@ -112,8 +113,11 @@ class ConteBookPage extends StatelessWidget {
   /// writes, or on a cell that writes none.
   final void Function(ContePlacedCell cell, ConteDialogueLine? line) onDialogue;
 
-  /// Why a cell with no block takes no words.
-  final String Function(ContePlacedCell cell) wordsRefusalOf;
+  /// Why a cell with no block takes no words — null where it takes them.
+  final String? Function(ContePlacedCell cell) wordsRefusalOf;
+
+  /// Words typed in a cell.
+  final void Function(ContePlacedCell cell, String words) onWords;
 
   /// Whether the sheet takes ink now — its windows show the surfaces the
   /// pen draws on ([SheetInkController.shownSurfaceFor]).
@@ -182,7 +186,7 @@ class ConteBookPage extends StatelessWidget {
         // (the switch doubles as the edit-mode switch, the timesheet's
         // header-edit rule).
         Positioned.fill(
-          child: ContePaperPresses(
+          child: SheetPresses(
             key: const ValueKey<String>('conte-cell-tap-layer'),
             presses: _presses(),
             viewport: views.shown,
@@ -271,6 +275,7 @@ class ConteBookPage extends StatelessWidget {
         )
         .canvasState
         .currentSurface,
+    strokes: inkStrokes!,
     views: views,
     effectiveRatio: EffectiveDevicePixelRatio.of(context),
     paper: ui.Size(page.metrics.pageWidth, page.metrics.pageHeight),
@@ -326,15 +331,8 @@ class ConteBookPage extends StatelessWidget {
         color: const Color(conteInkArgb),
         family: source.fontFamily,
       ),
-      onCommitted: (text) => session.conteWords.write(
-        cutId: CutId(cell.cutId),
-        cellIndex: cell.cellIndex,
-        words: text,
-      ),
+      onCommitted: (words) => onWords(cell, words),
       refusal: cell.source.frameId == null ? wordsRefusalOf(cell) : null,
-      look: cell.source.frameId == null
-          ? SheetHoverLook.blank
-          : SheetHoverLook.block,
     );
   }
 
@@ -360,7 +358,7 @@ class ConteBookPage extends StatelessWidget {
   /// ⚠️REVERSED, so where two pictures overlap (a cell that encroaches with a
   /// horizontal camera move) the EARLIER cell is on top and takes the press,
   /// as the page-wide layer's first-match loop gave it.
-  List<ContePress> _presses() {
+  List<SheetPress> _presses() {
     final style = conteTextStyleIn(source.fontFamily);
     return [
       for (final cell in page.cells.reversed) ...[
@@ -378,7 +376,7 @@ class ConteBookPage extends StatelessWidget {
   }
 
   /// [part] of [cell], [at] its place: a press there goes to the cell.
-  ContePress _cell(ContePlacedCell cell, String part, Rect at) => (
+  SheetPress _cell(ContePlacedCell cell, String part, Rect at) => (
     name: 'conte-$part-of-${_named(cell)}',
     at: at,
     look: null,
@@ -389,14 +387,14 @@ class ConteBookPage extends StatelessWidget {
       '${cell.cutId}-${cell.cellIndex}';
 
   /// The name of the cut [cell] opens, where it prints.
-  ContePress? _name(ContePlacedCell cell, SheetTextStyle style) {
+  SheetPress? _name(ContePlacedCell cell, SheetTextStyle style) {
     final band = page.cutBands
         .where((band) => band.cutId == cell.cutId && band.showsNumber)
         .firstOrNull;
     if (cell.cellIndex > 0 || band == null) {
       return null;
     }
-    return _button(
+    return sheetButton(
       'conte-name-of-${_named(cell)}',
       sheetWordsBox(conteNameWords(band), style),
       within: band.cutRect,
@@ -408,7 +406,7 @@ class ConteBookPage extends StatelessWidget {
   /// the last — two buttons that part midway between the two numbers (F-756,
   /// 유저 2026-12-30: 「제대로 둘이 버튼 나누게」). A cut of one panel prints one
   /// length, the cut's.
-  Iterable<ContePress> _lengths(ContePlacedCell cell, SheetTextStyle style) {
+  Iterable<SheetPress> _lengths(ContePlacedCell cell, SheetTextStyle style) {
     final (:panel, :cut) = conteLengthWords(page, source, cell);
     final own = panel == null ? null : sheetWordsBox(panel, style);
     final whole = cut == null ? null : sheetWordsBox(cut, style);
@@ -418,7 +416,7 @@ class ConteBookPage extends StatelessWidget {
         : (own.bottom + whole.top) / 2;
     return [
       if (own != null)
-        _button(
+        sheetButton(
           'conte-panel-length-of-${_named(cell)}',
           own,
           within: Rect.fromLTRB(
@@ -430,7 +428,7 @@ class ConteBookPage extends StatelessWidget {
           onPressed: () => onLengthOf(cell, whole: false),
         ),
       if (whole != null)
-        _button(
+        sheetButton(
           'conte-cut-length-of-${_named(cell)}',
           whole,
           within: Rect.fromLTRB(
@@ -444,34 +442,13 @@ class ConteBookPage extends StatelessWidget {
     ];
   }
 
-  /// How much wider and taller a button is than its [words] on each side, in
-  /// the page's points.
-  static const Size _buttonPadding = Size(3, 1.75);
-
-  static ContePress _button(
-    String name,
-    Rect words, {
-    required Rect within,
-    required VoidCallback onPressed,
-  }) => (
-    name: name,
-    at: Rect.fromLTRB(
-      words.left - _buttonPadding.width,
-      words.top - _buttonPadding.height,
-      words.right + _buttonPadding.width,
-      words.bottom + _buttonPadding.height,
-    ).intersect(within),
-    look: SheetHoverLook.button,
-    onPressed: onPressed,
-  );
-
   /// The cell's rows of the DIALOGUE column: each line it writes, from its
   /// own head to the next's, or the one it would write.
   ///
   /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper): 「대사도
   /// 누르면 대사창열리는데」. ⚖️Mine: in the cell's own rows alone, though its
   /// words run on under them — there they are over the next cell's.
-  Iterable<ContePress> _dialogue(
+  Iterable<SheetPress> _dialogue(
     ContePlacedCell cell,
     SheetTextStyle style,
   ) sync* {
@@ -502,7 +479,7 @@ class ConteBookPage extends StatelessWidget {
             box.right,
             math.min(foot, box.bottom),
           ),
-          look: line == null ? SheetHoverLook.blank : SheetHoverLook.block,
+          look: SheetHoverLook.cell,
           onPressed: () => onDialogue(cell, line),
         );
       }

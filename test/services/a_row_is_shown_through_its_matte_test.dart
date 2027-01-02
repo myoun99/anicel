@@ -516,6 +516,7 @@ String _shapeOf(CompositeNode<CutFrameCompositeRow> node) {
     CompositeLeaf(payload: CutFrameCompositeGhost(:final frameId)) =>
       '~$frameId',
     CompositeGroup(:final children) => 'group(${of(children)})',
+    CompositePassing(:final members) => 'pass(${of(members)})',
     CompositeAdjustment(:final children) => 'adjust(${of(children)})',
     CompositeBackdropBlend(:final backdrop, :final source) =>
       'blend(${of(backdrop)} | ${_shapeOf(source)})',

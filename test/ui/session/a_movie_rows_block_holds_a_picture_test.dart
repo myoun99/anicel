@@ -69,7 +69,7 @@ void main() {
       reference: reference('C:/media/take.mp4'),
       displayName: 'take',
       length: 10,
-      mint: ImportIdMint.forANewProject(),
+      mint: const ImportIdMint.ofTheRun(),
     );
     final s = session(row);
     final stack = s.layerStack;
@@ -97,7 +97,7 @@ void main() {
       cutId: cutId,
       duration: 10,
       reference: reference('C:/media/cloud.png'),
-      mint: ImportIdMint.forANewProject(),
+      mint: const ImportIdMint.ofTheRun(),
     ).layer;
     final s = session(row);
     final stack = s.layerStack;

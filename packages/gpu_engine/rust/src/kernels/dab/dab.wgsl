@@ -46,6 +46,9 @@ const HEAD_PAPER_STEP: u32 = 4u;
 const HEAD_PAPER_MODE: u32 = 5u;
 const HEAD_SECOND: u32 = 6u;
 const HEAD_SECOND_DENSITY: u32 = 7u;
+// How much of the paper the whole stroke takes, once — NO_TABLE where each
+// dab takes its own (`DAB_DENSITY`).
+const HEAD_PAPER_OVER: u32 = 8u;
 
 // A stroke tile: its column and row on the canvas's grid, its slot, where
 // its list starts and how long it is, where on the paper its first column
@@ -60,7 +63,8 @@ const TILE_COUNT: u32 = 4u;
 const TILE_PAPER_ACROSS: u32 = 5u;
 const TILE_PAPER_DOWN: u32 = 6u;
 const TILE_WALKED: u32 = 7u;
-const TILE_WORDS: u32 = 8u;
+const TILE_KEPT: u32 = 8u;
+const TILE_WORDS: u32 = 9u;
 
 // A dab's record. The centre is in 1/256 px; the region, the pixels it may
 // touch, [left, right) by [top, bottom). The colour is its three bytes,
@@ -128,6 +132,12 @@ const DAB_BACK_Y: u32 = 35u;
 const DAB_APART: u32 = 36u;
 const DAB_START_SIZE: u32 = 37u;
 const DAB_MOVES: u32 = 38u;
+// A flat tip's ramp (`dab_ramp`): where it ends along the major axis — 0
+// where the tip has none —, and how far the ellipse it leaves whole reaches
+// along the major and down the minor, stretched as that is.
+const DAB_RIM: u32 = 39u;
+const DAB_WHOLE_ACROSS: u32 = 40u;
+const DAB_WHOLE_DOWN: u32 = 41u;
 
 // A dab's flags, the ones this kernel reads (mod.rs's, beside `Dab`; the
 // numbers were the C dab kernel's QA_DAB_FLAG_* and outlived it).
@@ -161,6 +171,9 @@ struct DabShape {
   row: u32,
   coverage: u32,
   pile: u32,
+  rim: u32,
+  whole_across: u32,
+  whole_down: u32,
   tip: u32,
   side: u32,
   half_across: u32,
@@ -183,6 +196,9 @@ fn dab_shape(at: u32, flags: u32) -> DabShape {
     shape.row = plan[at + DAB_ROW];
     shape.coverage = plan[at + DAB_COVERAGE];
     shape.pile = plan[at + DAB_PILE];
+    shape.rim = plan[at + DAB_RIM];
+    shape.whole_across = plan[at + DAB_WHOLE_ACROSS];
+    shape.whole_down = plan[at + DAB_WHOLE_DOWN];
   } else {
     shape.tip = plan[at + DAB_TIP];
     shape.side = plan[at + DAB_SIDE];
@@ -596,7 +612,42 @@ fn dab_round(shape: DabShape, flags: u32, u: i32, v: i32, moves: u32) -> vec3<u3
   if (held) {
     pile = dab_between(shape.pile + entry.x, entry.y);
   }
-  return vec3<u32>(dab_between(shape.coverage + entry.x, entry.y), pile, 1u);
+  let cover = dab_between(shape.coverage + entry.x, entry.y);
+  if (shape.rim != 0u) {
+    // All of it piles: its edge is not held (the app's `RoundTipProfile`).
+    return vec3<u32>(blend_mul(cover, dab_ramp(shape, across, down)), 0u, 1u);
+  }
+  return vec3<u32>(cover, pile, 1u);
+}
+
+// How much a flat tip's ramp leaves at (across, down), the minor axis
+// stretched to the major: each of its rows falls straight from the inner
+// ellipse to the outer, and past the inner's top from the row's own middle,
+// that much darker the nearer the outer's.
+// 📏As Clip Studio draws a flat nib (검증/메인PC 2026-12-31, card
+// every-column-of-a-clip-studio-brush-is-measured-or-guessed): 30 by 9 px and
+// 100 by 30, all their pixels together off by 9% and 2% of the ink. ⛔Not by
+// how far a pixel is from the rim, a circle's law: off by 24% and 4%, its ends
+// blunt where theirs are sharp — nor along the radius, which spread the ramp
+// as much longer at the ends as the nib is flat, 29% and 9%.
+// Every reach is under 2^15: a product of two of them, or of one and the
+// 16-bit scale, stays in u32.
+fn dab_ramp(shape: DabShape, across: u32, down: u32) -> u32 {
+  if (down >= shape.rim) {
+    return 0u;
+  }
+  let outer = isqrt_round(shape.rim * shape.rim - down * down);
+  if (across >= outer) {
+    return 0u;
+  }
+  let left = outer - across;
+  if (down >= shape.whole_down) {
+    let middle = (shape.rim - down) * W_ONE / (shape.rim - shape.whole_down);
+    return middle * left / outer;
+  }
+  let within = isqrt_round(shape.whole_down * shape.whole_down - down * down);
+  let inner = shape.whole_across * within / shape.whole_down;
+  return min(left * W_ONE / max(outer - inner, 1u), W_ONE);
 }
 
 // The brush's own EDGE on a coverage, before anything tiles over it (유저
@@ -794,7 +845,7 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   }
   let flags = plan[at + DAB_FLAGS];
   var density = NO_TABLE;
-  if (plan[HEAD_PAPER] != NO_TABLE) {
+  if (plan[HEAD_PAPER] != NO_TABLE && plan[HEAD_PAPER_OVER] == NO_TABLE) {
     density = plan[at + DAB_DENSITY];
   }
   let law = DabLaw(

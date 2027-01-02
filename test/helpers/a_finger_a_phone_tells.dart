@@ -19,13 +19,16 @@ import 'package:flutter/painting.dart';
 class MadeFinger {
   /// A finger pressed at [from] degrees round a circle of [radius], [inside]
   /// it, resting there for [rests] samples and then going round at [pace]
-  /// pixels a sample.
+  /// pixels a sample — the phone, catching up with it, telling it past the
+  /// hand by [passes] of its way from the press, and back a sample later (🔬six
+  /// of nineteen, the card, 2026-12-31).
   const MadeFinger({
     required this.from,
     required this.radius,
     required this.pace,
     this.inside = 0,
     this.rests = 0,
+    this.passes = 0,
   });
 
   final double from;
@@ -33,6 +36,7 @@ class MadeFinger {
   final double pace;
   final double inside;
   final int rests;
+  final double passes;
 
   static const double _ring = 18;
   static const double _play = 4;
@@ -85,6 +89,7 @@ class MadeFinger {
               switch (at - heard) {
                 0 => 0.35,
                 1 => 0.8,
+                2 => 1 + passes,
                 _ => 1,
               },
             )!,

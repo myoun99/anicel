@@ -272,11 +272,6 @@ enum AppStrings {
   String get noticeNoFrameHere => _s('noticeNoFrameHere');
   String get noticeNothingToCut => _s('noticeNothingToCut');
 
-  /// The conte's pen on a cut with no conte row to draw into, while
-  /// 「프레임 자동 생성」 is off (유저 2026-09-30, H51: 「콘티레이어없으면
-  /// 프레임이 없다고뜨는데 … 콘티레이어가 없다고」).
-  String get noticeNoConteLayer => _s('noticeNoConteLayer');
-
   /// A press on the conte paper's DIALOGUE where no row would keep a line.
   String get noticeNoSeLayer => _s('noticeNoSeLayer');
 
@@ -830,8 +825,12 @@ enum AppStrings {
   String get inputDragThreeFingers => _s('inputDragThreeFingers');
   String get inputExtraFinger => _s('inputExtraFinger');
   String get inputExtraFingerHelp => _s('inputExtraFingerHelp');
+  String get inputFingersDecideAfter => _s('inputFingersDecideAfter');
+  String get inputFingersDecideAfterHelp => _s('inputFingersDecideAfterHelp');
   String get inputStrokeFinger => _s('inputStrokeFinger');
   String get inputStrokeFingerHelp => _s('inputStrokeFingerHelp');
+  String get inputCurveFingerStarts => _s('inputCurveFingerStarts');
+  String get inputCurveFingerStartsHelp => _s('inputCurveFingerStartsHelp');
   String get inputFlipHaptics => _s('inputFlipHaptics');
   String get inputFlipHapticsHelp => _s('inputFlipHapticsHelp');
   String get inputTwoFingerRotation => _s('inputTwoFingerRotation');
@@ -1046,6 +1045,10 @@ enum AppStrings {
   String get unreadCelFromHistoryTip => _s('unreadCelFromHistoryTip');
   String get unreadCelHistoryOnDiskTip => _s('unreadCelHistoryOnDiskTip');
   String get unreadCelNoHistoryTip => _s('unreadCelNoHistoryTip');
+  String get unreadCelClearUndo => _s('unreadCelClearUndo');
+  String get unreadCelClearUndoTip => _s('unreadCelClearUndoTip');
+  String get unreadCelClearRedo => _s('unreadCelClearRedo');
+  String get unreadCelClearRedoTip => _s('unreadCelClearRedoTip');
   String get unreadCelReset => _s('unreadCelReset');
   String get unreadCelResetTip => _s('unreadCelResetTip');
   String get unreadCelCancelTip => _s('unreadCelCancelTip');
@@ -1457,6 +1460,14 @@ enum AppStrings {
   String get innerLayerMergeDown => _s('innerLayerMergeDown');
   String get innerLayerIntoFolder => _s('innerLayerIntoFolder');
   String get innerFolderDissolve => _s('innerFolderDissolve');
+
+  /// The presets of them: the list's head and rows, and the window's.
+  String get innerLayerPresetsTitle => _s('innerLayerPresetsTitle');
+  String get innerLayerPresetAdd => _s('innerLayerPresetAdd');
+  String get innerLayerPresetsManage => _s('innerLayerPresetsManage');
+  String innerLayerPresetBrought(String name) =>
+      _s('innerLayerPresetBroughtTemplate').replaceAll('{name}', name);
+  String get presetKindInnerLayer => _s('presetKindInnerLayer');
 
   /// A layer inside a cel nobody named, by its number in the cel.
   String innerLayerNumbered(int number) =>
@@ -2945,6 +2956,15 @@ enum AppStrings {
   /// becomes of the rows it does not name, which a picture on one keeps from
   /// being deleted.
   String get settingsRowSheetLaying => _s('settingsRowSheetLaying');
+
+  /// The window a CLIP STUDIO file is asked of in before it opens
+  /// (`ClipOpenWindow`), and the row a settings file brings its answer by.
+  String get clipOpenTitle => _s('clipOpenTitle');
+  String get clipOpenCelLayers => _s('clipOpenCelLayers');
+  String get clipOpenAsAttachRows => _s('clipOpenAsAttachRows');
+  String get clipOpenAsInnerLayers => _s('clipOpenAsInnerLayers');
+  String get commonOpen => _s('commonOpen');
+
   String get imOntoOpenCut => _s('imOntoOpenCut');
   String get imOntoNumberedCut => _s('imOntoNumberedCut');
   String imOntoCutNamed(String name) =>
@@ -3253,7 +3273,6 @@ enum AppStrings {
     'noCutSelected': 'No cut selected',
     'noticeNoFrameHere': 'No frame here',
     'noticeNothingToCut': 'There is nothing to cut',
-    'noticeNoConteLayer': 'This cut has no storyboard layer',
     'noticeNoSeLayer':
         'This track has no SE layer that prints on the sheet',
     'noticeLayerNotDrawable': 'This layer cannot be drawn on',
@@ -3592,10 +3611,18 @@ enum AppStrings {
     'inputExtraFingerHelp':
         'A finger added DURING a gesture constrains it — snap '
         'zoom/rotation/size, fine frame steps.',
+    'inputFingersDecideAfter': 'Finger rest time',
+    'inputFingersDecideAfterHelp':
+        'Fingers resting this long without moving settle on what that '
+        'many fingers do; a finger added after is the modifier. Off: only a '
+        'move settles it.',
     'inputStrokeFinger': 'Finger stroke modifier',
     'inputStrokeFingerHelp':
         'A finger resting on the screen while you draw holds the stroke to '
         'the nearest 45° — as Shift does.',
+    'inputCurveFingerStarts': 'Curve the start of finger strokes',
+    'inputCurveFingerStartsHelp':
+        'The first stretch of a line shows a little later.',
     'inputFlipHaptics': 'Flip haptics',
     'inputFlipHapticsHelp':
         'A tick each time the flip lands on a different drawing. Silent '
@@ -3899,6 +3926,12 @@ enum AppStrings {
         'cannot be restored from here.',
     'unreadCelNoHistoryTip':
         'The undo history holds no step of this drawing.',
+    'unreadCelClearUndo': 'Clear undo history',
+    'unreadCelClearUndoTip':
+        'The drawing stays as it is now. Undo no longer goes back past here.',
+    'unreadCelClearRedo': 'Clear redo history',
+    'unreadCelClearRedoTip':
+        'The drawing stays as it is now. What was undone cannot be redone.',
     'unreadCelReset': 'Reset',
     'unreadCelResetTip':
         'Starts this drawing over, empty. The drawing that does not read is '
@@ -4960,6 +4993,11 @@ enum AppStrings {
         'the current ones will be gone.',
     'imSettingsUnreadable': 'Unreadable',
     'settingsRowSheetLaying': 'Laying a timesheet',
+    'clipOpenTitle': 'Open CLIP STUDIO file',
+    'clipOpenCelLayers': 'Layers inside cels',
+    'clipOpenAsAttachRows': 'Attach rows',
+    'clipOpenAsInnerLayers': 'Inner layers',
+    'commonOpen': 'Open',
     'imOntoOpenCut': 'Current cut',
     'imOntoNumberedCut': 'Cut of its number',
     'imOntoCutNamedTemplate': 'Cut {name}',
@@ -5219,6 +5257,11 @@ enum AppStrings {
     'innerLayerMergeDown': 'Merge with the inner layer below',
     'innerLayerIntoFolder': 'Put in a folder',
     'innerFolderDissolve': 'Dissolve folder',
+    'innerLayerPresetsTitle': 'Inner layer presets',
+    'innerLayerPresetAdd': 'Add a preset of this cel\'s layers',
+    'innerLayerPresetsManage': 'Manage inner layer presets',
+    'innerLayerPresetBroughtTemplate': 'Added the inner layer preset "{name}".',
+    'presetKindInnerLayer': 'Inner layers',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -5396,7 +5439,6 @@ enum AppStrings {
     'noCutSelected': 'カット未選択',
     'noticeNoFrameHere': 'フレームがありません',
     'noticeNothingToCut': '切り取る対象がありません',
-    'noticeNoConteLayer': 'このカットには絵コンテレイヤーがありません',
     'noticeNoSeLayer':
         'このトラックにはシートに出るSEレイヤーがありません',
     'noticeLayerNotDrawable': 'このレイヤーには描けません',
@@ -5764,10 +5806,17 @@ enum AppStrings {
     'inputExtraFingerHelp':
         'ジェスチャーの途中で指を足すと動作が制限されます — ズーム・回転・'
         'サイズのスナップ、フレームの微送り。',
+    'inputFingersDecideAfter': '指の確定時間',
+    'inputFingersDecideAfterHelp':
+        '指を動かさずにこの時間置いておくと、その本数の動作に決まります。'
+        'そのあとに足した指はモディファイアです。オフ：動かしたときだけ'
+        '決まります。',
     'inputStrokeFinger': '指ストロークモディファイア',
     'inputStrokeFingerHelp':
         '描いている間、別の指を画面に置いているとストロークが最も近い '
         '45° 方向に固定されます(Shift と同じ)。',
+    'inputCurveFingerStarts': '指で描く線の描き始めを曲線でつなぐ',
+    'inputCurveFingerStartsHelp': '線の最初の部分が少し遅れて表示されます。',
     'inputFlipHaptics': 'フリップの触覚フィードバック',
     'inputFlipHapticsHelp':
         'フリップが別の絵に着地するたびに小さく振動します。空白の上では'
@@ -6003,6 +6052,10 @@ enum AppStrings {
     'unreadCelFromHistoryTip': '取り消し履歴が最後に残したこの絵に戻します。履歴はそのまま残ります。',
     'unreadCelHistoryOnDiskTip': '取り消し履歴がこの絵をメモリではなくディスクに置いているため、ここからは復元できません。',
     'unreadCelNoHistoryTip': '取り消し履歴にこの絵の操作がありません。',
+    'unreadCelClearUndo': '取り消し履歴を消去',
+    'unreadCelClearUndoTip': '絵は今のまま残ります。これより前には戻せなくなります。',
+    'unreadCelClearRedo': 'やり直し履歴を消去',
+    'unreadCelClearRedoTip': '絵は今のまま残ります。これより先はやり直せなくなります。',
     'unreadCelReset': '初期化',
     'unreadCelResetTip': 'この絵を空の絵からやり直します。読めなかった絵は失われ、この絵の取り消し履歴も切れ、元に戻すでは戻りません。',
     'unreadCelCancelTip': '何も変えません。絵はそのままにし、次に描くときにもう一度読みます。',
@@ -7719,6 +7772,7 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}: レイヤー効果は適用しませんでした。',
     'importWarning.layerMaskNotApplied': '{name}: レイヤーマスクは適用しませんでした。',
     'importWarning.trackMatteNotApplied': '{name}: トラックマットは適用しませんでした。',
+    'importWarning.passThroughNotApplied': '{name}: 「通過」は適用しませんでした。',
     'importWarning.lockNotImported': '{name}: ロックを外して読み込みました。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}: 境界の種類の反射・ラップアラウンドは After Effects にないため、「エッジピクセルを繰り返す」で書き出しました。',
@@ -7754,6 +7808,9 @@ enum AppStrings {
     'importWarning.clipFps': 'タイムラインごとにフレームレートが違います — プロジェクトは最初のタイムラインの {fps} fps にしました。',
     'importWarning.clipUnplaced': '{name}: どのタイムラインにも置かれていないセルが{count}枚あります — 取り込みませんでした。',
     'importWarning.clipNoSuchCel': '{name}: フォルダーにないセルを指すキーが{count}個あります。',
+    'importWarning.clipCelLayers': '{name}: セルの中のレイヤーは、ほかのセルと同じ名前なら名前で、それ以外は上から何番目かで行に分けました — それぞれの名前とフォルダーは残りません。',
+    'importWarning.clipSpread': '{name}: {count}枚のセルで、フォルダーの不透明度や合成モードを中の各レイヤーに分けて付けました — レイヤーが重なる所は見え方が変わることがあります。',
+    'importWarning.clipLineOrder': '{name}: {count}枚のセルで、2枚のレイヤーの重なり順がCLIP STUDIOと逆になりました — レイヤーが重なる所は見え方が変わることがあります。',
     'importWarning.clipVector':
         '{name}: ベクターレイヤー — 丸ペンで描画しました。ブラシの形と質感は再現していません。',
     'importWarning.clipVectorUnread':
@@ -8329,6 +8386,11 @@ enum AppStrings {
     'imSettingsGoInPlace': '「設定」に入れる項目は、今の設定が消えます。',
     'imSettingsUnreadable': '読めません',
     'settingsRowSheetLaying': 'タイムシートの反映',
+    'clipOpenTitle': 'CLIP STUDIO のファイルを開く',
+    'clipOpenCelLayers': 'セルの中のレイヤー',
+    'clipOpenAsAttachRows': 'アタッチ行',
+    'clipOpenAsInnerLayers': 'インナーレイヤー',
+    'commonOpen': '開く',
     'imOntoOpenCut': '現在のカット',
     'imOntoNumberedCut': '番号のカット',
     'imOntoCutNamedTemplate': 'カット {name}',
@@ -8616,6 +8678,11 @@ enum AppStrings {
     'innerLayerMergeDown': '下のインナーレイヤーと結合',
     'innerLayerIntoFolder': 'フォルダーに入れる',
     'innerFolderDissolve': 'フォルダーを解除',
+    'innerLayerPresetsTitle': 'インナーレイヤープリセット',
+    'innerLayerPresetAdd': '今のセルのレイヤーでプリセットを追加',
+    'innerLayerPresetsManage': 'インナーレイヤープリセットを管理',
+    'innerLayerPresetBroughtTemplate': 'インナーレイヤープリセット「{name}」を追加しました。',
+    'presetKindInnerLayer': 'インナーレイヤー',
     'tlKindSe': 'SE',
     'tlKindTransition': 'トランジション',
     'tlKindCamera': 'カメラ',
@@ -8795,7 +8862,6 @@ enum AppStrings {
     'noCutSelected': '선택된 컷 없음',
     'noticeNoFrameHere': '프레임이 존재하지 않습니다',
     'noticeNothingToCut': '잘라낼 대상이 존재하지 않습니다',
-    'noticeNoConteLayer': '콘티 레이어가 존재하지 않습니다',
     'noticeNoSeLayer':
         '시트에 나오는 SE 레이어가 존재하지 않습니다',
     'noticeLayerNotDrawable': '드로잉이 허용되지 않은 레이어입니다',
@@ -9160,10 +9226,17 @@ enum AppStrings {
     'inputExtraFingerHelp':
         '제스처 도중에 손가락을 더하면 동작이 제한됩니다 — 줌·회전·크기 '
         '스냅, 프레임 미세 이동.',
+    'inputFingersDecideAfter': '손가락 확정 시간',
+    'inputFingersDecideAfterHelp':
+        '손가락을 움직이지 않고 이만큼 대고 있으면 그 손가락 수의 동작으로 '
+        '정해집니다. 그 뒤에 더한 손가락은 모디파이어입니다. 끔: 움직일 때만 '
+        '정해집니다.',
     'inputStrokeFinger': '손가락 스트로크 모디파이어',
     'inputStrokeFingerHelp':
         '그리는 동안 다른 손가락을 화면에 대고 있으면 획이 가장 가까운 45° '
         '방향으로 잠깁니다(Shift 와 같음).',
+    'inputCurveFingerStarts': '손가락 획의 시작을 곡선으로 잇기',
+    'inputCurveFingerStartsHelp': '선의 첫 부분이 조금 늦게 나옵니다.',
     'inputFlipHaptics': '플립 진동',
     'inputFlipHapticsHelp':
         '플립이 다른 그림에 착지할 때마다 짧게 울립니다. 빈 공간에서는 '
@@ -9399,6 +9472,10 @@ enum AppStrings {
     'unreadCelFromHistoryTip': '실행 취소 기록이 마지막으로 남긴 이 그림으로 되돌립니다. 기록은 그대로 남습니다.',
     'unreadCelHistoryOnDiskTip': '실행 취소 기록이 이 그림을 메모리가 아니라 디스크에 두고 있어 여기서 되살릴 수 없습니다.',
     'unreadCelNoHistoryTip': '실행 취소 기록에 이 그림의 작업이 없습니다.',
+    'unreadCelClearUndo': '실행 취소 기록 지우기',
+    'unreadCelClearUndoTip': '그림은 지금 그대로 둡니다. 그 앞으로는 되돌릴 수 없게 됩니다.',
+    'unreadCelClearRedo': '다시 실행 기록 지우기',
+    'unreadCelClearRedoTip': '그림은 지금 그대로 둡니다. 그 뒤로는 다시 실행할 수 없게 됩니다.',
     'unreadCelReset': '초기화',
     'unreadCelResetTip': '이 그림을 빈 그림에서 다시 시작합니다. 읽지 못한 그림은 사라지고, 이 그림의 실행 취소 기록도 끊겨 실행 취소로 돌아오지 않습니다.',
     'unreadCelCancelTip': '아무것도 바꾸지 않습니다. 그림은 그대로 두고, 다음에 그릴 때 다시 읽습니다.',
@@ -11128,6 +11205,7 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}: 레이어 효과는 적용하지 않았습니다.',
     'importWarning.layerMaskNotApplied': '{name}: 레이어 마스크는 적용하지 않았습니다.',
     'importWarning.trackMatteNotApplied': '{name}: 트랙 매트는 적용하지 않았습니다.',
+    'importWarning.passThroughNotApplied': '{name}: 「통과」는 적용하지 않았습니다.',
     'importWarning.lockNotImported': '{name}: 잠금을 푼 채로 가져왔습니다.',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}: Border Type 의 Reflect · Wrap Around 는 After Effects 에 없어 「가장자리 픽셀 반복」으로 내보냈습니다.',
@@ -11163,6 +11241,9 @@ enum AppStrings {
     'importWarning.clipFps': '타임라인마다 프레임 레이트가 다릅니다 — 프로젝트는 첫 타임라인의 {fps} fps 로 했습니다.',
     'importWarning.clipUnplaced': '{name}: 어느 타임라인에도 놓이지 않은 셀 {count}장은 가져오지 않았습니다.',
     'importWarning.clipNoSuchCel': '{name}: 폴더에 없는 셀을 가리키는 키가 {count}개 있습니다.',
+    'importWarning.clipCelLayers': '{name}: 셀 안의 레이어는 다른 셀과 이름이 같으면 이름으로, 아니면 위에서 몇 번째인가로 행에 나눴습니다 — 각자의 이름과 폴더는 남지 않습니다.',
+    'importWarning.clipSpread': '{name}: 셀 {count}장에서 폴더의 불투명도나 합성 모드를 안의 레이어마다 나눠 줬습니다 — 레이어가 겹치는 자리는 다르게 보일 수 있습니다.',
+    'importWarning.clipLineOrder': '{name}: 셀 {count}장에서 두 레이어의 순서가 CLIP STUDIO와 반대가 됐습니다 — 레이어가 겹치는 자리는 다르게 보일 수 있습니다.',
     'importWarning.clipVector':
         '{name}: 벡터 레이어 — 둥근 펜으로 그렸습니다. 브러시의 모양과 질감은 옮기지 못했습니다.',
     'importWarning.clipVectorUnread':
@@ -11733,6 +11814,11 @@ enum AppStrings {
     'imSettingsGoInPlace': '「설정」에 넣는 항목은 지금 것이 사라집니다.',
     'imSettingsUnreadable': '읽을 수 없음',
     'settingsRowSheetLaying': '타임시트 반영',
+    'clipOpenTitle': 'CLIP STUDIO 파일 열기',
+    'clipOpenCelLayers': '셀 안의 레이어',
+    'clipOpenAsAttachRows': '어태치 행',
+    'clipOpenAsInnerLayers': '이너 레이어',
+    'commonOpen': '열기',
     'imOntoOpenCut': '현재 컷',
     'imOntoNumberedCut': '번호의 컷',
     'imOntoCutNamedTemplate': '컷 {name}',
@@ -12019,6 +12105,11 @@ enum AppStrings {
     'innerLayerMergeDown': '아래 이너 레이어와 병합',
     'innerLayerIntoFolder': '폴더에 넣기',
     'innerFolderDissolve': '폴더 풀기',
+    'innerLayerPresetsTitle': '이너 레이어 프리셋',
+    'innerLayerPresetAdd': '지금 셀의 레이어로 프리셋 추가',
+    'innerLayerPresetsManage': '이너 레이어 프리셋 관리',
+    'innerLayerPresetBroughtTemplate': '「{name}」 이너 레이어 프리셋을 추가했습니다.',
+    'presetKindInnerLayer': '이너 레이어',
     'tlKindSe': 'SE',
     'tlKindTransition': '트랜지션',
     'tlKindCamera': '카메라',
@@ -12209,7 +12300,6 @@ enum AppStrings {
     'noCutSelected': 'Aucun plan sélectionné',
     'noticeNoFrameHere': 'Aucune image ici',
     'noticeNothingToCut': 'Rien à couper',
-    'noticeNoConteLayer': 'Ce plan n\'a pas de calque storyboard',
     'noticeNoSeLayer':
         'Cette piste n\'a pas de calque SE sur la feuille',
     'noticeLayerNotDrawable': 'Ce calque n\'accepte pas le dessin',
@@ -12596,10 +12686,18 @@ enum AppStrings {
     'inputExtraFingerHelp':
         'Un doigt ajouté PENDANT un geste le contraint — zoom, rotation et '
         'taille par crans, avance image par image fine.',
+    'inputFingersDecideAfter': 'Temps de pose des doigts',
+    'inputFingersDecideAfterHelp':
+        'Des doigts posés sans bouger pendant ce temps fixent l’action de ce '
+        'nombre de doigts ; un doigt ajouté ensuite est le modificateur. '
+        'Non : seul un mouvement la fixe.',
     'inputStrokeFinger': 'Modificateur de trait au doigt',
     'inputStrokeFingerHelp':
         'Un doigt posé sur l’écran pendant le tracé bloque le trait sur le '
         '45° le plus proche — comme Maj.',
+    'inputCurveFingerStarts': 'Courber le début des traits au doigt',
+    'inputCurveFingerStartsHelp':
+        'Le début de chaque trait apparaît un peu plus tard.',
     'inputFlipHaptics': 'Retour haptique du feuilletage',
     'inputFlipHapticsHelp':
         'Une pulsation à chaque fois que le feuilletage arrive sur un autre '
@@ -12902,6 +13000,12 @@ enum AppStrings {
         "mémoire : il ne peut pas être restauré d'ici.",
     'unreadCelNoHistoryTip':
         "L'historique d'annulation ne contient aucune étape de ce dessin.",
+    'unreadCelClearUndo': 'Effacer les annulations',
+    'unreadCelClearUndoTip':
+        "Le dessin reste tel quel. Annuler n'ira plus au-delà d'ici.",
+    'unreadCelClearRedo': 'Effacer les rétablissements',
+    'unreadCelClearRedoTip':
+        'Le dessin reste tel quel. Ce qui a été annulé ne se rétablit plus.',
     'unreadCelReset': 'Réinitialiser',
     'unreadCelResetTip':
         'Recommence ce dessin à vide. Le dessin qui ne se lit pas est perdu, '
@@ -14702,6 +14806,7 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name} : effets de calque non appliqués.',
     'importWarning.layerMaskNotApplied': '{name} : masque de fusion non appliqué.',
     'importWarning.trackMatteNotApplied': '{name} : cache par piste non appliqué.',
+    'importWarning.passThroughNotApplied': '{name} : mode « Transfert » non appliqué.',
     'importWarning.lockNotImported': '{name} : importé déverrouillé.',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name} : Border Type Reflect et Wrap Around n\'existent pas dans After Effects — exportés en « Répéter les pixels du contour ».',
@@ -14755,6 +14860,19 @@ enum AppStrings {
         'importé(s).',
     'importWarning.clipNoSuchCel':
         '{name} : {count} clé(s) désignent un cellulo absent du dossier.',
+    'importWarning.clipCelLayers':
+        '{name} : les calques de ses cellulos sont devenus des rangées — par '
+        'leur nom quand d\'autres cellulos le partagent, sinon selon leur '
+        'place depuis le haut ; leurs noms et leurs dossiers ne sont pas '
+        'conservés.',
+    'importWarning.clipSpread':
+        '{name} : dans {count} cellulo(s), l\'opacité ou le mode de fusion '
+        'd\'un dossier a été donné à chacun de ses calques — là où ils se '
+        'chevauchent, le rendu peut différer.',
+    'importWarning.clipLineOrder':
+        '{name} : dans {count} cellulo(s), deux calques se superposent dans '
+        'l\'ordre inverse de CLIP STUDIO — là où ils se chevauchent, le '
+        'rendu peut différer.',
     'importWarning.clipVector':
         '{name} : calque vectoriel — dessiné au stylo rond ; la forme et la '
         'texture du pinceau ne sont pas reprises.',
@@ -15379,6 +15497,11 @@ enum AppStrings {
         'Ce qui va dans Préférences remplace l’actuel — il sera perdu.',
     'imSettingsUnreadable': 'Illisible',
     'settingsRowSheetLaying': 'Application d\'une feuille de temps',
+    'clipOpenTitle': 'Ouvrir un fichier CLIP STUDIO',
+    'clipOpenCelLayers': 'Calques dans les cellulos',
+    'clipOpenAsAttachRows': 'Rangées attachées',
+    'clipOpenAsInnerLayers': 'Calques internes',
+    'commonOpen': 'Ouvrir',
     'imOntoOpenCut': 'Plan actuel',
     'imOntoNumberedCut': 'Plan de ce numéro',
     'imOntoCutNamedTemplate': 'Plan {name}',
@@ -15652,6 +15775,12 @@ enum AppStrings {
     'innerLayerMergeDown': 'Fusionner avec le calque interne inférieur',
     'innerLayerIntoFolder': 'Mettre dans un dossier',
     'innerFolderDissolve': 'Dissoudre le dossier',
+    'innerLayerPresetsTitle': 'Préréglages de calques internes',
+    'innerLayerPresetAdd': 'Ajouter un préréglage des calques du cellulo actuel',
+    'innerLayerPresetsManage': 'Gérer les préréglages de calques internes',
+    'innerLayerPresetBroughtTemplate':
+        'Préréglage de calques internes « {name} » ajouté.',
+    'presetKindInnerLayer': 'Calques internes',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -15886,7 +16015,6 @@ enum AppStrings {
     'noCutSelected': '未选择镜头',
     'noticeNoFrameHere': '此处没有帧',
     'noticeNothingToCut': '没有可剪切的内容',
-    'noticeNoConteLayer': '该镜头没有分镜图层',
     'noticeNoSeLayer':
         '该轨道没有显示在摄影表上的SE图层',
     'noticeLayerNotDrawable': '该图层不可绘制',
@@ -16232,8 +16360,13 @@ enum AppStrings {
     'inputDragThreeFingers': '三指拖动',
     'inputExtraFinger': '加指修饰键',
     'inputExtraFingerHelp': '手势进行中再加一根手指会约束它 — 缩放/旋转/画笔大小吸附，逐帧微调。',
+    'inputFingersDecideAfter': '手指确定时间',
+    'inputFingersDecideAfterHelp':
+        '手指不动停留这么久，就定为该手指数的操作；之后再加的手指是修饰键。关：只有移动才会确定。',
     'inputStrokeFinger': '手指笔画修饰键',
     'inputStrokeFingerHelp': '绘制时另一根手指按在屏幕上，笔画会锁定到最近的45°方向（与Shift相同）。',
+    'inputCurveFingerStarts': '手指笔画的开头用曲线连接',
+    'inputCurveFingerStartsHelp': '线条的开头会稍晚一点显示。',
     'inputFlipHaptics': '翻页震动',
     'inputFlipHapticsHelp': '每当翻页落到另一张画上时轻震一下。空白处不震动，没有马达的设备也不会。',
     'inputTwoFingerRotation': '双指旋转',
@@ -16445,6 +16578,10 @@ enum AppStrings {
     'unreadCelFromHistoryTip': '将此画面恢复为撤销历史最后留下的样子。历史记录保持不变。',
     'unreadCelHistoryOnDiskTip': '撤销历史将此画面存放在磁盘而非内存中，因此无法在此恢复。',
     'unreadCelNoHistoryTip': '撤销历史中没有此画面的操作。',
+    'unreadCelClearUndo': '清除撤销历史',
+    'unreadCelClearUndoTip': '画面保持现状，之后无法再撤销到更早的状态。',
+    'unreadCelClearRedo': '清除重做历史',
+    'unreadCelClearRedoTip': '画面保持现状，之后无法再重做已撤销的操作。',
     'unreadCelReset': '重置',
     'unreadCelResetTip': '将此画面从空白重新开始。未能读取的画面将丢失，此画面的撤销历史也会被切断，且撤销无法恢复。',
     'unreadCelCancelTip': '不做任何更改。画面保持原样，下次绘制时会重新读取。',
@@ -18115,6 +18252,7 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}：未应用图层效果。',
     'importWarning.layerMaskNotApplied': '{name}：未应用图层蒙版。',
     'importWarning.trackMatteNotApplied': '{name}：未应用轨道遮罩。',
+    'importWarning.passThroughNotApplied': '{name}：未应用“穿透”。',
     'importWarning.lockNotImported': '{name}：已解除锁定后导入。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}：After Effects 中没有 Border Type 的 Reflect 与 Wrap Around，已按“重复边缘像素”导出。',
@@ -18150,6 +18288,9 @@ enum AppStrings {
     'importWarning.clipFps': '各时间轴的帧率不同——项目采用第一条时间轴的 {fps} fps。',
     'importWarning.clipUnplaced': '{name}：有 {count} 张赛璐珞不在任何时间轴上——未导入。',
     'importWarning.clipNoSuchCel': '{name}：有 {count} 个关键帧指向文件夹中不存在的赛璐珞。',
+    'importWarning.clipCelLayers': '{name}：赛璐珞中的图层与其他赛璐珞同名的按名称、其余按从上往下的位置分成了行——各自的名称和文件夹不保留。',
+    'importWarning.clipSpread': '{name}：在 {count} 张赛璐珞中，文件夹的不透明度或混合模式分给了其中的每个图层——图层重叠处看起来可能不同。',
+    'importWarning.clipLineOrder': '{name}：在 {count} 张赛璐珞中，两个图层的叠放顺序与 CLIP STUDIO 相反——图层重叠处看起来可能不同。',
     'importWarning.clipVector': '{name}：矢量图层——已用圆头笔绘制；画笔的形状和质感未能保留。',
     'importWarning.clipVectorUnread': '{name}：{count} 条无法读取的矢量线——未绘制。',
     'importWarning.clipSound': '{name}：未导入声音图层。',
@@ -18700,6 +18841,11 @@ enum AppStrings {
     'imSettingsGoInPlace': '放入“设置”的项目会替换当前设置，当前设置将丢失。',
     'imSettingsUnreadable': '无法读取',
     'settingsRowSheetLaying': '摄影表的应用',
+    'clipOpenTitle': '打开 CLIP STUDIO 文件',
+    'clipOpenCelLayers': '赛璐珞中的图层',
+    'clipOpenAsAttachRows': '附属行',
+    'clipOpenAsInnerLayers': '内部图层',
+    'commonOpen': '打开',
     'imOntoOpenCut': '当前镜头',
     'imOntoNumberedCut': '该编号的镜头',
     'imOntoCutNamedTemplate': '镜头 {name}',
@@ -18943,6 +19089,11 @@ enum AppStrings {
     'innerLayerMergeDown': '与下方内部图层合并',
     'innerLayerIntoFolder': '放入文件夹',
     'innerFolderDissolve': '解散文件夹',
+    'innerLayerPresetsTitle': '内部图层预设',
+    'innerLayerPresetAdd': '用当前赛璐珞的图层添加预设',
+    'innerLayerPresetsManage': '管理内部图层预设',
+    'innerLayerPresetBroughtTemplate': '已添加内部图层预设“{name}”。',
+    'presetKindInnerLayer': '内部图层',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -19181,7 +19332,6 @@ enum AppStrings {
     'noCutSelected': '未選擇鏡頭',
     'noticeNoFrameHere': '此處沒有影格',
     'noticeNothingToCut': '沒有可剪下的內容',
-    'noticeNoConteLayer': '該鏡頭沒有分鏡圖層',
     'noticeNoSeLayer':
         '該軌道沒有顯示在攝影表上的SE圖層',
     'noticeLayerNotDrawable': '該圖層不可繪製',
@@ -19518,8 +19668,13 @@ enum AppStrings {
     'inputDragThreeFingers': '三指拖曳',
     'inputExtraFinger': '加指輔助鍵',
     'inputExtraFingerHelp': '手勢進行中再加一根手指會限制它 — 縮放／旋轉／筆刷大小貼齊，逐格微調。',
+    'inputFingersDecideAfter': '手指確定時間',
+    'inputFingersDecideAfterHelp':
+        '手指不動停留這麼久，就定為該手指數的操作；之後再加的手指是輔助鍵。關：只有移動才會確定。',
     'inputStrokeFinger': '手指筆畫輔助鍵',
     'inputStrokeFingerHelp': '繪製時另一根手指按在螢幕上，筆畫會鎖定到最近的45°方向（與Shift相同）。',
+    'inputCurveFingerStarts': '手指筆畫的開頭用曲線連接',
+    'inputCurveFingerStartsHelp': '線條的開頭會稍晚一點顯示。',
     'inputFlipHaptics': '翻頁震動',
     'inputFlipHapticsHelp': '每當翻頁落到另一張畫上時輕震一下。空白處不震動，沒有馬達的裝置也不會。',
     'inputTwoFingerRotation': '雙指旋轉',
@@ -19706,6 +19861,10 @@ enum AppStrings {
     'unreadCelFromHistoryTip': '將此畫面恢復為復原歷史最後留下的樣子。歷史記錄保持不變。',
     'unreadCelHistoryOnDiskTip': '復原歷史將此畫面存放在磁碟而非記憶體中，因此無法在此恢復。',
     'unreadCelNoHistoryTip': '復原歷史中沒有此畫面的操作。',
+    'unreadCelClearUndo': '清除復原歷史',
+    'unreadCelClearUndoTip': '畫面保持現狀，之後無法再復原到更早的狀態。',
+    'unreadCelClearRedo': '清除重做歷史',
+    'unreadCelClearRedoTip': '畫面保持現狀，之後無法再重做已復原的操作。',
     'unreadCelReset': '重設',
     'unreadCelResetTip': '將此畫面從空白重新開始。未能讀取的畫面將遺失，此畫面的復原歷史也會被切斷，且復原無法恢復。',
     'unreadCelCancelTip': '不做任何變更。畫面保持原樣，下次繪製時會重新讀取。',
@@ -21365,6 +21524,7 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}：未套用圖層效果。',
     'importWarning.layerMaskNotApplied': '{name}：未套用圖層遮罩。',
     'importWarning.trackMatteNotApplied': '{name}：未套用軌道遮罩。',
+    'importWarning.passThroughNotApplied': '{name}：未套用「穿透」。',
     'importWarning.lockNotImported': '{name}：已解除鎖定後匯入。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}：After Effects 中沒有 Border Type 的 Reflect 與 Wrap Around，已以「重複邊緣像素」匯出。',
@@ -21398,6 +21558,12 @@ enum AppStrings {
     'importWarning.clipFps': '各時間軸的影格速率不同——專案採用第一條時間軸的 {fps} fps。',
     'importWarning.clipUnplaced': '{name}：有 {count} 張賽璐珞不在任何時間軸上——未匯入。',
     'importWarning.clipNoSuchCel': '{name}：有 {count} 個關鍵影格指向資料夾中不存在的賽璐珞。',
+    'importWarning.clipCelLayers':
+        '{name}：賽璐珞中的圖層，與其他賽璐珞同名的依名稱、其餘依由上而下的位置分成各列——各自的名稱和資料夾不保留。',
+    'importWarning.clipSpread':
+        '{name}：在 {count} 張賽璐珞中，資料夾的不透明度或混合模式分給了其中的每個圖層——圖層重疊處看起來可能不同。',
+    'importWarning.clipLineOrder':
+        '{name}：在 {count} 張賽璐珞中，兩個圖層的疊放順序與 CLIP STUDIO 相反——圖層重疊處看起來可能不同。',
     'importWarning.clipVector': '{name}：向量圖層——已用圓頭筆繪製；筆刷的形狀和質感未能保留。',
     'importWarning.clipVectorUnread': '{name}：{count} 條無法讀取的向量線——未繪製。',
     'importWarning.clipSound': '{name}：未匯入聲音圖層。',
@@ -21947,6 +22113,11 @@ enum AppStrings {
     'imSettingsGoInPlace': '放入「設定」的項目會取代目前設定，目前設定將遺失。',
     'imSettingsUnreadable': '無法讀取',
     'settingsRowSheetLaying': '套用攝影表',
+    'clipOpenTitle': '開啟 CLIP STUDIO 檔案',
+    'clipOpenCelLayers': '賽璐珞中的圖層',
+    'clipOpenAsAttachRows': '附屬列',
+    'clipOpenAsInnerLayers': '內部圖層',
+    'commonOpen': '開啟',
     'imOntoOpenCut': '目前的鏡頭',
     'imOntoNumberedCut': '該編號的鏡頭',
     'imOntoCutNamedTemplate': '鏡頭 {name}',
@@ -22189,6 +22360,11 @@ enum AppStrings {
     'innerLayerMergeDown': '與下方內部圖層合併',
     'innerLayerIntoFolder': '放入資料夾',
     'innerFolderDissolve': '解散資料夾',
+    'innerLayerPresetsTitle': '內部圖層預設集',
+    'innerLayerPresetAdd': '以目前賽璐珞的圖層新增預設集',
+    'innerLayerPresetsManage': '管理內部圖層預設集',
+    'innerLayerPresetBroughtTemplate': '已新增內部圖層預設集「{name}」。',
+    'presetKindInnerLayer': '內部圖層',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',

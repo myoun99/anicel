@@ -48,15 +48,20 @@ void main() {
             child: SizedBox(
               width: 800,
               height: 600,
-              child: CameraAdjustLayer(
-                adjust: adjust,
-                pose: CameraPose(
-                  center: CanvasPoint(x: 400, y: 300),
-                  rotationDegrees: rotationDegrees,
+              // At the size shown, as the canvas lays it.
+              child: ListenableBuilder(
+                listenable: adjust,
+                builder: (context, _) => CameraAdjustLayer(
+                  adjust: adjust,
+                  pose: CameraPose(
+                    center: CanvasPoint(x: 400, y: 300),
+                    rotationDegrees: rotationDegrees,
+                  ),
+                  size: adjust.cameraSizeShown ?? frame,
+                  viewport: CanvasViewport(),
+                  pasteboard: canvas.pasteboardAt(PasteboardReach.whole),
+                  onLand: () => landed += 1,
                 ),
-                viewport: CanvasViewport(),
-                pasteboard: canvas.pasteboardAt(PasteboardReach.whole),
-                onLand: () => landed += 1,
               ),
             ),
           ),

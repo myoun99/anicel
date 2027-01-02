@@ -31,6 +31,7 @@ import '../native/engine_tile_ledger.dart' show EngineTileLedger;
 import 'bitmap_surface_geometry.dart';
 import 'cel_shells.dart';
 import 'hot_cel_weights.dart';
+import 'keys_as_saved.dart';
 import 'memory_pressure_budget.dart';
 import 'persistence/brush_drawing_binary_codec.dart';
 import 'persistence/compress_in_worker.dart';
@@ -104,6 +105,12 @@ enum CelKeptIn {
 
   /// The copy the app kept in this run's room ([SessionScratch]).
   runsRoom,
+
+  /// The copy a step of the history kept in this run's room
+  /// (`UndoSurfaceSnapshot`): not the cel's own, which reads or not apart
+  /// from it — a step is let go of where this one is gone
+  /// (`HistoryManager.letGoOfWhatIsLeft`).
+  history,
 
   /// The movie a reference row shows, decoded where it is looked at
   /// ([BrushFrameStore.refuseMovieCel]) — kept nowhere of the project's.
@@ -1298,6 +1305,13 @@ class BrushFrameStore {
     }
     _markDirty(key);
   }
+
+  final KeysAsSaved _keysAsSaved = KeysAsSaved();
+
+  /// The key the project file has [key]'s cel by, where it has it at all:
+  /// another than its own where it was moved since ([KeysAsSaved]).
+  BrushFrameKey keyAsSavedOf(BrushFrameKey key) =>
+      _keysAsSaved.of(_canonicalize(key));
 
   Set<BrushFrameKey> get dirtyCelKeysSinceSave =>
       Set.unmodifiable(_dirtySinceSave.keys);
@@ -3606,12 +3620,14 @@ class BrushFrameStore {
   /// as it is.
   ///
   /// [notAsSaved] of them are not what was saved ([isNotAsSaved]): the file
-  /// is to go on saying so.
+  /// is to go on saying so. [keysAsSaved], of each moved since it was saved,
+  /// is the key it had then ([KeysAsSaved]).
   ({
     Map<BrushFrameKey, BitmapSurface> hot,
     Map<BrushFrameKey, AnicelCelFileRef> cold,
     Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
     Set<BrushFrameKey> notAsSaved,
+    Map<BrushFrameKey, BrushFrameKey> keysAsSaved,
     Map<BrushFrameKey, int> dirtyTicks,
   })
   bakedSnapshotForSave() {
@@ -3621,6 +3637,7 @@ class BrushFrameStore {
       cold: {..._coldCels},
       fileRefs: {..._fileCels},
       notAsSaved: {..._notAsSaved},
+      keysAsSaved: _keysAsSaved.asASaveBegins(),
       // The dirty keys WITH their edit marks — what [adoptSavedFile] needs
       // to tell "written by this save" apart from "edited while it ran".
       dirtyTicks: {
@@ -3789,6 +3806,7 @@ class BrushFrameStore {
     _fileCels.clear();
     _hotWeights.clear();
     _dirtySinceSave.clear();
+    _keysAsSaved.clear();
     _dropCutAhead(_cutAhead);
     _cutAhead = null;
     _movedAhead.clear();
@@ -3891,6 +3909,7 @@ class BrushFrameStore {
         _editedSince(key, dirtyTicksAtSnapshot);
     // Taken while the save ran: what it named home may be gone ([_homes]).
     _homes.clear();
+    _keysAsSaved.written();
     for (final entry in saved.entries) {
       if (editedSinceSnapshot(entry.key)) {
         continue;
@@ -4816,8 +4835,9 @@ class BrushFrameStore {
   }
 
   /// [copyCel]'s own half: the picture of [source] made [key]'s, which
+  /// holds none. False where its bytes would not read, and [key] still
   /// holds none.
-  void _copy(
+  bool _copy(
     BrushFrameKey source,
     BrushFrameKey key, {
     required CanvasSize? canvasSize,
@@ -4827,26 +4847,27 @@ class BrushFrameStore {
       final copy = (surface: hot, notAsSaved: isNotAsSaved(source))
           .laidOn(canvasSize ?? hot.canvasSize);
       storeCopiedPicture(key, copy, source: source);
-      return;
+      return true;
     }
     final kept = _kept(source);
     if (kept == null) {
-      return;
+      return true;
     }
     final size = canvasSize ?? kept.ref.canvasSize;
     if (kept.ref.canvasSize == size) {
       _keepCopy(key, kept);
       _sayNotAsSaved(key, isNotAsSaved(source));
-      return;
+      return true;
     }
     // ⚠️Laid HERE, on the UI thread, and no step works it out ahead: 🔬card
     // `a-kept-cel-copied-to-another-canvas-size-is-rewritten-on-the-ui-thread`
     // (저장 11-14) read every door that copies, and none copies onto a
     // canvas of another size — a copy stays in its cut, goes to the cut's
     // own copy, or parts a link whose cuts a resize keeps at one size
-    // (`linkedCutSiblings`). This is the guard for a cut that is not, where
-    // a copy kept at its source's size would show EMPTY and be lost to the
-    // first stroke (the D5 loss); 🔬~23 ms a cel of 2436×1524.
+    // (`cutsOnOnePaper`). One that MOVES does: a panel dragged into a cut
+    // of another paper ([carryCels]), a cel or a few under one hand. Kept at
+    // its source's size it would show EMPTY and be lost to the first stroke
+    // (the D5 loss); 🔬~23 ms a cel of 2436×1524.
     final laid = _takeKeptOrNull(
       source,
       (blob) => (
@@ -4867,9 +4888,10 @@ class BrushFrameStore {
       case (blob: final copy, path: null, was: _):
         storeBakedSurface(key, copy.toSurface());
       case null:
-        return;
+        return false;
     }
     _sayNotAsSaved(key, isNotAsSaved(source));
+    return true;
   }
 
   /// [key] keeping, from now on, only [kept] — its source's own bytes, or
@@ -4910,26 +4932,48 @@ class BrushFrameStore {
   /// keys as given: in a cut its group is not canonical in, the row's key
   /// held nothing to move, and the row it landed on resolved to an empty
   /// cel.
+  ///
+  /// [paperOf] says the paper of the cut a cel lands in, where the rows are
+  /// of other cuts: a cel at another size than its cut's shows as an empty
+  /// one. ↩️The canvas laid it so, as it came to that cut from one of
+  /// another size — and from one of its own size, never (2026-12-31).
   CelsLaid carryCels(
-    List<(BrushFrameKey from, BrushFrameKey to)> rowPairs,
-  ) => _rehome([
+    List<(BrushFrameKey from, BrushFrameKey to)> rowPairs, {
+    CanvasSize? Function(BrushFrameKey cel)? paperOf,
+  }) => _rehome([
     for (final (from, to) in rowPairs) (_canonicalize(from), _canonicalize(to)),
-  ]);
+  ], paperOf: paperOf);
 
   /// Each of [pairs] moved, in order, once: two rows of a link group are one
   /// cel, and the second time it would move nothing onto itself.
-  CelsLaid _rehome(List<(BrushFrameKey from, BrushFrameKey to)> pairs) {
+  CelsLaid _rehome(
+    List<(BrushFrameKey from, BrushFrameKey to)> pairs, {
+    CanvasSize? Function(BrushFrameKey cel)? paperOf,
+  }) {
     final laid = CelsLaid._(this);
     for (final (from, to) in {...pairs}) {
       if (from == to) {
         continue;
       }
       _layOn(to, laid);
-      _move(from, to);
-      laid._steps.add((from: from, to: to));
+      final paper = paperOf?.call(to);
+      if (paper == null ||
+          _laidAt(from) == paper ||
+          !_copy(from, to, canvasSize: paper)) {
+        _move(from, to);
+        laid._steps.add((from: from, to: to));
+      } else {
+        // Laid on another paper, what lies past its wall is cut: the picture
+        // it was steps aside, for the undo.
+        _layOn(from, laid);
+      }
     }
     return laid;
   }
+
+  /// The size of what is held of [key]'s picture — null where none is.
+  CanvasSize? _laidAt(BrushFrameKey key) =>
+      _bakedSurfaces[key]?.canvasSize ?? _kept(key)?.ref.canvasSize;
 
   /// Readies [cels] for a picture each, laid by a door that is not this
   /// store's own (`MoveCelPicturesCommand`): what each held steps aside.
@@ -4977,6 +5021,7 @@ class BrushFrameStore {
   void _move(BrushFrameKey from, BrushFrameKey to) {
     // A content new to [to]'s key: a revision of its own ([_nextRevision]).
     _rememberHome(from);
+    _keysAsSaved.moved(from, to);
     final state = _frames.remove(from);
     final revision = state == null ? null : _nextRevision();
     if (state != null) {
@@ -5085,7 +5130,7 @@ class BrushFrameStore {
     Iterable<CutId> cutIds,
     CelFit Function(BrushFrameKey key) fitOf,
   ) {
-    for (final key in [for (final cutId in cutIds) ...celKeysOfCut(cutId)]) {
+    for (final key in [for (final cutId in cutIds) ..._celsShownIn(cutId)]) {
       final fit = fitOf(key);
       if (wholePixelMoveOf(fit) != null) {
         continue;
@@ -5108,7 +5153,7 @@ class BrushFrameStore {
     BitmapSurface Function(BrushFrameKey key, BitmapSurface surface) remake,
   ) {
     var edited = false;
-    for (final key in celKeysOfCut(cutId)) {
+    for (final key in _celsShownIn(cutId)) {
       // Cold cels of the cut materialize first (cut-scoped = bounded); one
       // that would not read stops the walk, named ([CelUnreadableNow]).
       final from = bakedSurfaceOrNone(key)!;
@@ -5183,7 +5228,7 @@ class BrushFrameStore {
     CelMove move, {
     void Function(double done)? report,
   }) async {
-    final keys = [for (final cutId in cutIds) ...celKeysOfCut(cutId)];
+    final keys = [for (final cutId in cutIds) ..._celsShownIn(cutId)];
     // One answer a cel, the last worked out: what an earlier round made of
     // it, by whatever move, is no step's to take now.
     for (final held in _movedAhead.values) {
@@ -5301,7 +5346,7 @@ class BrushFrameStore {
     lay,
     void Function(double done)? report,
   }) async {
-    final keys = [for (final cutId in cutIds) ...celKeysOfCut(cutId)];
+    final keys = [for (final cutId in cutIds) ..._celsShownIn(cutId)];
     for (final key in keys) {
       _fittedAhead.remove(key);
       for (final held in _movedAhead.values) {
@@ -5400,6 +5445,23 @@ class BrushFrameStore {
       if (key.cutId == cutId) key,
   }.toList();
 
+  /// The cels of [cutId] a resize of it makes anew: those of
+  /// [celKeysOfCut] that are read where they are kept.
+  ///
+  /// 🚨A CEL THAT GAVE WAY TO ITS NAMESAKE as its cut was made a 겸용 one
+  /// waits under the key it had for the undo of that, and the link table
+  /// answers the key with the namesake's row. ↩️A resize read it through the
+  /// table, found no picture and threw: such a cut took no other canvas
+  /// size, 1.0.1's either (2026-12-31, card
+  /// a-linked-cut-takes-no-other-canvas-size). It keeps the size it was at —
+  /// the undo that shows it again comes after the resize's own.
+  List<BrushFrameKey> _celsShownIn(CutId cutId) => [
+    for (final key in celKeysOfCut(cutId))
+      if (_isReadWhereItIs(key)) key,
+  ];
+
+  bool _isReadWhereItIs(BrushFrameKey key) => _canonicalize(key) == key;
+
   /// Adopts a new canvas size for [cutId]'s baked surfaces (R19: a resize
   /// is a raster crop/extend — top-left anchored, every tile kept, so
   /// shrinking then growing back restores exactly). Kept cels transform
@@ -5416,7 +5478,7 @@ class BrushFrameStore {
   /// them (`BrushFrameEditingCoordinator._laysCelsOnItsCanvas`).
   void resizeBakedSurfaces(CanvasSize canvasSize, {required CutId cutId}) {
     for (final key in _bakedSurfaces.keys.toList()) {
-      if (key.cutId != cutId) {
+      if (key.cutId != cutId || !_isReadWhereItIs(key)) {
         continue;
       }
       final surface = _bakedSurfaces[key]!;
@@ -5431,7 +5493,10 @@ class BrushFrameStore {
     }
     _announceCrossings();
     _rewriteKeptCels(
-      skips: (key, ref) => key.cutId != cutId || ref.canvasSize == canvasSize,
+      skips: (key, ref) =>
+          key.cutId != cutId ||
+          ref.canvasSize == canvasSize ||
+          !_isReadWhereItIs(key),
       remake: laidOn(canvasSize, reach: _pasteboardReach),
     );
   }
@@ -5477,8 +5542,8 @@ class BrushFrameStore {
   /// • a cel kept anew while the window was up — cooled behind the cut the
   ///   ahead made of it hot — whose ref the ahead does not hold: an answer
   ///   can go stale, and never wrong.
-  /// The canvas host's own resize passes here too, and finds every cel at
-  /// its size already: the resize step laid them there. ↩️A sheet's ink
+  /// ↩️The canvas host's own resize passed here too, till 2026-12-31
+  /// (`BrushFrameEditingCoordinator.adoptCanvasSize`). A sheet's ink
   /// came here too, every kept cel of every cut as its panel built, until
   /// 2026-11-14 — it rewrites none now, and lays a cel on its paper as a
   /// brush comes to it (`BrushFrameEditingCoordinator._laysCelsOnItsCanvas`).
@@ -5603,17 +5668,29 @@ class BrushFrameStore {
   /// 2026-12-16, which named nothing.
   Map<BrushFrameKey, BitmapSurface> bakedSurfacesForCut(CutId cutId) {
     return {
-      for (final key in celKeysOfCut(cutId)) key: bakedSurfaceOrNone(key)!,
+      for (final key in _celsShownIn(cutId)) key: bakedSurfaceOrNone(key)!,
     };
   }
 
   /// Restores a [bakedSurfacesForCut] snapshot (anchored-resize undo):
   /// the cut's baked set becomes exactly the snapshot again.
-  void restoreBakedForCut(
+  ///
+  /// 🚨What the cut holds BESIDE the snapshot is a later step's: undone, it
+  /// left its picture for its redo. It steps aside, and the redo of the
+  /// resize has it stand where it stood ([CelsLaid.takeBack]) — neither a
+  /// resize of the cut in between nor a second run of this one is of it.
+  /// ↩️It was let go of with the rest: a block copied after a resize came
+  /// back empty from two undos and two redos, 1.0.1's too (2026-12-31, card
+  /// inner-layers-are-proven-from-every-side ②).
+  CelsLaid restoreBakedForCut(
     CutId cutId,
     Map<BrushFrameKey, BitmapSurface> snapshot,
   ) {
-    for (final key in celKeysOfCut(cutId)) {
+    final beside = setAside([
+      for (final key in _celsShownIn(cutId))
+        if (!snapshot.containsKey(key)) key,
+    ]);
+    for (final key in _celsShownIn(cutId)) {
       _removeBaked(key);
     }
     for (final entry in snapshot.entries) {
@@ -5628,6 +5705,7 @@ class BrushFrameStore {
     }
     _announceCrossings();
     _scheduleCooling();
+    return beside;
   }
 
   BrushFrameDisplayCache storeRebuiltDisplayCache({

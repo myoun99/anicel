@@ -179,13 +179,12 @@ class CreateLinkedCutCommand implements Command {
       );
 
       _registryBefore = project.linkRegistry;
-      var groups = [...project.linkRegistry.groups];
+      final linking = LinksInTheMaking(project.linkRegistry);
       for (final layer in source.layers) {
         if (!layerIdMap.containsKey(layer.id)) {
           continue;
         }
-        groups = linkGroupsJoined(
-          groups,
+        linking.join(
           origin: LayerLinkMember(
             trackId: track.id,
             cutId: sourceCutId,
@@ -199,7 +198,7 @@ class CreateLinkedCutCommand implements Command {
           plannedGroupId: newGroupIdBySource[layer.id],
         );
       }
-      final registry = project.linkRegistry.copyWith(groups: groups);
+      final registry = linking.links;
 
       final inserted = projectWithCutInserted(
         project,
@@ -214,15 +213,16 @@ class CreateLinkedCutCommand implements Command {
       var next = inserted.project.copyWith(linkRegistry: registry);
 
       // F-99: a fresh panel joins the SHARED bank — every member of a linked
-      // row holds the same frame list, the invariant
-      // `UpdateLayerTimelineCommand` mirrors bank edits by.
+      // row holds it, beside the cels the member held already. ↩️Each was
+      // handed the source's list for its own, and let go of a cel it alone
+      // showed (01-01, `UpdateLayerTimelineCommand`'s way since the same day).
       final banksBefore = <LayerId, List<Frame>>{};
       for (final row in source.layers) {
         if (!coveringFrameIdBySource.containsKey(row.id)) {
           continue;
         }
         final copyId = _requireCopyId(row.id);
-        final bank = linkedLayers.byId(copyId)!.frames;
+        final panel = linkedLayers.byId(copyId)!.frames.last;
         final members =
             registry.groupOf(cutId: newCutId, layerId: copyId)?.members ??
             const <LayerLinkMember>[];
@@ -232,8 +232,10 @@ class CreateLinkedCutCommand implements Command {
           }
           next =
               updateLayerAnywhere(next, member.layerId, (layer) {
-                banksBefore[layer.id] = layer.frames;
-                return layer.copyWith(frames: bank);
+                // Of two rows linked beside each other, the first's panel is
+                // in the bank as the second's joins it.
+                banksBefore.putIfAbsent(layer.id, () => layer.frames);
+                return layer.copyWith(frames: [...layer.frames, panel]);
               }) ??
               next;
         }

@@ -147,9 +147,9 @@ void main() {
         final written = letters as CompositeCelNumber<CutFrameCompositeRow>;
         expect(identical(written.on, picture), isTrue);
         expect(
-          written.letters.text,
-          'A2end',
-          reason: 'its row\'s last cel, as the canvas writes it (F-735)',
+          (written.letters.text, written.letters.under),
+          ('A2', (holdIn: null)),
+          reason: 'its row\'s last number, as the canvas writes it (F-781)',
         );
       });
 

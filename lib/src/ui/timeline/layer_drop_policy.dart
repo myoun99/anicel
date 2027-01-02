@@ -25,6 +25,8 @@
 ///   same interval.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import '../../models/attached_layer_mount.dart';
 import '../../models/attached_layer_resolve.dart';
@@ -37,6 +39,8 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/new_row_placement.dart';
 import '../../models/timeline_row_address.dart';
+import '../../services/editing/rows_left_by_a_delete.dart'
+    show attachGroupAround;
 import 'effect_lane_policy.dart' show parseEffectLaneId;
 import 'number_lane.dart' show laneBearing;
 import 'property_lane_model.dart' show PropertyLaneRow, TimelineDisplayRow;
@@ -50,6 +54,7 @@ import 'timeline_section_policy.dart';
 class LayerDropPlan {
   const LayerDropPlan({
     required this.order,
+    required this.movedIds,
     required this.folderIds,
     required this.joinedFolderId,
     this.attach = const LayerAttachDrop(),
@@ -57,6 +62,15 @@ class LayerDropPlan {
 
   /// The cut's layers, bottom → top, after the move.
   final List<LayerId> order;
+
+  /// The rows that travelled — the whole run, whatever else of the stack
+  /// flowed around it: what the move is restated by in a linked cut
+  /// (`mirroredPlacementAfterMove`).
+  ///
+  /// ↩️Whoever landed a plan worked the run out again. A drag did it without
+  /// the selection it carried: of rows dragged together, the held one alone
+  /// moved in the linked cuts.
+  final Set<LayerId> movedIds;
 
   /// The moved rows whose parent changes, to the folder they land in (null
   /// = out of every folder). Empty when the drop only re-orders.
@@ -91,7 +105,10 @@ class LayerDropPlan {
 /// with them. That is the honest reading of a block move — the rows keep their
 /// relative order — and it can only happen when the selection has a hole in it
 /// (a filtered-out row), because a span is otherwise contiguous by
-/// construction.
+/// construction. It carries what it carries alone: a base in the span brings
+/// its whole group, a folder its subtree. ↩️A base between two selected rows
+/// went without the rows of its group past the span's end, which were left
+/// riding it from afar (2027-01-01).
 ({int start, int endExclusive})? layerDragRun(
   List<Layer> stack,
   LayerId movingId, {
@@ -101,22 +118,26 @@ class LayerDropPlan {
   if (own == null || alsoMoving.length <= 1 || !alsoMoving.contains(movingId)) {
     return own;
   }
-  var start = own.start;
-  var endExclusive = own.endExclusive;
-  for (final id in alsoMoving) {
-    final other = id == movingId ? null : _ownDragRun(stack, id);
-    if (other == null) {
-      continue;
+  var run = _spanning([for (final id in alsoMoving) ?_ownDragRun(stack, id)]);
+  while (true) {
+    final whole = _spanning([
+      for (var at = run.start; at < run.endExclusive; at += 1)
+        _carriedFrom(stack, at),
+    ]);
+    if (whole == run) {
+      return run;
     }
-    if (other.start < start) {
-      start = other.start;
-    }
-    if (other.endExclusive > endExclusive) {
-      endExclusive = other.endExclusive;
-    }
+    run = whole;
   }
-  return (start: start, endExclusive: endExclusive);
 }
+
+/// The one slice from the first of [runs] to the last.
+({int start, int endExclusive}) _spanning(
+  List<({int start, int endExclusive})> runs,
+) => (
+  start: runs.map((run) => run.start).reduce(math.min),
+  endExclusive: runs.map((run) => run.endExclusive).reduce(math.max),
+);
 
 /// The row selection a drag of [movingId] carries, as it lands in the
 /// place of a row of [landing] kind: only the rows that stand in that place
@@ -512,6 +533,9 @@ LayerDropPlan? _dropOnRowAt(
     stack: stack,
     movingId: movingId,
     insertAt: fromBelow ? targetIndex : targetIndex + 1,
+    // A group is in its base's folder: under the lowest row of a folder is
+    // the folder's edge, which [_joinedFolderId] reads as out of it.
+    forceJoinFolderId: target.folderId,
     forceMountBaseId: target.id,
     forceMountPlacement: fromBelow
         ? AttachedPlacement.below
@@ -559,8 +583,7 @@ LayerDropPlan? _joinRidersGroup(
   final baseId = rider.attachedToLayerId;
   final baseIndex = stack.indexWhere((layer) => layer.id == baseId);
   final moving = stack.byId(movingId)!;
-  final rides =
-      moving.attachedToLayerId ?? attachOrganizerBaseOf(moving, stack);
+  final rides = attachGroupBaseOf(moving, stack);
   // A dangling link names no group to join.
   if (baseIndex < 0 || rides == baseId) {
     return null;
@@ -570,6 +593,7 @@ LayerDropPlan? _joinRidersGroup(
     stack: stack,
     movingId: movingId,
     insertAt: above ? riderIndex + 1 : riderIndex,
+    forceJoinFolderId: rider.folderId,
     forceMountBaseId: baseId,
     forceMountPlacement: above
         ? AttachedPlacement.above
@@ -621,7 +645,8 @@ LayerDropPlan? resolveLayerDrop({
 
   /// R5 #15: the folder the run joins, overriding the gap's own answer.
   /// Only [resolveLayerDropOnRow] passes it — it is how "inside this
-  /// folder" gets said at all when the folder has no members to sit among.
+  /// folder" gets said at all when the folder has no members to sit among,
+  /// and that a rider is in the folder of the row it was let go on.
   LayerId? forceJoinFolderId,
 
   /// R5 #15: the base the run mounts on, for the same reason — a base with
@@ -669,6 +694,7 @@ LayerDropPlan? resolveLayerDrop({
   if (folderStructureProblem(placed) != null) return null;
   return LayerDropPlan(
     order: [for (final layer in placed) layer.id],
+    movedIds: lift.carriedIds,
     folderIds: folderIds,
     joinedFolderId: joinedFolderId,
     attach: attach,
@@ -895,18 +921,32 @@ LayerAttachDrop? _attachPlan(
   required AttachedPlacement forceMountPlacement,
 }) {
   final moving = lift.moving;
-  final ownBase =
-      moving.attachedToLayerId ?? attachOrganizerBaseOf(moving, lift.stack);
+  final ownBase = attachGroupBaseOf(moving, lift.stack);
   final keepsOwnGroup = ownBase != null && _slotKeepsGroup(lift, ownBase);
-  final target =
-      (keepsOwnGroup
-          ? null
-          : _slotInsideGroup(lift.rest, lift.restInsertAt, ownBase: ownBase)) ??
-      (forceMountBaseId == null
-          ? null
-          : (baseId: forceMountBaseId, placement: forceMountPlacement));
-  final mounts = target == null ? const <_Mount>[] : _mountsOn(lift, target);
-  if (mounts == null) return null;
+  final inside = keepsOwnGroup
+      ? null
+      : _slotInsideGroup(lift.rest, lift.restInsertAt, ownBase: ownBase);
+  final staying = _joiningWithTheirs(lift);
+  final joining = [
+    if (inside != null)
+      (target: inside, rows: _ofNoneOf(inside.baseId, lift, lift.carried))
+    else if (forceMountBaseId != null)
+      // Let go ON the base, what rides it already is asked with the rest: a
+      // conte's may not be let go on it ([ridesTheConte]), and the gap under
+      // the pointer takes it.
+      (
+        target: (baseId: forceMountBaseId, placement: forceMountPlacement),
+        rows: lift.carried,
+      )
+    else
+      ...staying,
+  ];
+  final mounts = <_Mount>[];
+  for (final (:target, :rows) in joining) {
+    final mounted = _mountsOn(lift, target, rows);
+    if (mounted == null) return null;
+    mounts.addAll(mounted);
+  }
   final detachIds = _detachIds(lift, mounts);
   // A row riding the conte is never let go (I-73-one-head-Q1,
   // [ridesTheConte]): a landing that would take one off it — out on its
@@ -919,8 +959,52 @@ LayerAttachDrop? _attachPlan(
   }
   return LayerAttachDrop(
     mounts: mounts,
-    sideChanges: keepsOwnGroup ? _sideChanges(lift, ownBase) : const [],
+    sideChanges: [
+      for (final (:target, rows: _) in staying)
+        for (final change in _sideChanges(lift, target))
+          if (mounts.every((mount) => mount.layerId != change.layerId)) change,
+    ],
     detachIds: detachIds,
+  );
+}
+
+/// Of a run put down where rows it carries stay in the group they ride, the
+/// rows that ride that base from then on: all of it between two rows of the
+/// group, and at the group's edge those as far out as the last that rides —
+/// a group is one run (R26 #36), and every carried row rides, whoever holds
+/// the run ([_ridersOf]).
+///
+/// ↩️The held row's group alone was asked, and the rows carried with it into
+/// the group rode nothing there: they stood in the midst of it, or between
+/// it and the one that had held them (2027-01-01).
+List<({_Target target, List<Layer> rows})> _joiningWithTheirs(_Lift lift) => [
+  for (final baseId in {for (final row in lift.carried) ?row.attachedToLayerId})
+    if (!lift.carriedIds.contains(baseId) && _slotKeepsGroup(lift, baseId))
+      if (_slotSideOfBase(lift.rest, lift.restInsertAt, baseId)
+          case final side?)
+        (
+          target: (baseId: baseId, placement: side),
+          rows: _ofNoneOf(baseId, lift, _rowsAsFarAsTheirs(lift, baseId)),
+        ),
+];
+
+/// Those of [rows] that are not of [baseId]'s group yet. One that is only
+/// moves: a mount picks synced or free afresh ([_joinRidersGroup]).
+List<Layer> _ofNoneOf(LayerId baseId, _Lift lift, List<Layer> rows) => [
+  for (final row in rows)
+    if (attachGroupBaseOf(row, lift.stack) != baseId) row,
+];
+
+List<Layer> _rowsAsFarAsTheirs(_Lift lift, LayerId baseId) {
+  final sides = _sidesOfSlot(
+    lift.rest,
+    lift.restInsertAt,
+    (row) => _groupBaseOfRow(lift.rest, row, ownBase: baseId) == baseId,
+  );
+  bool rides(Layer row) => row.attachedToLayerId == baseId;
+  return lift.carried.sublist(
+    sides.below ? 0 : lift.carried.indexWhere(rides),
+    sides.above ? null : lift.carried.lastIndexWhere(rides) + 1,
   );
 }
 
@@ -929,21 +1013,20 @@ LayerAttachDrop? _attachPlan(
 /// reads off the stack). Nothing else about the attachment moves.
 ///
 /// Every carried row that rides the base turns — the selection carried
-/// with the held row included ([LayerAttachDrop.sideChanges], F-322).
+/// with the held row included ([LayerAttachDrop.sideChanges], F-322), and
+/// what a folder holds, whether it rides itself or not. ↩️The held row had
+/// to ride: of a folder that files the base's rows and rides nothing itself
+/// (the conte's structure gives a cut such) the rows went under the base
+/// and said over it (01-01, 1.0.1 too).
 List<({LayerId layerId, AttachedPlacement placement})> _sideChanges(
   _Lift lift,
-  LayerId ownBase,
-) {
-  if (lift.moving.attachedToLayerId != ownBase) return const [];
-  final side = _slotSideOfBase(lift.rest, lift.restInsertAt, ownBase);
-  if (side == null) return const [];
-  return [
-    for (final layer in lift.carried)
-      if (layer.attachedToLayerId == ownBase &&
-          layer.attachedPlacement != side)
-        (layerId: layer.id, placement: side),
-  ];
-}
+  _Target target,
+) => [
+  for (final layer in lift.carried)
+    if (layer.attachedToLayerId == target.baseId &&
+        layer.attachedPlacement != target.placement)
+      (layerId: layer.id, placement: target.placement),
+];
 
 /// ⑦ (user, 2026-08-12): 「폴더도 드래그 드롭으로 어태치 장착 가능(동일
 /// 규칙). 불가능한 경우는 「어태치 폴더 안에 폴더」 구조뿐이고 그때는
@@ -984,24 +1067,24 @@ List<({LayerId layerId, AttachedPlacement placement})> _sideChanges(
 /// (CLAUDE.md 절대명령 2), which nobody asked for: the arm predates the
 /// selection carry (㊵) and meant 「a base that brings its riders」, which
 /// `carriesAttaches` already refuses.
-List<Layer> _ridersOf(_Lift lift) =>
-    lift.carried.where((layer) => !layer.kind.groupsLayers).toList();
+List<Layer> _ridersOf(List<Layer> carried) =>
+    carried.where((layer) => !layer.kind.groupsLayers).toList();
 
-/// The mounts onto [target], or null when the slice cannot join that group
-/// — letting it land there anyway would split a group that is unsplittable
-/// (R26 #36). The edges of the group are still open, so "next to it" stays
-/// reachable.
+/// The mounts of [rows], of the slice, onto [target], or null when they
+/// cannot join that group — letting them land there anyway would split a
+/// group that is unsplittable (R26 #36). The edges of the group are still
+/// open, so "next to it" stays reachable.
 ///
 /// ⛔What did NOT change with ⑦'s lift: every leaf must still be an attach
 /// of the SAME base — 「a레이어 어태치 안에 있는 모든거는 a에 대한
 /// 어태치여야해」. [canMountLayerOnBase] is where each rider answers for
 /// itself. No chaining: a row that carries attaches of its own is a base,
 /// and a base inside another group would make the relation chain.
-List<_Mount>? _mountsOn(_Lift lift, _Target target) {
+List<_Mount>? _mountsOn(_Lift lift, _Target target, List<Layer> rows) {
   final base = lift.stack.byId(target.baseId)!;
-  final riders = _ridersOf(lift);
+  final riders = _ridersOf(rows);
   final carriesAttaches = lift.stack.any(
-    (other) => lift.carriedIds.contains(other.attachedToLayerId),
+    (other) => rows.any((row) => row.id == other.attachedToLayerId),
   );
   if (carriesAttaches) {
     return null;
@@ -1018,15 +1101,18 @@ List<_Mount>? _mountsOn(_Lift lift, _Target target) {
     // drawing-kind rule applies」), and a folder is not riding as a picture
     // — it is naming its group. Forcing it through would mean loosening a
     // drawing rule to admit something that was never a drawing.
-    return canCarryAttachedLayers(base)
-        ? [
-            (
-              layerId: lift.moving.id,
-              baseId: target.baseId,
-              placement: target.placement,
-            ),
-          ]
-        : null;
+    if (rows.isNotEmpty && !canCarryAttachedLayers(base)) {
+      return null;
+    }
+    return [
+      for (final folder in rows)
+        if (rows.every((other) => other.id != folder.folderId))
+          (
+            layerId: folder.id,
+            baseId: target.baseId,
+            placement: target.placement,
+          ),
+    ];
   }
   if (riders.any((row) => !canMountLayerOnBase(row: row, base: base))) {
     return null;
@@ -1140,20 +1226,21 @@ int? detachLandingIndex(List<Layer> stack, LayerId layerId) {
 /// [ownBase] is the base of the row being DRAGGED: while its only attach row
 /// is off the list, the base row would otherwise stop reading as a base and
 /// a lone attach row could not be moved from above its base to below it.
+///
+/// A folder whose only row is off the list is the group's still where it
+/// stands among the rows of it ([attachGroupAround]), as the landing keeps
+/// it. ↩️It was no one's: a row let go ON the folder it is in was let go of
+/// its base there, in the midst of the group (2027-01-02, 1.0.1 too).
 LayerId? _groupBaseOfRow(List<Layer> stack, Layer row, {LayerId? ownBase}) {
-  final attached = row.attachedToLayerId;
-  if (attached != null) {
-    return attached;
-  }
-  final organizer = attachOrganizerBaseOf(row, stack);
-  if (organizer != null) {
-    return organizer;
+  final group = attachGroupBaseOf(row, stack);
+  if (group != null) {
+    return group;
   }
   if (row.id == ownBase ||
       stack.any((other) => other.attachedToLayerId == row.id)) {
     return row.id;
   }
-  return null;
+  return row.kind.groupsLayers ? attachGroupAround(row, stack)?.base : null;
 }
 
 /// The group the slot at [insertAt] sits STRICTLY INSIDE — both neighbours

@@ -164,7 +164,7 @@ void main() {
       ['one.wav'],
     );
 
-    session.mediaPool.deleteMediaFolder(a);
+    session.mediaPool.removeMedia(folders: {a});
     expect(folders(session), isEmpty);
     expect(files(session), ['two.wav<-']);
 

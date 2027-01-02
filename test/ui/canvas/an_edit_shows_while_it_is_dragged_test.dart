@@ -185,6 +185,8 @@ void main() {
             found = payload;
           case CompositeGroup(:final children):
             walk(children);
+          case CompositePassing(:final children):
+            walk(children);
           case CompositeAdjustment(:final children):
             walk(children);
           case CompositeBackdropBlend(:final children):

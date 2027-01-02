@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
-import 'package:anicel/src/models/attached_layer_resolve.dart';
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -21,6 +20,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/a_folder_made_by_hand.dart';
+import '../../helpers/attached_run.dart';
 import '../../helpers/room_for_the_pills.dart';
 
 /// 🗣️I-159 (유저 2026-11-04): 「아래/위의 어태치레이어 추가는 서있는걸
@@ -51,7 +51,7 @@ void main() {
   }
 
   List<Layer> groupOf(EditorSessionManager s, Layer base) =>
-      attachedGroupSlice(base.id, s.requireActiveCut.layers);
+      attachedRun(base.id, s.requireActiveCut.layers);
 
   String named(Layer base, int seat) => seat == 0
       ? base.name

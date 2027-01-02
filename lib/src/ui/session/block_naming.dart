@@ -1,4 +1,5 @@
 import '../../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
+import '../../models/cel_bank_lanes.dart' show laneExposesFrame;
 import '../../models/cut_id.dart';
 import '../../models/first_appearance_names.dart';
 import '../../models/frame_id.dart';
@@ -8,6 +9,8 @@ import '../../models/leading_zeros.dart';
 import '../../models/pill_subject.dart';
 import '../../models/timeline_coverage.dart' show authoredDrawingBlockAt;
 import '../../models/track_id.dart';
+import '../../services/project_lookup.dart'
+    show cutIdOfLayer, layerAnywhereOrNull;
 import '../text/place_lines.dart' show drawingPlaceLines;
 import 'active_cut_controllers.dart';
 import 'cut_verbs.dart';
@@ -333,7 +336,7 @@ class BlockNaming {
     final planned = <AutoNameRowPlan>[];
     final joinLines = <String>[];
     for (final bank in banks.values) {
-      final layer = _project.layerById(bank.first.layerId);
+      final layer = _row(bank.first.layerId);
       if (layer == null) {
         continue;
       }
@@ -353,22 +356,49 @@ class BlockNaming {
           framePlace: _project.framePlaceLabel,
         ),
       );
+      // Each row joins what its own blocks show: a cel joined goes from the
+      // bank with the last row that showed it, and another finds it no more.
+      // ↩️Every row was told every join, and where one held the cel alone
+      // the press threw and wrote nothing (상담 2027-01-01).
       for (final row in bank) {
-        planned.add((layerId: row.layerId, names: names, joins: joins));
+        planned.add((
+          layerId: row.layerId,
+          names: {
+            for (final MapEntry(key: cel, value: name) in names.entries)
+              if (!joins.containsKey(cel)) cel: name,
+          },
+          joins: {
+            for (final MapEntry(key: cel, value: onto) in joins.entries)
+              if (_shows(row.layerId, cel)) cel: onto,
+          },
+        ));
       }
     }
     return AutoNamePlan(rows: planned, joinLines: joinLines);
   }
 
+  /// The row [id] in the cut it is in: the track's band holds the conte of
+  /// every cut (I-73-cross-cut-sweep). ↩️Looked for in the cut stood in, a
+  /// press over another cut's named nothing, and said nothing (2027-01-01).
+  Layer? _row(LayerId id) =>
+      layerAnywhereOrNull(_project.repository.requireProject(), id);
+
+  bool _shows(LayerId row, FrameId cel) => switch (_row(row)) {
+    final layer? => laneExposesFrame(layer.timeline, cel),
+    null => false,
+  };
+
   /// The bank [layerId]'s cels live in: its link group's, else its own.
   Object _bankOf(LayerId layerId) {
-    final cutId = _project.activeCutId;
+    final project = _project.repository.requireProject();
+    final cutId = cutIdOfLayer(
+      project,
+      layerId,
+      standing: _project.activeCutId,
+    );
     final group = cutId == null
         ? null
-        : _project.repository.requireProject().linkRegistry.groupOf(
-            cutId: cutId,
-            layerId: layerId,
-          );
+        : project.linkRegistry.groupOf(cutId: cutId, layerId: layerId);
     return group?.id ?? layerId;
   }
 

@@ -53,9 +53,14 @@ sealed class SheetWindow {
   /// lands exactly where the sheet shows it.
   CanvasViewport inkViewport(CanvasViewport panelViewport);
 
-  /// [paper], an outline in the sheet's document space, in this window's
-  /// SURFACE pixels.
-  CanvasSelectionShape surfaceShapeOf(List<Offset> paper);
+  /// [paper], a point of the sheet's document space, in this window's
+  /// SURFACE pixels: the one map the window has.
+  CanvasPoint surfacePointOf(Offset paper);
+
+  /// The outline [paper] in this window's SURFACE pixels
+  /// ([surfacePointOf]).
+  CanvasSelectionShape surfaceShapeOf(List<Offset> paper) =>
+      CanvasSelectionShape([for (final point in paper) surfacePointOf(point)]);
 
   /// What of the paper this window takes — its rect, unless it shows less
   /// of it: a picture's slot, only where its canvas is. The windows
@@ -232,8 +237,8 @@ class SheetInkWindow extends SheetWindow {
   Rect get surfaceRect => placement.surfaceRect;
 
   @override
-  CanvasSelectionShape surfaceShapeOf(List<Offset> paper) =>
-      _outlineShape([for (final point in paper) placement.pixelOf(point)]);
+  CanvasPoint surfacePointOf(Offset paper) =>
+      _pointAt(placement.pixelOf(paper));
 
   @override
   CanvasSelectionRegion? get shows => refusal != null
@@ -359,12 +364,9 @@ class SheetPictureWindow extends SheetWindow {
   };
 
   @override
-  CanvasSelectionShape surfaceShapeOf(List<Offset> paper) {
-    final toArtwork = Matrix4.inverted(_artworkToPaper);
-    return _outlineShape([
-      for (final point in paper) MatrixUtils.transformPoint(toArtwork, point),
-    ]);
-  }
+  CanvasPoint surfacePointOf(Offset paper) => _pointAt(
+    MatrixUtils.transformPoint(Matrix4.inverted(_artworkToPaper), paper),
+  );
 
   /// Its [paperOutline], and nothing where that is no outline at all — a
   /// camera framing none of the canvas — or where the row's placement has
@@ -403,11 +405,7 @@ class SheetPictureWindow extends SheetWindow {
   }
 }
 
-/// [points] as the outline they make.
-CanvasSelectionShape _outlineShape(List<Offset> points) =>
-    CanvasSelectionShape([
-      for (final point in points) CanvasPoint(x: point.dx, y: point.dy),
-    ]);
+CanvasPoint _pointAt(Offset at) => CanvasPoint(x: at.dx, y: at.dy);
 
 /// Something over a window that takes the screen from it where it shows
 /// its own: its [rect] on the paper, and the shape it [takes] on a grid.
@@ -551,3 +549,14 @@ CanvasSelectionShape _surfaceShape(Rect rect) => CanvasSelectionShape.rect(
   right: rect.right,
   bottom: rect.bottom,
 );
+
+/// [paperView] — a sheet panel's view as it is KEPT, in the paper's pixels
+/// — as the sheet's own units read it: a unit is [paperScale] pixels of the
+/// paper (`SheetCanvasPanel.paperScale`).
+///
+/// The one way across, for the panel itself and for a host that reads the
+/// view it keeps (the conte's opening page).
+CanvasViewport sheetUnitsView(CanvasViewport paperView, double paperScale) =>
+    paperScale == 1
+    ? paperView
+    : paperView.copyWith(zoom: paperView.zoom * paperScale);

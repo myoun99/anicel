@@ -9,12 +9,14 @@ import '../models/app_camera_look_settings.dart';
 import '../models/brush_frame_cache_invalidation.dart';
 import '../models/brush_frame_key.dart';
 import '../models/cel_layers.dart';
+import '../models/cel_number_letters.dart' show celNumberReadsNow;
 import '../models/cel_pictures.dart' show celLayersOf, cutWithLayersHung;
 import '../models/conte_group.dart' show contePanelsOf, storyboardLayerForCut;
 import '../models/cut.dart';
 import '../models/cut_id.dart';
 import '../models/frame_id.dart';
 import '../models/layer.dart';
+import '../models/layer_effect.dart' show EffectKind;
 import '../models/layer_id.dart';
 import '../models/project_background.dart';
 import '../models/storyboard_coverage.dart';
@@ -177,7 +179,7 @@ typedef StoryboardThumbnails = ({
 /// shown, since 10-30).
 ///
 /// Invalidation: a structural signature (canvas size, duration, per-layer
-/// visibility/opacity/frames/EXPOSURES, camera track, layer transforms and
+/// home/visibility/opacity/frames/EXPOSURES, camera track, layer transforms and
 /// the cut fade — everything the camera-view render consumes) plus a
 /// per-cut edit generation bumped by the hub's brush-frame events (stroke
 /// commit / undo / redo). Camera work, transform-lane edits and exposure
@@ -225,6 +227,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     )?
     renderCel,
     Cut Function(Cut cut)? asPictured,
+    Object Function(Cut cut, LayerId row)? bankOf,
     ProjectBackground Function()? paper,
     ValueListenable<AppCameraLookSettings>? look,
     EditorCacheInvalidationHub? invalidationHub,
@@ -233,6 +236,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
        _renderCel = renderCel ?? _noCelRender,
        _originalSize = originalSize,
        _asPictured = asPictured ?? _asItIs,
+       _bankOf = bankOf ?? _itsOwn,
        _paper = paper ?? _defaultPaper,
        _look = look,
        _hub = invalidationHub {
@@ -266,6 +270,19 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   final Cut Function(Cut cut) _asPictured;
 
   static Cut _asItIs(Cut cut) => cut;
+
+  /// Whose pictures a row's cels show — the session's: its link group's, or
+  /// its own (`RenderCaches.pictureBankOf`). Every picture here is made
+  /// of it ([_signatureFor], [_celPicture]): two rows that part keep the ids
+  /// of their cels, so one linked again, or parted again by an undo, shows
+  /// other pictures under the ids it had — with no stroke drawn for a count
+  /// of edits to move. ↩️A cut linked again kept the small picture it had,
+  /// on the strip, on the paper and in a big row, till something was drawn
+  /// in it (검증/메인PC 2027-01-01). Its own for a store no links stand
+  /// behind: a test's.
+  final Object Function(Cut cut, LayerId row) _bankOf;
+
+  static Object _itsOwn(Cut cut, LayerId row) => row;
 
   /// The paper every picture here is drawn on, as the canvas shows it —
   /// the session's: the one a frame's page is laid with
@@ -541,6 +558,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
         ? CelLayers(nodes: [CelLayer(number: cel.pictureId.number)])
         : celLayersOf(cut, cel.layerId, held);
     final madeOf = (
+      _bankOf(cut, cel.layerId),
       _laidDigest(layers),
       [
         for (final layer in layers.layers)
@@ -673,11 +691,13 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
 
   /// What every panel's picture of [pictured] is made of: the cut
   /// ([_signatureFor]) on the paper it is drawn on ([_paper]), landing as
-  /// the screen's look says ([_look]).
+  /// the screen's look says ([_look]), its numbers in the notation picked
+  /// now.
   Object _madeOf(Cut pictured) => (
     _signatureFor(pictured),
     _paper(),
     _look?.value.landing,
+    celNumberReadsNow(),
   );
 
   String _signatureFor(Cut cut) {
@@ -687,7 +707,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
       generation,
       () {
         _spelled += 1;
-        return _spelledSignature(cut, generation);
+        return _spelledSignature(cut, generation, _bankOf);
       },
     );
   }
@@ -708,7 +728,11 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
 /// them: a panel's frame is its KEY. ↩️The frame was spelled in here too
 /// (since the key took it, 3e46410fa), which made the same cut a string
 /// per panel.
-String _spelledSignature(Cut cut, int generation) {
+String _spelledSignature(
+  Cut cut,
+  int generation,
+  Object Function(Cut cut, LayerId row) bankOf,
+) {
   final buffer = StringBuffer()
     ..write(cut.canvasSize.width)
     ..write('x')
@@ -723,50 +747,87 @@ String _spelledSignature(Cut cut, int generation) {
     // never bake into the thumbnail's composite.
     ..write('#cam')
     ..write(cut.camera.track.hashCode);
+  final numbered = cut.layers.any(
+    (row) => row.effects.any((fx) => fx.kind == EffectKind.celNumber),
+  );
   for (final layer in cut.layers) {
-    buffer
-      ..write('|')
-      ..write(layer.id.value)
-      ..write(':')
-      ..write(layer.isVisible)
-      ..write(':')
-      ..write(layer.opacity)
-      ..write(':')
-      ..write(layer.frames.length)
-      ..write(':')
-      ..write(layer.frames.isEmpty ? '' : layer.frames.first.id.value)
-      // Layer transforms apply at composite time — lane edits must
-      // re-render (was signature-blind — R4-⑩).
-      ..write(':')
-      ..write(layer.transformTrack.hashCode)
-      // Same rule for the blend, the R6 effect chain, the colour a row
-      // shows in, its clip and the folder it stands in: each changes the
-      // composited pixels and nothing else in this signature would move.
-      // ↩️The clip and the folder were not told: a row clipped, or put in
-      // a hidden folder, left its cut's panels as they stood.
-      ..write(':')
-      ..write(layer.blendMode.name)
-      ..write(':')
-      ..write(Object.hashAll(layer.effects))
-      ..write(':')
-      ..write(layer.layerColor.hashCode)
-      ..write(':')
-      ..write(layer.clipsToBelow)
-      ..write(':')
-      ..write(layer.folderId?.value ?? '')
-      // Which frame is EXPOSED at the thumbnail index is timeline data;
-      // exposure-only edits used to leave a stale thumb (documented gap,
-      // now closed). Deterministic fold over the entries — Map itself
-      // hashes by identity.
-      ..write(':')
-      ..write(_timelineDigest(layer))
-      // And what stands inside its cels, by the law of a cel's own picture
-      // ([_laidDigest]).
-      ..write(':')
-      ..write(_celsDigest(layer));
+    _spellRow(
+      buffer,
+      layer,
+      bank: bankOf(cut, layer.id),
+      numbered: numbered,
+    );
   }
   return buffer.toString();
 }
+
+/// What [layer] is of its cut's picture ([_spelledSignature]), written on
+/// [into] — whose its pictures are ([bank]), and what its numbers say too,
+/// where the cut writes any ([numbered]).
+void _spellRow(
+  StringBuffer into,
+  Layer layer, {
+  required Object bank,
+  required bool numbered,
+}) {
+  into
+    ..write('|')
+    ..write(layer.id.value)
+    ..write(':')
+    ..write(bank)
+    ..write(':')
+    ..write(layer.isVisible)
+    ..write(':')
+    ..write(layer.opacity)
+    ..write(':')
+    ..write(layer.frames.length)
+    ..write(':')
+    ..write(layer.frames.isEmpty ? '' : layer.frames.first.id.value)
+    // Layer transforms apply at composite time — lane edits must
+    // re-render (was signature-blind — R4-⑩).
+    ..write(':')
+    ..write(layer.transformTrack.hashCode)
+    // Same rule for the blend, the R6 effect chain, the colour a row
+    // shows in, its clip and the folder it stands in: each changes the
+    // composited pixels and nothing else in this signature would move.
+    // ↩️The clip and the folder were not told: a row clipped, or put in
+    // a hidden folder, left its cut's panels as they stood.
+    ..write(':')
+    ..write(layer.blendMode.name)
+    ..write(':')
+    ..write(Object.hashAll(layer.effects))
+    ..write(':')
+    ..write(layer.layerColor.hashCode)
+    ..write(':')
+    ..write(layer.clipsToBelow)
+    ..write(':')
+    ..write(layer.folderId?.value ?? '')
+    // Which frame is EXPOSED at the thumbnail index is timeline data;
+    // exposure-only edits used to leave a stale thumb (documented gap,
+    // now closed). Deterministic fold over the entries — Map itself
+    // hashes by identity.
+    ..write(':')
+    ..write(_timelineDigest(layer))
+    // And what stands inside its cels, by the law of a cel's own picture
+    // ([_laidDigest]).
+    ..write(':')
+    ..write(_celsDigest(layer))
+    ..write(':')
+    ..write(numbered ? _numbersDigest(layer) : 0);
+}
+
+/// What a cel number writes over [layer]'s cels (`celNumberWriting`): the
+/// row's name, each cel's and the mark round it, and which of its bank the
+/// rows linked with it show — asked only in a cut where one is written.
+/// ↩️None was told: a cel given another name left its cut's panels wearing
+/// the one it had (F-781).
+int _numbersDigest(Layer layer) => Object.hash(
+  layer.name,
+  Object.hashAll([
+    for (final cel in layer.frames) (cel.celNumber, cel.headMark),
+  ]),
+  Object.hashAllUnordered(layer.celsShownBeside),
+);
 
 /// What the cels of [layer] show of the layers inside them — 0 where each
 /// holds the one it was born with.

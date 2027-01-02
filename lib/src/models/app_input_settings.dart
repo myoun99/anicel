@@ -35,7 +35,8 @@ class AppInputSettings {
   const AppInputSettings({
     this.tabletService = TabletService.standard,
     this.pressureCurve = BrushPressureCurve.linear,
-    this.curvesFastStrokes = false,
+    this.curvesFastStrokes = true,
+    this.curvesFingerStarts,
     this.penByItsReports = false,
     this.canvasRightClick = const CanvasPointerMapping(
       action: CanvasPointerAction.eyedropper,
@@ -48,6 +49,7 @@ class AppInputSettings {
     this.touchDragTwoFingers = CanvasTouchDragAction.navigate,
     this.touchDragThreeFingers = CanvasTouchDragAction.brushSize,
     this.extraFingerModifier = true,
+    this.fingersDecideAfter = 0.4,
     this.strokeFingerModifier = false,
     this.flipHaptics = true,
     this.autoCreateFrameOnDraw = false,
@@ -80,6 +82,16 @@ class AppInputSettings {
   /// The +1-finger modifier globally (PEN-7b): ON by default; OFF for
   /// users who dislike late fingers changing a locked gesture at all.
   final bool extraFingerModifier;
+
+  /// How long, in seconds, the fingers down on a canvas rest before they are
+  /// DECIDED — the gesture is theirs, and a finger laid after is its
+  /// modifier, though none of them has moved yet. Nothing: only a move
+  /// decides, however long they rest.
+  ///
+  /// 🗣️F-769 (유저 2027-01-01): 「손 하나 터치한채로 시간지나면 손 하나의
+  /// 동작으로 진입한다 이런거. 두손가락 닿은채든 뭐든? 규칙통일해서 … 이
+  /// 확정 제한시간은 설정에 옵션으로」.
+  final double fingersDecideAfter;
 
   /// A finger resting on the glass while a stroke is drawn is the STROKE'S
   /// Shift — its 45° lock (I-61), for as long as it rests there.
@@ -272,10 +284,13 @@ class AppInputSettings {
   /// `AppInputSettings()`.
   ///
   /// The corpus was written, too, while the drawing tools wore the tip's
-  /// outline and nothing else (I-54 came later), so it starts from that.
+  /// outline and nothing else (I-54 came later), so it starts from that —
+  /// and while a line went straight from a point to the next (F-749 came
+  /// later): what it asks is where a line's dabs stand between two points.
   static const AppInputSettings testCorpusBaseline = AppInputSettings(
     touchDragOneFinger: CanvasTouchDragAction.draw,
     drawingCursor: DrawingCursor.brush,
+    curvesFastStrokes: false,
   );
 
   /// The canvas mapping for the RIGHT-CLICK bit (PEN-7a): pen side/
@@ -309,16 +324,48 @@ class AppInputSettings {
   /// ↩️It was one exponent — output = input^gamma — on a soft↔hard bar.
   final BrushPressureCurve pressureCurve;
 
-  /// Whether a stroke's line is curved the way the hand turns where its
-  /// points stand far apart (`StrokeBends`), read as each stroke begins.
+  /// Whether a stroke's line is curved through the pen's points as Clip
+  /// Studio curves it (`StrokeCurve`) or goes straight from each to the next,
+  /// read as each stroke begins.
   ///
-  /// 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」, 「기본끔」 — chosen by
-  /// drawing with it and without, off a switch in the debug window that the
-  /// next launch forgot.
+  /// 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」. On as it comes —
+  /// F-749-Q2 (유저 2026-12-31): 「처음부터 켜두자」, shown the same points
+  /// drawn here and in Clip Studio. ↩️「기본끔」 till then.
   ///
   /// ⛔NOT the stabilizer: that one steadies a hand that trembles, a brush's
   /// own (`BrushCorrection`); this moves no point the pen gave.
   final bool curvesFastStrokes;
+
+  /// Whether the start of a finger's stroke is laid along an arc in place of
+  /// the samples the device gives there (`_Landing`), as somebody chose it —
+  /// null till they do, and the device's own answer then
+  /// ([curvesFingerStartsHere]).
+  ///
+  /// 🗣️유저 2026-12-31 (card the-fingers-opening-is-a-choice): 「이걸
+  /// 적용하는걸 옵션으로 두고싶어. 지금 적용대상만 기본켬이고 그 외는 끔.
+  /// 끔이면 이런 보정코드 없이 클린하게 되는게 목표. 즉 전처럼 직선되버리는
+  /// 코드」.
+  ///
+  /// ⚠️Only a choice is kept: a settings file that came from another device
+  /// brings that one's no further.
+  final bool? curvesFingerStarts;
+
+  /// Where they are curved till somebody chooses: on iOS.
+  ///
+  /// 🗣️★THE ONE PLACE THE LAW DIVIDES BY DEVICE (유저 2026-12-03, F-611-Q2
+  /// 「아이폰·아이패드 손가락만」: 「대가가 크고 대상이 좁은데 비해 손해보는
+  /// 대상이 너무 많음. 아이폰의 결함이니 ios에만 적용」). The arc holds the
+  /// line back at every stroke's start, and a platform whose samples are the
+  /// hand's from the press on would pay that for a shape it already has.
+  /// ⛔Against 「전플랫폼 최대한 통일」 (유저 2026-11-24) by the user's own
+  /// word: the arc and its laying are one code, and only who gets it unasked
+  /// is said here.
+  static bool get curvesFingerStartsHere =>
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// Whether they are: as chosen, or as this device has it.
+  bool get fingerStartsAreCurved =>
+      curvesFingerStarts ?? curvesFingerStartsHere;
 
   /// Whether a pen's line goes by its tablet's own reports, where its driver
   /// says the pen some reports late (native/pen own_reports.rs) — where there
@@ -392,6 +439,7 @@ class AppInputSettings {
     TabletService? tabletService,
     BrushPressureCurve? pressureCurve,
     bool? curvesFastStrokes,
+    bool? curvesFingerStarts,
     bool? penByItsReports,
     CanvasPointerMapping? canvasRightClick,
     CanvasPointerMapping? canvasWheelClick,
@@ -400,6 +448,7 @@ class AppInputSettings {
     CanvasTouchDragAction? touchDragTwoFingers,
     CanvasTouchDragAction? touchDragThreeFingers,
     bool? extraFingerModifier,
+    double? fingersDecideAfter,
     bool? strokeFingerModifier,
     bool? flipHaptics,
     bool? autoCreateFrameOnDraw,
@@ -417,6 +466,7 @@ class AppInputSettings {
     tabletService: tabletService ?? this.tabletService,
     pressureCurve: pressureCurve ?? this.pressureCurve,
     curvesFastStrokes: curvesFastStrokes ?? this.curvesFastStrokes,
+    curvesFingerStarts: curvesFingerStarts ?? this.curvesFingerStarts,
     penByItsReports: penByItsReports ?? this.penByItsReports,
     canvasRightClick: canvasRightClick ?? this.canvasRightClick,
     canvasWheelClick: canvasWheelClick ?? this.canvasWheelClick,
@@ -425,6 +475,7 @@ class AppInputSettings {
     touchDragTwoFingers: touchDragTwoFingers ?? this.touchDragTwoFingers,
     touchDragThreeFingers: touchDragThreeFingers ?? this.touchDragThreeFingers,
     extraFingerModifier: extraFingerModifier ?? this.extraFingerModifier,
+    fingersDecideAfter: fingersDecideAfter ?? this.fingersDecideAfter,
     strokeFingerModifier: strokeFingerModifier ?? this.strokeFingerModifier,
     flipHaptics: flipHaptics ?? this.flipHaptics,
     autoCreateFrameOnDraw: autoCreateFrameOnDraw ?? this.autoCreateFrameOnDraw,
@@ -451,6 +502,7 @@ class AppInputSettings {
     'tabletService': tabletService.name,
     'pressureCurve': pressureCurve.toJson(),
     'curvesFastStrokes': curvesFastStrokes,
+    'curvesFingerStarts': curvesFingerStarts,
     'penByItsReports': penByItsReports,
     'canvasRightClick': canvasRightClick.toJson(),
     'canvasWheelClick': canvasWheelClick.toJson(),
@@ -459,6 +511,7 @@ class AppInputSettings {
     'touchDragTwoFingers': touchDragTwoFingers.name,
     'touchDragThreeFingers': touchDragThreeFingers.name,
     'extraFingerModifier': extraFingerModifier,
+    'fingersDecideAfter': fingersDecideAfter,
     'strokeFingerModifier': strokeFingerModifier,
     'flipHaptics': flipHaptics,
     'autoCreateFrameOnDraw': autoCreateFrameOnDraw,
@@ -495,7 +548,8 @@ class AppInputSettings {
     pressureCurve: json['pressureCurve'] == null
         ? BrushPressureCurve.linear
         : BrushPressureCurve.fromJson(json['pressureCurve']),
-    curvesFastStrokes: json['curvesFastStrokes'] as bool? ?? false,
+    curvesFastStrokes: json['curvesFastStrokes'] as bool? ?? true,
+    curvesFingerStarts: json['curvesFingerStarts'] as bool?,
     penByItsReports: json['penByItsReports'] as bool? ?? false,
     canvasRightClick: CanvasPointerMapping.fromJson(
       json['canvasRightClick'],
@@ -522,6 +576,7 @@ class AppInputSettings {
             .asNameMap()[json['touchDragThreeFingers']] ??
         CanvasTouchDragAction.brushSize,
     extraFingerModifier: json['extraFingerModifier'] as bool? ?? true,
+    fingersDecideAfter: (json['fingersDecideAfter'] as num?)?.toDouble() ?? 0.4,
     strokeFingerModifier: json['strokeFingerModifier'] as bool? ?? false,
     flipHaptics: json['flipHaptics'] as bool? ?? true,
     autoCreateFrameOnDraw: json['autoCreateFrameOnDraw'] as bool? ?? false,
@@ -553,6 +608,7 @@ class AppInputSettings {
       other.tabletService == tabletService &&
       other.pressureCurve == pressureCurve &&
       other.curvesFastStrokes == curvesFastStrokes &&
+      other.curvesFingerStarts == curvesFingerStarts &&
       other.penByItsReports == penByItsReports &&
       other.canvasRightClick == canvasRightClick &&
       other.canvasWheelClick == canvasWheelClick &&
@@ -561,6 +617,7 @@ class AppInputSettings {
       other.touchDragTwoFingers == touchDragTwoFingers &&
       other.touchDragThreeFingers == touchDragThreeFingers &&
       other.extraFingerModifier == extraFingerModifier &&
+      other.fingersDecideAfter == fingersDecideAfter &&
       other.strokeFingerModifier == strokeFingerModifier &&
       other.flipHaptics == flipHaptics &&
       other.autoCreateFrameOnDraw == autoCreateFrameOnDraw &&
@@ -580,6 +637,7 @@ class AppInputSettings {
     tabletService,
     pressureCurve,
     curvesFastStrokes,
+    curvesFingerStarts,
     penByItsReports,
     canvasRightClick,
     canvasWheelClick,
@@ -588,6 +646,7 @@ class AppInputSettings {
     touchDragTwoFingers,
     touchDragThreeFingers,
     extraFingerModifier,
+    fingersDecideAfter,
     strokeFingerModifier,
     flipHaptics,
     autoCreateFrameOnDraw,

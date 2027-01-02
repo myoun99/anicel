@@ -88,9 +88,12 @@ void main() {
     expect(said(rowOf(two)), 'A passThrough[1, 2 0.5 multiply]');
   });
 
-  test('the row lays them as one picture where it has a strength or a blend',
-      () {
-    expect(said(rowOf(two, opacity: 0.5)), 'A 0.5[1, 2 0.5 multiply]');
+  test('the row passes them through at a strength too, and lays them as one '
+      'picture where it has a blend', () {
+    expect(
+      said(rowOf(two, opacity: 0.5)),
+      'A 0.5 passThrough[1, 2 0.5 multiply]',
+    );
     expect(
       said(rowOf(two, blend: multiply)),
       'A multiply[1, 2 0.5 multiply]',
@@ -108,12 +111,17 @@ void main() {
           laying: lay(blend: through),
         ),
         CelFolder(nodes: const [CelLayer(number: 3)], laying: lay()),
+        CelFolder(
+          nodes: const [CelLayer(number: 5)],
+          laying: lay(opacity: 0.5, blend: through),
+        ),
         CelLayer(number: 4, laying: lay(visible: false)),
       ],
     );
     expect(
       said(rowOf(layers)),
-      'A passThrough[folder passThrough[1, 2 clipped], folder[3], 4 hidden]',
+      'A passThrough[folder passThrough[1, 2 clipped], folder[3], '
+          'folder 0.5 passThrough[5], 4 hidden]',
     );
   });
 
@@ -123,7 +131,7 @@ void main() {
         CelLayers(nodes: two.nodes, laying: laying);
     expect(
       said(rowOf(held(lay(opacity: 0.5)))),
-      'A passThrough[A 0.5[1, 2 0.5 multiply]]',
+      'A passThrough[A 0.5 passThrough[1, 2 0.5 multiply]]',
     );
     expect(
       said(rowOf(held(lay(visible: false)))),

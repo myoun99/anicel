@@ -128,7 +128,10 @@ int? endWhatThisStartsWithIt() {
 
 /// Lowers this process to Idle, and with it everything it starts from here
 /// on: Windows gives an Idle parent's class to its children. Off Windows it
-/// lowers nothing. Whether it runs at Idle now.
+/// lowers nothing. Whether it runs at Idle now — or, where a land that holds
+/// its turn started it ([kLandsTurn]), one class up: 🗣️유저 2027-01-01
+/// (bundles-leave-by-the-clock-Q1 「착지만 한 단계 올리고」), and
+/// tool/at_idle.sh has what was measured. ⚠️Those are the two places.
 ///
 /// 🗣️유저 2026-09-24 「PC 굳히지 말 것」: every suite a tool of ours starts
 /// runs at Idle, whoever started the tool. ↩️Each asked for itself, and
@@ -139,8 +142,45 @@ int? endWhatThisStartsWithIt() {
 /// started for one call.
 bool runAtIdle() {
   if (!Platform.isWindows) return false;
-  _setPriorityClass(_thisProcess, _idleClass);
-  return _priorityClass(_thisProcess) == _idleClass;
+  final wanted = classFor(Platform.environment);
+  _setPriorityClass(_thisProcess, wanted);
+  return _priorityClass(_thisProcess) == wanted;
+}
+
+/// The variable a land hands what it runs while it holds its turn
+/// (`land_turn`, tool/lane.sh).
+const kLandsTurn = 'LANE_LAND_TURN';
+
+/// The priority class a tool of ours takes in [environment] ([runAtIdle]).
+int classFor(Map<String, String> environment) =>
+    (environment[kLandsTurn] ?? '').isEmpty ? _idleClass : _belowNormalClass;
+
+/// The GB free on the drive that holds [folder], to this user — or null
+/// where it cannot be told, off Windows among them.
+double? freeDiskGb(String folder) {
+  if (!Platform.isWindows) return null;
+  final path = folder.toNativeUtf16();
+  final free = calloc<Uint64>();
+  try {
+    return _freeOnDrive(path, free, nullptr, nullptr) == 0
+        ? null
+        : free.value / (1 << 30);
+  } finally {
+    calloc.free(path);
+    calloc.free(free);
+  }
+}
+
+/// The real memory free now, in MB — or null where it cannot be told, off
+/// Windows among them.
+int? freeMemoryMb() {
+  if (!Platform.isWindows) return null;
+  final now = calloc<_MemoryNow>()..ref.size = sizeOf<_MemoryNow>();
+  try {
+    return _memoryNow(now) == 0 ? null : now.ref.free ~/ (1 << 20);
+  } finally {
+    calloc.free(now);
+  }
 }
 
 /// One process of the machine, as [readProcessTable] found it: what it has
@@ -643,6 +683,7 @@ const _invalidHandle = -1;
 const _queryLimited = 0x1000;
 const _thisProcess = -1;
 const _idleClass = 0x40;
+const _belowNormalClass = 0x4000;
 const _extendedLimitInformation = 9;
 const _killOnJobClose = 0x2000;
 const _synchronize = 0x100000;
@@ -718,6 +759,20 @@ final class _MemoryCounters extends Struct {
   external int peakCommitted;
 }
 
+/// `MEMORYSTATUSEX`.
+final class _MemoryNow extends Struct {
+  @Uint32()
+  external int size;
+  @Uint32()
+  external int load;
+  @Uint64()
+  external int whole;
+  @Uint64()
+  external int free;
+  @Array(5)
+  external Array<Uint64> pagesAndAddresses;
+}
+
 typedef _WalkNative = Int32 Function(IntPtr, Pointer<_ProcessEntry>);
 typedef _WalkDart = int Function(int, Pointer<_ProcessEntry>);
 typedef _TimesNative =
@@ -753,6 +808,21 @@ final _openProcess = _kernel32
       IntPtr Function(Uint32, Int32, Uint32),
       int Function(int, int, int)
     >('OpenProcess');
+final _freeOnDrive = _kernel32
+    .lookupFunction<
+      Int32 Function(
+        Pointer<Utf16>,
+        Pointer<Uint64>,
+        Pointer<Uint64>,
+        Pointer<Uint64>,
+      ),
+      int Function(
+        Pointer<Utf16>,
+        Pointer<Uint64>,
+        Pointer<Uint64>,
+        Pointer<Uint64>,
+      )
+    >('GetDiskFreeSpaceExW');
 final _closeHandle = _kernel32
     .lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
 final _memoryInfo = _kernel32
@@ -760,6 +830,11 @@ final _memoryInfo = _kernel32
       Int32 Function(IntPtr, Pointer<_MemoryCounters>, Uint32),
       int Function(int, Pointer<_MemoryCounters>, int)
     >('K32GetProcessMemoryInfo');
+final _memoryNow = _kernel32
+    .lookupFunction<
+      Int32 Function(Pointer<_MemoryNow>),
+      int Function(Pointer<_MemoryNow>)
+    >('GlobalMemoryStatusEx');
 final _systemTimes = _kernel32
     .lookupFunction<
       Int32 Function(Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>),

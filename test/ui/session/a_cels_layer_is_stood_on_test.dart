@@ -13,6 +13,8 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/track_conte_row.dart' show trackConteRowId;
+import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/services/canvas_color_sampler.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/services/playback/playback_scope.dart';
@@ -20,6 +22,10 @@ import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/editing_canvas.dart';
 import 'package:anicel/src/ui/session/standing_cel_layers.dart';
+import 'package:anicel/src/ui/storyboard_layer_policy.dart'
+    show storyboardLayerForCut;
+import 'package:anicel/src/ui/timeline/session_lane_callbacks.dart'
+    show sessionCellFramePress, sessionCutFramePress;
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_session_of_painted_rows.dart';
@@ -74,14 +80,20 @@ void main() {
     layers: CelLayers(nodes: nodes),
   );
 
-  /// [cels] on [row] beside what it holds, each a frame long at its key.
+  /// [cels] on [row] beside what it holds, each a frame long at its key —
+  /// and in place of a block that lies there, as a conte row is born with one.
   void hang(EditorSessionManager s, LayerId row, Map<int, Frame> cels) {
     final held = s.requireActiveCut.layers.byId(row)!;
     s.repository.replaceLayer(
       layer: held.copyWith(
         frames: [...held.frames, ...cels.values],
         timeline: {
-          ...held.timeline,
+          for (final MapEntry(key: start, value: block)
+              in held.timeline.entries)
+            if (!cels.keys.any(
+              (at) => at >= start && at < start + (block.length ?? 1),
+            ))
+              start: block,
           for (final MapEntry(key: at, value: cel) in cels.entries)
             at: TimelineExposure.drawing(cel.id, length: 1),
         },
@@ -178,6 +190,137 @@ void main() {
     expect(drawnInto(s), PictureId.at(const FrameId('gone to'), 5));
     s.selectFrameIndex(10);
     expect(drawnInto(s), PictureId.at(const FrameId('gone over'), 3));
+  });
+
+  // 검증/서피스 2027-01-01, pressed in the app: a press on a cell names its
+  // frame first, and its row after.
+  group('🚨nor is the one the row being left shows at the frame pressed', () {
+    /// On the lines of `here`, with `gone over` at 12 on its row and `gone
+    /// to` there on [to], its lines under what the one gone over holds.
+    ({EditorSessionManager s, LayerId row}) onTheLines(
+      LayerId Function(EditorSessionManager s) to,
+    ) {
+      final (:s, :row) = stood([layer(1)]);
+      hang(s, row, {
+        10: cel('here', [named(1, 'paint'), named(2, 'lines')]),
+        12: cel('gone over', [named(3, 'sky')]),
+      });
+      hang(s, to(s), {
+        12: cel('gone to', [named(5, 'lines'), named(7, 'sky')]),
+      });
+      s
+        ..selectLayer(row)
+        ..selectFrameIndex(10);
+      expect(drawnInto(s), PictureId.at(const FrameId('here'), 2));
+      return (s: s, row: row);
+    }
+
+    test('on a cell of another row', () {
+      late final LayerId other;
+      final (:s, row: _) = onTheLines((s) {
+        s.layerStack.addLayerOfKind(LayerKind.animation);
+        return other = s.activeLayer!.id;
+      });
+      sessionCellFramePress(s)(12);
+      s.standOnRow(LayerRowAddress(other));
+      expect(drawnInto(s), PictureId.at(const FrameId('gone to'), 5));
+    });
+
+    // Its stand seats the timeline's row after the frame.
+    for (final (:by, :stand)
+        in <
+          ({
+            String by,
+            void Function(EditorSessionManager s, LayerRowAddress conte) stand,
+          })
+        >[
+          (
+            by: 'a cell',
+            stand: (s, conte) => s.standing.standInStoryboard(() {
+              s.selectRow(conte);
+              s.selectGlobalFrame(12);
+            }),
+          ),
+          (
+            by: 'the verb',
+            stand: (s, conte) => s.standOnRow(
+              conte,
+              panel: WorkingPanel.storyboard,
+              globalFrameIndex: 12,
+            ),
+          ),
+        ]) {
+      test('on the storyboard\'s conte row, by $by', () {
+        late final LayerId conte;
+        final (:s, row: _) = onTheLines((s) {
+          s.layerStack.addLayerOfKind(LayerKind.storyboard);
+          return conte = storyboardLayerForCut(s.requireActiveCut)!.id;
+        });
+        stand(s, LayerRowAddress(trackConteRowId(s.selectedTrackId)));
+        expect(
+          (s.activeLayerId, s.currentFrameIndex),
+          (conte, 12),
+          reason: '⛔premise',
+        );
+        expect(drawnInto(s), PictureId.at(const FrameId('gone to'), 5));
+      });
+    }
+  });
+
+  // A row stood on already says nothing as it is stood on again.
+  for (final conte in [false, true]) {
+    test('🚨and the one pressed on the row stood on is come to, on the '
+        '${conte ? 'storyboard' : 'timeline'}', () {
+      final (:s, row: cels) = stood([layer(1)]);
+      if (conte) {
+        s.layerStack.addLayerOfKind(LayerKind.storyboard);
+      }
+      final row = conte
+          ? storyboardLayerForCut(s.requireActiveCut)!.id
+          : cels;
+      hang(s, row, {
+        10: cel('here', [named(1, 'paint'), named(2, 'lines')]),
+        12: cel('pressed', [named(3, 'sky')]),
+        14: cel('the next', [named(5, 'sky'), named(7, 'lines')]),
+      });
+      s
+        ..selectLayer(row)
+        ..selectFrameIndex(10);
+      expect(drawnInto(s), PictureId.at(const FrameId('here'), 2));
+      if (conte) {
+        s.standing.standInStoryboard(() {
+          s.selectRow(LayerRowAddress(trackConteRowId(s.selectedTrackId)));
+          s.selectGlobalFrame(12);
+        });
+      } else {
+        sessionCellFramePress(s)(12);
+        s.standOnRow(LayerRowAddress(row));
+      }
+      expect((s.activeLayerId, s.currentFrameIndex), (row, 12));
+      s.selectFrameIndex(14);
+      expect(drawnInto(s), PictureId.at(const FrameId('the next'), 5));
+    });
+  }
+
+  // The ruler, and the label after it: two presses, and the hand stood there.
+  test('a frame gone to by its ruler is come to, whatever row is pressed '
+      'next', () {
+    final (:s, :row) = stood([layer(1)]);
+    hang(s, row, {
+      10: cel('here', [named(1, 'paint'), named(2, 'lines')]),
+      12: cel('come to', [named(3, 'sky')]),
+    });
+    s.layerStack.addLayerOfKind(LayerKind.animation);
+    final other = s.activeLayer!.id;
+    hang(s, other, {
+      12: cel('gone to', [named(5, 'sky'), named(7, 'lines')]),
+    });
+    s
+      ..selectLayer(row)
+      ..selectFrameIndex(10);
+    sessionCutFramePress(s)(12);
+    s.standOnRow(LayerRowAddress(other));
+    expect(drawnInto(s), PictureId.at(const FrameId('gone to'), 5));
   });
 
   test('🚨nor is one after a way within the way: the outer one is not over '

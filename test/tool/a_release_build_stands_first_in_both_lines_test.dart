@@ -88,6 +88,8 @@ void main() {
       longest: null,
       takesWhatIsLeft: true,
       first: first,
+      last: false,
+      analyzes: false,
     );
     final full = [
       run('1.ticket', suites: 6, files: 300),

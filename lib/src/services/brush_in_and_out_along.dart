@@ -4,6 +4,7 @@ import '../core/neighbour_pairs.dart';
 import '../models/brush_dab.dart';
 import '../models/brush_in_and_out.dart';
 import '../models/canvas_point.dart';
+import 'takes_back.dart';
 
 /// One line's 入り抜き ([BrushInAndOut]) as it is laid: how far the line
 /// has come, and so how thin and faint each dab laid on the way is.
@@ -23,6 +24,14 @@ class BrushInAndOutAlong {
 
   CanvasPoint _at;
   double _travelled = 0;
+
+  TakesBack mark() {
+    final (at, travelled) = (_at, _travelled);
+    return () {
+      _at = at;
+      _travelled = travelled;
+    };
+  }
 
   /// The line goes on to [point].
   void goTo(CanvasPoint point) {

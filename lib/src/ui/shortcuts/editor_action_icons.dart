@@ -9,7 +9,9 @@ import '../brush/tool_glyph.dart' show FillGlyph, FillGlyphIcon;
 import '../canvas/invert_glyph.dart';
 import '../timeline/inbetween_mark_icon.dart';
 import '../timeline/layer_kind_icon.dart';
+import '../widgets/drawn_icons.dart';
 import '../widgets/flip_glyph.dart';
+import '../widgets/layered_glyph.dart';
 import 'editor_action_registry.dart';
 
 /// THE ICON EACH ACTION WEARS, by its id — ONE place: the action's own
@@ -56,6 +58,10 @@ final Map<String, Widget> _drawn = {
   EditorActionIds.editReplaceTargetColour: const FillGlyphIcon(
     FillGlyph.withBar,
   ),
+  EditorActionIds.onionSkinToggle: const LayeredGlyph(DrawnIcons.onionSkin),
+  RailLegendActionIds.onionOnDisplayed: const LayeredGlyph(
+    DrawnIcons.onionSkin,
+  ),
   EditorActionIds.selectionInvertInCanvas: const InvertGlyph(
     wall: Icons.crop_square,
   ),
@@ -89,11 +95,14 @@ IconData canvasShapeIcon(CanvasShapeKind shape) => switch (shape) {
 
 /// The effect rows' one icon — every effect and preset the timeline's
 /// effects menu adds.
-const IconData _effect = Icons.auto_fix_high_outlined;
+const IconData _effect = DrawnIcons.effects;
 
 /// The one glyph a column's SOLO row wears — and the rail's solo, the
 /// layers' own.
-const IconData _solo = Icons.center_focus_strong_outlined;
+///
+/// 🗣️유저 2026-12-31 (icons-say-what-they-open-Q4): 「솔로는 5로하자. 3은
+/// 레이어라는 인상이 너무 강해. 하나만 본다는 인상보다」 — an eye and one line.
+const IconData _solo = DrawnIcons.solo;
 
 /// The ＋ of every action that adds. Its accent (유저 2026-08-10: 「＋가있는
 /// 모든곳. 공통적으로」) is the button's to paint — each button that reads
@@ -112,7 +121,6 @@ final Map<String, IconData> _icons = {
   // The rail (workspace_rail.dart).
   EditorActionIds.undo: Icons.undo,
   EditorActionIds.redo: Icons.redo,
-  EditorActionIds.onionSkinToggle: Icons.filter_none_outlined,
   EditorActionIds.selectionDeselect: Icons.deselect,
   // 🗣️the-shortcut-window-shows-each-actions-icon-Q1 a (유저 2026-12-14):
   // 「둘 다 ✓」 — the rail wore ⏎ and the pill under a box ✓; both ✓.
@@ -131,7 +139,7 @@ final Map<String, IconData> _icons = {
   EditorActionIds.editAutoName: Icons.format_list_numbered,
   // Colour edit (colour_edit_rows.dart).
   EditorActionIds.editDeleteColour: Icons.format_color_reset,
-  EditorActionIds.editKeepColour: Icons.colorize_outlined,
+  EditorActionIds.editKeepColour: DrawnIcons.keepColour,
   EditorActionIds.editClearPixels: Icons.cleaning_services_outlined,
   EditorActionIds.editBinarize: Icons.contrast,
   EditorActionIds.editCutPixels: Icons.content_cut,
@@ -147,20 +155,18 @@ final Map<String, IconData> _icons = {
   EditorActionIds.fileExport: Icons.save_alt,
   // The tools (tools_panel.dart).
   EditorActionIds.toolBrush: Icons.brush_outlined,
-  // No dedicated eraser glyph in this icon set; the "magic eraser" wand
-  // reads closest.
-  EditorActionIds.toolEraser: Icons.auto_fix_normal,
+  EditorActionIds.toolEraser: DrawnIcons.eraser,
   EditorActionIds.toolEyedropper: Icons.colorize_outlined,
   EditorActionIds.toolText: Icons.title,
   EditorActionIds.toolShape: Icons.category_outlined,
-  // A drafting square: the tool sets up the guides, and the guides steer
+  // Lines to one point: the tool sets up the guides, and the guides steer
   // the brush.
-  EditorActionIds.toolGuide: Icons.architecture_outlined,
+  EditorActionIds.toolGuide: DrawnIcons.guide,
   EditorActionIds.toolSelect: Icons.highlight_alt_outlined,
-  EditorActionIds.toolTransform: Icons.open_with,
+  EditorActionIds.toolTransform: DrawnIcons.transform,
   // Scissors: the user's own word for this tool is 잘라내기, and the glyph
   // should say that even though the source survives.
-  EditorActionIds.toolCut: Icons.content_cut,
+  EditorActionIds.toolCut: DrawnIcons.cutOut,
   // Their tiles (tool_library_panel.dart).
   for (final verb in CanvasTool.values)
     for (final shape in canvasToolShapes(verb))
@@ -168,7 +174,7 @@ final Map<String, IconData> _icons = {
   EditorActionIds.toolTransformNormal: Icons.crop_free,
   EditorActionIds.toolTransformFree: Icons.transform,
   EditorActionIds.toolTransformMesh: Icons.grid_4x4,
-  EditorActionIds.toolCutWhole: Icons.fit_screen,
+  EditorActionIds.toolCutWhole: DrawnIcons.cutOutWhole,
   EditorActionIds.toolCutStamp: Icons.approval_outlined,
   // The text tool's settings (text_tool_settings.dart).
   EditorActionIds.textDeleteText: Icons.delete_outline,
@@ -199,7 +205,7 @@ final Map<String, IconData> _icons = {
   EditorActionIds.frameBlockMarker: Icons.bookmark,
   EditorActionIds.timelinePushBlocks: Icons.keyboard_tab,
   EditorActionIds.timelinePullBlocks: Icons.keyboard_backspace,
-  EditorActionIds.frameAutoCreate: Icons.auto_awesome,
+  EditorActionIds.frameAutoCreate: DrawnIcons.autoFrame,
   // The timeline bar (timeline_view_cluster.dart · press_menu.dart ·
   // timeline_panel.dart).
   EditorActionIds.timelineZoomFit: Icons.fit_screen,
@@ -240,8 +246,8 @@ final Map<String, IconData> _icons = {
   RailLegendActionIds.pinSe: Icons.push_pin_outlined,
   RailLegendActionIds.sectionSe: Icons.music_note_outlined,
   RailLegendActionIds.sectionConteWords: Icons.notes_outlined,
-  RailLegendActionIds.sheetAllOn: Icons.table_chart,
-  RailLegendActionIds.sheetAllOff: Icons.table_chart_outlined,
+  RailLegendActionIds.sheetAllOn: DrawnIcons.timesheet,
+  RailLegendActionIds.sheetAllOff: DrawnIcons.timesheet,
   RailLegendActionIds.soloSheet: _solo,
   RailLegendActionIds.markFilterClear: Icons.filter_alt_off_outlined,
   RailLegendActionIds.takeFilterClear: Icons.filter_alt_off_outlined,
@@ -250,7 +256,6 @@ final Map<String, IconData> _icons = {
   RailLegendActionIds.matteClear: Icons.layers_clear_outlined,
   RailLegendActionIds.soloMatte: _solo,
   RailLegendActionIds.soloFx: _solo,
-  RailLegendActionIds.onionOnDisplayed: Icons.filter_none,
   RailLegendActionIds.onionOpenPanel: Icons.open_in_new,
   RailLegendActionIds.eyeShowAll: Icons.visibility,
   RailLegendActionIds.eyeHideAll: Icons.visibility_off,
@@ -262,15 +267,15 @@ final Map<String, IconData> _icons = {
   EditorActionIds.projectPlaybackMode: Icons.slow_motion_video_outlined,
   EditorActionIds.projectSeLinesRead: Icons.translate,
   EditorActionIds.keyboardShortcuts: Icons.keyboard_outlined,
-  EditorActionIds.preferences: Icons.tune,
+  EditorActionIds.preferences: DrawnIcons.toolSettings,
   EditorActionIds.about: Icons.info_outline,
   EditorActionIds.sendFeedback: Icons.feedback_outlined,
   EditorActionIds.debugWindow: Icons.query_stats_outlined,
   // Panels (editor_top_strip.dart).
   EditorActionIds.toolRailOnRight: Icons.flip,
   EditorActionIds.regionOnTop: Icons.vertical_align_top,
-  EditorActionIds.brushBar: Icons.tune,
-  EditorActionIds.railToolsOnly: Icons.handyman_outlined,
+  EditorActionIds.brushBar: DrawnIcons.toolSettings,
+  EditorActionIds.railToolsOnly: DrawnIcons.tools,
   EditorActionIds.fullScreen: Icons.fullscreen,
   EditorActionIds.resetLayout: Icons.restart_alt,
 };
@@ -280,11 +285,7 @@ final Map<String, IconData> _icons = {
 /// panel's, its tab's ([EditorActionDefinition.icon]). Null where neither
 /// says one.
 Widget? editorActionFaceOf(EditorActionDefinition action) =>
-    editorActionGlyph(action.id) ??
-    switch (action.icon) {
-      final icon? => Icon(icon),
-      null => null,
-    };
+    editorActionGlyph(action.id) ?? action.icon;
 
 /// [action]'s face in the room of one at [size] — the room kept where it
 /// has none, so every name it stands before starts at one place (the app's

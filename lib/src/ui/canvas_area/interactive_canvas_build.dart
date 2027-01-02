@@ -488,12 +488,13 @@ class _InteractiveCanvasBuild {
       // inside it — the same ladder's answer at the playhead.
       transformCelsUnderfoot: session.pixelVerbs.transformCelsUnderfoot,
       // F-564: the inputs of that answer the host is not built again for —
-      // the frame range, and a step the host is handed back across
+      // the frame range, the picked rows, and a step the host is handed back across
       // ([_FrameRetargetScope]): stood on a folder or a range, the cels a
       // box walked onto lifts are another frame's though the cel stood on
       // is not (I-37 · F-329).
       transformCelsUnderfootChanges: Listenable.merge([
         session.frameRangeSelection,
+        session.rowSelection,
         _state._frameTurned,
       ]),
       // F-293: the cut tool's stamp lands where 픽셀 붙여넣기 lands — the
@@ -686,12 +687,12 @@ class _InteractiveCanvasBuild {
         none: true,
       )),
       onStagePlanesSettled: planes.writeShownPlanes,
-      onEyedropperPick: (color) => switch (LentEyedropper.taker) {
-        final window? => window(color),
-        null => _state.widget.onBrushToolStateChanged?.call(
+      onEyedropperPick: (color) => LentEyedropper.picked(
+        color,
+        brush: (color) => _state.widget.onBrushToolStateChanged?.call(
           _state.widget.brushToolState.value.copyWith(color: color),
         ),
-      },
+      ),
       // PEN-7a: the mapped hold temporarily switches the TOOL —
       // the user's design: reuse the one tool-switch path so the
       // cursor, panels and per-tool settings memory all follow.
@@ -774,8 +775,7 @@ class _InteractiveCanvasBuild {
       // is the static stage, only the content rides the pose.
       viewportUnderlayBuilder: _isPlaybackActive && !_canvasPlays
           ? null
-          : (context, viewport, activeSurfacePainter, floats) => _underlay(
-              context,
+          : (_, viewport, activeSurfacePainter, floats) => _underlay(
               viewport,
               activeSurfacePainter,
               floats,
@@ -921,7 +921,23 @@ class _InteractiveCanvasBuild {
   /// ([_followingDragAndRun]), so the tree is asked afresh at each of its
   /// builds.
   Widget _underlay(
-    BuildContext context,
+    CanvasViewport viewport,
+    BitmapSurfacePainter? activeSurfacePainter,
+    CanvasFloats floats,
+    _HostFrame frame,
+  ) => ListenableBuilder(
+    // The camera's frame dragged larger on the canvas (I-80), which the dim
+    // past it goes with ([_EditorCanvasAreaState._dimPastTheCamera]).
+    listenable: frame.session.canvasAdjust,
+    builder: (context, _) => _underlayNow(
+      viewport,
+      activeSurfacePainter,
+      floats,
+      frame,
+    ),
+  );
+
+  Widget _underlayNow(
     CanvasViewport viewport,
     BitmapSurfacePainter? activeSurfacePainter,
     CanvasFloats floats,
@@ -1158,6 +1174,11 @@ class _InteractiveCanvasBuild {
             throughCamera: shot != null,
           ),
       ],
+      // Chrome about the shot, over all of the picture — and none of a
+      // run's, as the camera's frame is not ([_overlayStack]).
+      overBeneath: !_isPlaybackActive && _cameraOverlayVisible
+          ? _state._dimPastTheCamera(session, viewport)
+          : null,
       ),
     );
   }
@@ -1353,36 +1374,70 @@ class _InteractiveCanvasBuild {
     // the way playback has never drawn a guide or the camera's frame.
     final editing = !_isPlaybackActive;
     final shot = _shotAt(session, _look(session), viewport);
+    final held = _EditorCanvasAreaState._dimHeld(context);
     return _inTheCamerasFrame(
       viewport,
       shot,
       Stack(
         children: [
-          // Guides are EDITING scaffolding: playback and thumbnails
-          // never see them, and a film never does. A file does where
-          // the hand lays them over a cel (I-105), and a picture of
-          // what the canvas shows (F-547). Under the camera frame and
-          // the gizmos, which are chrome about the shot rather than
-          // about the drawing.
-          if (editing &&
-              (frame.session.cutVerbs.activeCutGuides.isNotEmpty ||
-                  frame.tool == CanvasTool.guide))
-            _guides(viewport, frame),
-          // I-213 ③: the holes left unpainted, boxed over the picture —
-          // scaffolding about finishing it, as the guides are about
-          // drawing it.
-          if (editing && session.shiageView.value.gaps)
-            _gapMarks(viewport, frame),
-
-          if (editing && frame.pathLanes.isNotEmpty)
-            _state._rowPathsOver(frame, viewport, _canvasSize),
-          if (editing) _state._cameraPath(frame, viewport),
-          if (editing && _cameraOverlayVisible)
+          _underTheDim(
+            held,
+            viewport,
+            editing ? _underTheCamerasFrame(viewport, frame) : const [],
+          ),
+          // Where the picture up holds its dim yet, it is there with it.
+          if (held != null || editing && _cameraOverlayVisible)
             _state._cameraOverlay(frame.session, viewport),
         ],
       ),
     );
   }
+
+  /// [over], what is drawn over the picture under the camera's frame, as the
+  /// dim [held] in the picture leaves it past the frame
+  /// ([UnderTheCamerasDim]) — as it is where it holds none: the app's own lies
+  /// over it ([CameraFrameOverlay]).
+  Positioned _underTheDim(
+    CameraDimAt? held,
+    CanvasViewport viewport,
+    List<Widget> over,
+  ) => Positioned.fill(
+    child: UnderTheCamerasDim(
+      frame: held == null
+          ? const []
+          : cameraFrameCornersInViewport(
+              pose: held.pose,
+              cameraFrameSize: held.size,
+              viewport: viewport,
+            ),
+      opacity: held?.opacity ?? 0,
+      child: Stack(children: over),
+    ),
+  );
+
+  /// What is over the picture under the camera's frame, while the canvas is
+  /// edited on.
+  List<Widget> _underTheCamerasFrame(
+    CanvasViewport viewport,
+    _HostFrame frame,
+  ) => [
+    // Guides are EDITING scaffolding: playback and thumbnails
+    // never see them, and a film never does. A file does where
+    // the hand lays them over a cel (I-105), and a picture of
+    // what the canvas shows (F-547). Under the camera frame and
+    // the gizmos, which are chrome about the shot rather than
+    // about the drawing.
+    if (frame.session.cutVerbs.activeCutGuides.isNotEmpty ||
+        frame.tool == CanvasTool.guide)
+      _guides(viewport, frame),
+    // I-213 ③: the holes left unpainted, boxed over the picture —
+    // scaffolding about finishing it, as the guides are about
+    // drawing it.
+    if (frame.session.shiageView.value.gaps) _gapMarks(viewport, frame),
+    if (frame.pathLanes.isNotEmpty)
+      _state._rowPathsOver(frame, viewport, _canvasSize),
+    _state._cameraPath(frame, viewport),
+  ];
 
   /// [over] — what is over the picture — in the camera's frame, seen
   /// through the camera with it: the tags ride the projection, the fade
@@ -1488,9 +1543,10 @@ class _InteractiveCanvasBuild {
     return switch (adjust.draft) {
       CameraSizeDraft() => _state._atTheCameraPose(
         session,
-        (pose) => CameraAdjustLayer(
+        (pose, size) => CameraAdjustLayer(
           adjust: adjust,
           pose: pose,
+          size: size,
           viewport: viewport,
           pasteboard: session.pasteboardOf(_canvasSize),
           onLand: land,

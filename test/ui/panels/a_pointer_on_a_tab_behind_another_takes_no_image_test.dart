@@ -65,7 +65,7 @@ void main() {
                         EditorPanelTab(
                           id: id,
                           label: id,
-                          icon: Icons.palette,
+                          icon: const Icon(Icons.palette),
                           builder: (context) => Text('$id-content'),
                         ),
                     ],

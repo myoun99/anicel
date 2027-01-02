@@ -148,13 +148,13 @@ class _BrushEditShapeShow implements ShapeShow {
     if (!identical(landing, shown)) {
       // The overlay's pictures stand for the tiles it shows, and the
       // landing hands them over: the one landing has to be what it shows.
-      _state._fill.showResult(
+      _state._overlay.showResult(
         base: landing.base,
         blend: area.blend,
         tiles: tiles,
       );
     }
-    _state._fill.landResult(
+    _state._onTheCel.landResult(
       tiles: tiles,
       dabs: landing.dabs,
       blend: area.blend,
@@ -232,7 +232,7 @@ class _BrushEditShapeShow implements ShapeShow {
 
   /// [ground] — the area the stroke on screen was laid over — landed
   /// through the commit a fill's result lands by
-  /// ([_BrushEditFill.resultCommit]), its pictures left with the overlay:
+  /// ([BrushStrokeCommitData.ofResult]), its pictures left with the overlay:
   /// the stroke over it is up still, and goes with its own landing. Its
   /// pixels are the cel's then, and the stroke's pre-blend stands on the
   /// cel as it is. Whether anything of it landed.
@@ -240,7 +240,7 @@ class _BrushEditShapeShow implements ShapeShow {
     final tiles = ground.tiles.values;
     if (tiles.isNotEmpty) {
       _state.widget.onSourceStrokeCommitted(
-        _BrushEditFill.resultCommit(
+        BrushStrokeCommitData.ofResult(
           tiles: tiles,
           dabs: ground.dabs,
           blend: ground.area.blend,
@@ -356,7 +356,7 @@ class _BrushEditShapeShow implements ShapeShow {
       return;
     }
     if (_area.laid() != null) {
-      _state._fill.showResult(
+      _state._overlay.showResult(
         base: laying.base,
         blend: laying.area.blend,
         tiles: laying.tiles.values.toList(),

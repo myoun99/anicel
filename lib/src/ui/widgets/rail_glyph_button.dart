@@ -5,25 +5,35 @@ import '../../core/lru.dart';
 import '../input/control_press_claim.dart';
 import 'icon_button_box.dart';
 import 'app_tooltip.dart';
+import 'layered_glyph.dart';
 import 'named.dart';
 import 'press_face.dart';
 
-/// What a rail glyph draws: a glyph of an icon font ([RailIconGlyph]), or a
-/// word set in type ([RailTextGlyph] — the fx switch's `fx`).
+/// What a rail glyph draws: a glyph of an icon font ([RailIconGlyph]), or
+/// several laid one over another ([RailLayersGlyph]) — as an [Icon] draws
+/// them, in the button's ink unless [color] says otherwise (the eye's off
+/// colour, a soloed speaker).
+///
+/// ↩️A word set in type stood beside them for the fx switch, whose `fx` is
+/// a drawing now (유저 2026-12-31, icons-say-what-they-open).
 sealed class RailGlyph {
-  const RailGlyph();
+  const RailGlyph({this.color});
+
+  final Color? color;
+
+  IconLayers get layers;
 }
 
-/// An [Icon]'s glyph — drawn as [Icon] draws it, in the button's ink unless
-/// [color] says otherwise (the eye's off colour, a soloed speaker), and
-/// upside down where it is [flipped] (the attach arrow of a row above its
-/// base).
+/// An [Icon]'s glyph — upside down where it is [flipped] (the attach arrow
+/// of a row above its base).
 final class RailIconGlyph extends RailGlyph {
-  const RailIconGlyph(this.icon, {this.color, this.flipped = false});
+  const RailIconGlyph(this.icon, {super.color, this.flipped = false});
 
   final IconData icon;
-  final Color? color;
   final bool flipped;
+
+  @override
+  IconLayers get layers => [(icon: icon, ink: 1)];
 
   @override
   bool operator ==(Object other) =>
@@ -36,20 +46,21 @@ final class RailIconGlyph extends RailGlyph {
   int get hashCode => Object.hash(icon, color, flipped);
 }
 
-/// A word set in [style] over the ambient text style, as a [Text] with no
-/// text scaling sets it — an icon does not follow the OS text size.
-final class RailTextGlyph extends RailGlyph {
-  const RailTextGlyph(this.text, {required this.style});
+/// A [LayeredGlyph]'s layers.
+final class RailLayersGlyph extends RailGlyph {
+  const RailLayersGlyph(this.layers, {super.color});
 
-  final String text;
-  final TextStyle style;
+  @override
+  final IconLayers layers;
 
   @override
   bool operator ==(Object other) =>
-      other is RailTextGlyph && other.text == text && other.style == style;
+      other is RailLayersGlyph &&
+      other.layers == layers &&
+      other.color == color;
 
   @override
-  int get hashCode => Object.hash(text, style);
+  int get hashCode => Object.hash(layers, color);
 }
 
 /// THE RAIL'S BUTTON — what a rail's toggles and doors are made of (the eye,
@@ -232,7 +243,6 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
       // the ambient one — its fill, weight, grade, optical size, opacity and
       // shadows stay the ambient's.
       iconTheme: ambient.copyWith(size: size.iconSize),
-      textStyle: DefaultTextStyle.of(context).style,
       textDirection: Directionality.of(context),
       triggerMode: AppTooltipLook.triggerModeIn(context),
     );
@@ -258,7 +268,6 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
     required this.maxWidth,
     required this.height,
     required this.iconTheme,
-    required this.textStyle,
     required this.textDirection,
     required this.triggerMode,
   });
@@ -283,7 +292,6 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
   final double maxWidth;
   final double height;
   final IconThemeData iconTheme;
-  final TextStyle textStyle;
   final TextDirection textDirection;
   final TooltipTriggerMode triggerMode;
 
@@ -296,7 +304,6 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
       other.maxWidth == maxWidth &&
       other.height == height &&
       other.iconTheme == iconTheme &&
-      other.textStyle == textStyle &&
       other.textDirection == textDirection;
 
   /// A host that hands down a fresh closure every build changes what a
@@ -339,7 +346,6 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
     maxWidth,
     height,
     iconTheme,
-    textStyle,
     textDirection,
     triggerMode,
   );
@@ -437,8 +443,8 @@ class RenderRailGlyphFace extends RenderBox
   // wraps and dialogs that ask each of them.
 
   /// Where the glyph is painted inside the face — [Icon]'s square of its
-  /// size centred and the glyph centred in it, or the word's paragraph
-  /// centred — summed as the widgets summed their offsets.
+  /// size centred and the glyph centred in it — summed as the widgets
+  /// summed their offsets.
   Offset _glyphOffset = Offset.zero;
 
   BoxConstraints get _box => BoxConstraints(
@@ -454,21 +460,15 @@ class RenderRailGlyphFace extends RenderBox
     final painter = _glyphPainter(_spec.ink.foreground(_states));
     var inGlyph = Offset.zero;
     final box = layOutIconButtonBox(constraints, _box, (loose) {
-      switch (_spec.glyph) {
-        case RailIconGlyph():
-          final square = _spec.iconTheme.size!;
-          final glyph = loose.constrain(Size(square, square));
-          // [Icon]'s `Center` inside its square: its paragraph held to the
-          // square, then centred — so a glyph a squeezed square cannot hold
-          // starts at the square's corner, as the paragraph did.
-          inGlyph = Alignment.center.alongOffset(
-            glyph - BoxConstraints.loose(glyph).constrain(painter.size)
-                as Offset,
-          );
-          return glyph;
-        case RailTextGlyph():
-          return loose.constrain(painter.size);
-      }
+      final square = _spec.iconTheme.size!;
+      final glyph = loose.constrain(Size(square, square));
+      // [Icon]'s `Center` inside its square: its paragraph held to the
+      // square, then centred — so a glyph a squeezed square cannot hold
+      // starts at the square's corner, as the paragraph did.
+      inGlyph = Alignment.center.alongOffset(
+        glyph - BoxConstraints.loose(glyph).constrain(painter.size) as Offset,
+      );
+      return glyph;
     });
     return (size: box.size, glyphOffset: box.glyphOffset + inGlyph);
   }
@@ -487,11 +487,8 @@ class RenderRailGlyphFace extends RenderBox
   Size computeDryLayout(covariant BoxConstraints constraints) =>
       _layOut(constraints).size;
 
-  /// The glyph's own width: [Icon]'s square, or the word's paragraph.
-  double get _glyphWidth => switch (_spec.glyph) {
-    RailIconGlyph() => _spec.iconTheme.size!,
-    RailTextGlyph() => _glyphPainter(_spec.ink.foreground(_states)).width,
-  };
+  /// The glyph's own width: [Icon]'s square.
+  double get _glyphWidth => _spec.iconTheme.size!;
 
   @override
   double computeMinIntrinsicWidth(double height) =>
@@ -542,7 +539,9 @@ class RenderRailGlyphFace extends RenderBox
       context.canvas.restore();
       return;
     }
-    painter.paint(context.canvas, at);
+    for (final layer in _spec.glyph.layers) {
+      _layerPainter(layer, ink).paint(context.canvas, at);
+    }
   }
 
   @override
@@ -555,24 +554,20 @@ class RenderRailGlyphFace extends RenderBox
     }
   }
 
-  /// The glyph laid out in [ink] — or in its own colour where it has one —
-  /// from the app's one cache: a glyph is laid out once however many rows
+  /// The glyph laid out in [ink] — or in its own colour where it has one.
+  /// Every layer of one stands in the same square, so any says where all do.
+  TextPainter _glyphPainter(Color ink) =>
+      _layerPainter(_spec.glyph.layers.last, ink);
+
+  /// From the app's one cache: a glyph is laid out once however many rows
   /// show it.
-  TextPainter _glyphPainter(Color ink) => switch (_spec.glyph) {
-    RailIconGlyph(:final icon, :final color) => _GlyphCache.icon(
-      icon,
-      color: color ?? ink,
-      theme: _spec.iconTheme,
-      textDirection: _spec.textDirection,
-    ),
-    RailTextGlyph(:final text, :final style) => _GlyphCache.text(
-      text,
-      // `DefaultTextStyle.merge(color: ink)` under the word's own style.
-      style: _spec.textStyle.merge(TextStyle(color: ink)).merge(style),
-      textDirection: _spec.textDirection,
-      maxWidth: _spec.maxWidth,
-    ),
-  };
+  TextPainter _layerPainter(({IconData icon, double ink}) layer, Color ink) =>
+      _GlyphCache.icon(
+        layer.icon,
+        color: inkOfLayer(_spec.glyph.color ?? ink, layer.ink),
+        theme: _spec.iconTheme,
+        textDirection: _spec.textDirection,
+      );
 }
 
 /// A rail PLATE that is pressed — the mark's and the take's ([RailPlateButton]).
@@ -918,28 +913,14 @@ abstract final class _GlyphCache {
       )..layout(),
     );
   }
-
-  static TextPainter text(
-    String text, {
-    required TextStyle style,
-    required TextDirection textDirection,
-    required double maxWidth,
-  }) => _painters.resolve(
-    (text, style, textDirection, maxWidth),
-    () => TextPainter(
-      textDirection: textDirection,
-      text: TextSpan(text: text, style: style),
-    )..layout(maxWidth: maxWidth.isFinite ? maxWidth : double.infinity),
-  );
 }
 
-/// The rail glyphs' painter for [text] in [style] — the cache a pin asks to
+/// The rail glyphs' painter for [icon] at [size] — the cache a pin asks to
 /// see keep and let go ([_GlyphCache]).
 @visibleForTesting
-TextPainter debugRailTextGlyph(String text, TextStyle style) =>
-    _GlyphCache.text(
-      text,
-      style: style,
-      textDirection: TextDirection.ltr,
-      maxWidth: double.infinity,
-    );
+TextPainter debugRailIconGlyph(IconData icon, double size) => _GlyphCache.icon(
+  icon,
+  color: const Color(0xFF000000),
+  theme: IconThemeData(size: size),
+  textDirection: TextDirection.ltr,
+);

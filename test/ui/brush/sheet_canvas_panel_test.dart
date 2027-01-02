@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/brush/canvas_book.dart';
 import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart';
 import 'package:anicel/src/ui/effective_device_pixel_ratio.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart' show sheetUnitsView;
 
 import '../../helpers/device_viewport.dart';
 

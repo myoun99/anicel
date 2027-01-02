@@ -41,7 +41,7 @@ void main() {
       frameStep: frameStep,
       colorScheme: scheme,
       baseTextStyle: const TextStyle(fontSize: 11),
-    ).paint(canvas, FlipHudMetrics.sizeFor(FlipHudAxis.frame));
+    ).paint(canvas, FlipHudMetrics.size);
     // A paint keeps its stroke as a 32-bit float: 1.4 reads back a hair
     // under.
     bool joining(Paint paint) =>
@@ -66,9 +66,7 @@ void main() {
     // The strip centres the current frame's slot — frame 3's — so key 1's
     // middle stands two slots left of the strip's middle.
     const cell = FlipHudMetrics.frameCellWidth;
-    final size = FlipHudMetrics.sizeFor(FlipHudAxis.frame);
-    final stripMiddle =
-        FlipHudMetrics.railWidth + (size.width - FlipHudMetrics.railWidth) / 2;
+    final stripMiddle = FlipHudMetrics.middle.dx;
     expect(from.dx, closeTo(stripMiddle - 2 * cell, 1e-6));
     expect(
       to.dx - from.dx,

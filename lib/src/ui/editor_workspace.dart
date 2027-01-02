@@ -68,13 +68,17 @@ import 'brush/picked_file.dart' show BringIn;
 import 'brush/brush_tool_state.dart';
 import 'brush/canvas_selection_commands.dart';
 import 'brush/canvas_traces.dart';
+import 'brush/selection_in_hand.dart';
 import 'brush/cel_text_commands.dart';
 import 'brush/text_tool_options.dart';
+import '../services/canvas_selection.dart' show SelectionMaskOptions;
 import 'brush/confirm_verb.dart';
 import 'brush/history_verbs.dart';
 import 'brush/transform_tool_options.dart';
 import 'brush/canvas_view_commands.dart';
 import 'brush/paint_tool_state_notifier.dart';
+import 'brush/sheet_canvas_panel.dart' show SheetEyedropper, SheetHands;
+import 'canvas/lent_eyedropper.dart';
 import 'brush/tool_choice.dart';
 import 'brush/brush_canvas_defaults.dart';
 import 'brush/guide_panels.dart';
@@ -156,7 +160,9 @@ import 'panels/editor_panel_tabs.dart';
 import 'panels/workspace_layout_store.dart';
 import 'panels/workspace_panels_menu.dart';
 import 'widgets/app_scrollbar.dart';
+import 'widgets/drawn_icons.dart';
 import 'widgets/face_ink_well.dart';
+import 'widgets/layered_glyph.dart';
 import 'widgets/lifting_button.dart';
 import 'widgets/live_sheet.dart';
 import 'widgets/panel_flyout.dart' show PanelFlyoutChoices;
@@ -165,7 +171,6 @@ import 'widgets/tick_layer.dart';
 import 'widgets/strip_pill.dart';
 import 'keyed_keep_alive_stack.dart';
 import 'sliced_value_listenable_builder.dart';
-import 'timeline/axis_turn.dart' show alongBox;
 import 'timeline/memo_token.dart' show ByList;
 import 'conte/conte_ink.dart';
 import 'conte/conte_picture_ink.dart';
@@ -332,6 +337,7 @@ class EditorWorkspace extends StatefulWidget {
     this.canvasViewCommands,
     this.canvasNavigationRegionKey,
     this.canvasSelectionCommands,
+    this.selectionInHand,
     this.viewerSelections,
     this.canvasTraces,
     this.canvasTextCommands,
@@ -396,6 +402,10 @@ class EditorWorkspace extends StatefulWidget {
 
   /// The shell-owned selection shortcut channel (P9, Ctrl+D + nudges).
   final CanvasSelectionCommands? canvasSelectionCommands;
+
+  /// The selection the window's verbs reach (shell-owned): the canvas's, or
+  /// a sheet's, whose panel joins it.
+  final SelectionInHand? selectionInHand;
 
   /// Each viewer's selection channel, by its tab (F-380) — shell-owned, as
   /// the canvas's is: the window's verbs ask after the trace on it.
@@ -894,7 +904,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // cut, read beside the drawing. I-195's stopwatch shares it
     // (the-onion-group-holds-five-panels-Q3, 유저 2026-12-15: 「시트 버튼에
     // 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」): carried to the top
-    // strip, the sheets go and it stays ([_WorkspaceRail.floorPanelsOf]).
+    // strip, the sheets go and it stays ([_WorkspaceDocks._goingTo]).
     EditorWorkspace.railGroupId(right: true, slot: 2): DockGroup(
       tabs: [
         EditorWorkspace.timesheetTabId,
@@ -1024,17 +1034,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// listens to.
   final PanelFlashController _panelFlash = PanelFlashController();
 
-  /// The tab in flight (null = none) — docks reveal their drop zones for
-  /// an eligible tab only while this is set.
-  final ValueNotifier<EditorPanelTabDragData?> _draggingTab = ValueNotifier(
-    null,
-  );
-
-  /// The strip BUTTON in flight (null = none) — the
-  /// strips raise their empty slot for it only while this is set.
-  final ValueNotifier<_StripGroupDragData?> _draggingGroup = ValueNotifier(
-    null,
-  );
+  /// The tab, or the strip's button, in flight (null = none) — the docks
+  /// reveal their drop zones, and the strips raise their empty slot, for one
+  /// they would take only while this is set.
+  final ValueNotifier<PanelsInHand?> _inHand = ValueNotifier(null);
 
   /// The panel laid on the floor out of a top strip group — null while the
   /// floor holds its own two, the canvas and the main viewer, whichever is
@@ -1062,9 +1065,35 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   late final PaintToolStateNotifier _brushTool =
       widget.brushTool ?? PaintToolStateNotifier(BrushToolState.defaults);
 
+  /// The sheets' and the viewers' eyedropper: read by the canvas's own
+  /// source, its colour where the canvas's goes.
+  late final SheetEyedropper _sheetEyedropper = (
+    source: () => _views._eyedropperSource.value,
+    pick: (color) => LentEyedropper.picked(
+      color,
+      brush: (color) =>
+          _brushTool.value = _brushTool.value.copyWith(color: color),
+    ),
+  );
+
   /// See [EditorWorkspace.transformOptions].
   late final ValueNotifier<TransformToolOptions> _transformOptions =
       widget.transformOptions ?? ValueNotifier(TransformToolOptions.defaults);
+
+  /// What the sheets' text, select and move tools take of the app's.
+  late final SheetHands _sheetHands = (
+    text: widget.canvasTextCommands,
+    textOptions: _views._textToolOptions,
+    selection: widget.selectionInHand,
+    transformOptions: _transformOptions,
+    onMaskOptionsChanged: _softenTheSelection,
+  );
+
+  /// The pills' 안티앨리어스 (I-165) writes the select tile's own (I-190-Q8).
+  void _softenTheSelection(SelectionMaskOptions options) =>
+      _brushTool.value = _brushTool.value.copyWith(
+        selectionMaskOptions: options,
+      );
 
   /// What a rail button or a tile presses — the write a tool shortcut makes
   /// in the shell, through the same [pressTool].
@@ -1577,6 +1606,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
             : _views.paperEditingWith(
                 tool,
                 widget.toolHold,
+                widget.lastStroke,
                 widget.colorBackground,
               );
       },
@@ -1641,8 +1671,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     session.pixelVerbs.cutToolHand = _cutPieceSlot.hold;
     // I-163: what the cut tool's 「표시」 cuts out of — the save as's
     // picture, its guides in this window's ink, read at the press.
-    session.pixelVerbs.shownPicture = () =>
-        shownFramePicture(session, guideInk: guideColorOf(context));
+    session.pixelVerbs.shownPicture = (on) =>
+        shownFramePicture(session, guideInk: guideColorOf(context), on: on);
     session.textClipboard.canvasText = _canvasTextHand;
     // The rows a paste with no band spreads down, as this window's panels
     // draw them.
@@ -1817,6 +1847,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // Each row's eye from before the solo (a-solo-redraws-the-conte-
       // panel-pictures-Q1).
       asPictured: session.visibilitySolo.cutAsWithoutSolo,
+      bankOf: session.renderCaches.pictureBankOf,
       // The paper a frame's page is laid with (`PlaybackRig`), as the
       // canvas shows it (I-187-Q12).
       paper: () => session.projectSettings.shownPlanes.paper,
@@ -2197,8 +2228,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
     _mainViewer.dispose();
     _subViewer.dispose();
-    _draggingTab.dispose();
-    _draggingGroup.dispose();
+    _inHand.dispose();
     _laidFloorTab.dispose();
     widget.layerNav?.unbind(this);
     widget.barCommands?.unbind(this);
@@ -2345,24 +2375,73 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
   }
 
-  /// A tab PLACED by hand — dropped on a strip, on an empty dock or on a
-  /// rail button: the one move all three drops make, and the one claim.
+  /// Panels PLACED by hand — a tab, or a strip's button with all it holds
+  /// (🗣️I-147: 「해당 버튼들 패널들 통째로 옮길수있도록」), dropped on a dock's
+  /// strip, on an empty dock, on a strip's button or its empty slot: the one
+  /// move every drop makes, and the one claim.
   ///
-  /// Brought back to where it stands it is placed nowhere: the hand let go
-  /// of it, and a group that was folded stays so (검증/메인PC 12-26, on the
-  /// tablet: a drag brought back opened it).
-  void _placeTab(EditorPanelTabDragData data, String dockId, int insertIndex) {
+  /// They land showing ([_WorkspaceRail.ensureRailOpen]) — out of sight it
+  /// would be a silent move — the front of them in front, or the first that
+  /// goes where that one stays behind ([_WorkspaceDocks._goingTo]).
+  ///
+  /// Brought back to where it stands a tab is placed nowhere: the hand let
+  /// go of it, and a group that was folded stays so (검증/메인PC 12-26, on
+  /// the tablet: a drag brought back opened it).
+  void _place(PanelsInHand data, String dockId, int insertIndex) {
+    final going = _docks._goingTo(dockId, data.tabIds);
+    if (going.isEmpty) {
+      return;
+    }
+    final front = going.contains(data.front) ? data.front : going.first;
     var moved = false;
     _mutatingLayout(() {
-      moved = _layout.moveTab(
-        tabId: data.tabId,
+      moved = _move(data, dockId, insertIndex, (tabs: going, front: front));
+      if (data.wholeGroup) {
+        _rebuild(() => _openRails.remove(data.fromGroupId));
+      }
+    });
+    final landed = _layout.locateTab(front)?.dockId ?? dockId;
+    _rail.ensureRailOpen(landed);
+    if (moved) {
+      _landed(front, landed);
+    }
+  }
+
+  /// [going] of [data] into [dockId], from [insertIndex] on.
+  ///
+  /// A strip's button into a strip's empty slot is that button in another
+  /// place, its size with it ([EditorPanelLayoutModel.moveGroup]) — but
+  /// 🗣️I-147-Q2 a (유저 2026-10-30): 「상단 띠에서는 패널마다 버튼 하나」, so
+  /// a group of several stands on the top strip as a button per panel.
+  bool _move(
+    PanelsInHand data,
+    String dockId,
+    int insertIndex,
+    ({List<String> tabs, String front}) going,
+  ) {
+    final topSlot = _WorkspaceRail.isTopSlot(dockId);
+    final button =
+        data.wholeGroup &&
+        _layout.tabsIn(dockId).isEmpty &&
+        (topSlot || _WorkspaceRail.isRailGroup(dockId));
+    if (!button) {
+      return _layout.moveTabs(
+        tabIds: going.tabs,
+        front: going.front,
         toDockId: dockId,
         insertIndex: insertIndex,
       );
-    });
-    if (moved) {
-      _landed(data.tabId, dockId);
     }
+    if (topSlot && data.tabIds.length > 1) {
+      for (final tabId in going.tabs) {
+        if (_docks._emptyTopSlot() case final slot?) {
+          _layout.moveTab(tabId: tabId, toDockId: slot, insertIndex: 0);
+        }
+      }
+    } else {
+      _layout.moveGroup(fromDockId: data.fromGroupId, toDockId: dockId);
+    }
+    return true;
   }
 
   /// One rail's COLUMN: every group the user has open on that side,
@@ -3066,6 +3145,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         await widget.session.fxPresets.load();
       case SettingsReader.layerColorPresets:
         await widget.session.layerColorPresets.load();
+      case SettingsReader.celLayerPresets:
+        await widget.session.celLayerPresets.load();
       case SettingsReader.motionPresets:
         await widget.session.motionPresets.load();
     }
@@ -3425,9 +3506,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         ? bottomHeight +
               math.max(
                 DockEdgeSplitter.thickness,
-                _bottomDockCollapsed
-                    ? _collapsedRows.collapsedRowHeight()
-                    : 0.0,
+                _collapsedRows.rowExtentOf(EditorWorkspace.bottomGroupId),
               )
         : 0.0;
     // ★WHERE THE REGION STANDS: in by its one inset from both sides, and
@@ -3704,8 +3783,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       right: frame.region.right,
       top: frame.onTop ? frame.region.top + frame.bottomHeight : null,
       bottom: frame.onTop ? null : frame.bottomHeight,
-      height: _collapsedRows.collapsedRowHeight(),
-      child: _collapsedRows.collapsedRowOverlay(),
+      height: _collapsedRows.rowExtentOf(EditorWorkspace.bottomGroupId),
+      child: _collapsedRows.rowOf(EditorWorkspace.bottomGroupId),
     );
   }
 
@@ -3770,9 +3849,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // ⑩: the collapsed row lies ON the artwork just past the region's edge.
     // It frames nothing, so it is not in `insets` — but a bar on that edge
     // would be under it, at the top as at the bottom.
-    final row = frame.hasBottomDock && _bottomDockCollapsed
-        ? _collapsedRows.collapsedRowHeight()
-        : 0.0;
+    final row = _collapsedRows.rowExtentOf(EditorWorkspace.bottomGroupId);
     final overlay = frame.onTop
         ? EdgeInsets.only(top: row)
         : EdgeInsets.only(bottom: row);
@@ -4122,11 +4199,10 @@ class _RailGroupButton extends StatelessWidget {
     required this.railId,
     required this.open,
     required this.tabs,
-    required this.dragging,
+    required this.takes,
     required this.onPressed,
-    required this.onTabDropped,
-    this.carried,
-    this.onGroupDropped,
+    required this.onDropped,
+    this.lifts,
     this.onLifted,
     this.face,
   });
@@ -4135,12 +4211,13 @@ class _RailGroupButton extends StatelessWidget {
   final bool open;
   final List<EditorPanelTab> tabs;
 
-  /// The panel in flight that this button would take — null when none is,
-  /// or when the one that is may not stand here.
-  final EditorPanelTabDragData? dragging;
+  /// What is in flight that this button would take — null when nothing is,
+  /// or when what is may not stand here.
+  final PanelsInHand? takes;
 
-  /// The strip button in flight, for the empty slot that would take it.
-  final _StripGroupDragData? carried;
+  /// What the button carries, lifted — null for the empty slot, which holds
+  /// nothing.
+  final PanelsInHand? lifts;
 
   /// Drawn INSTEAD of the glyph, for a group whose state is what the button
   /// should be saying — the colour pair.
@@ -4148,13 +4225,10 @@ class _RailGroupButton extends StatelessWidget {
 
   /// Null for the empty slot, which is a target and not a switch.
   final VoidCallback? onPressed;
-  final ValueChanged<EditorPanelTabDragData> onTabDropped;
-
-  /// Where a carried button lands — the empty slot's alone.
-  final ValueChanged<_StripGroupDragData>? onGroupDropped;
+  final ValueChanged<PanelsInHand> onDropped;
 
   /// Told what this button carries as it is lifted, null as it lands.
-  final ValueChanged<_StripGroupDragData?>? onLifted;
+  final ValueChanged<PanelsInHand?>? onLifted;
 
   @override
   Widget build(BuildContext context) {
@@ -4162,21 +4236,26 @@ class _RailGroupButton extends StatelessWidget {
     final tooltip = tabs.isEmpty
         ? AppText.strings.panelNewGroup
         : [for (final tab in tabs) tab.label].join(' · ');
-    Widget lifted(Widget face) => LiftingButton<_StripGroupDragData>(
-      data: _StripGroupDragData(railId),
-      chip: [for (final tab in tabs) (icon: tab.icon, label: tab.label)],
-      onLifted: onLifted,
-      child: face,
-    );
+    final carried = lifts;
+    Widget lifted(Widget face) => carried == null
+        ? face
+        : LiftingButton<PanelsInHand>(
+            data: carried,
+            chip: [for (final tab in tabs) (icon: tab.icon, label: tab.label)],
+            onLifted: onLifted,
+            child: face,
+          );
     final shown = face;
     final button = shown == null
         ? RailButton(
             keyValue: 'rail-group-$railId',
             tooltip: tooltip,
-            icon: Icon(tabs.isEmpty ? Icons.add : tabs.first.icon),
+            icon: tabs.isEmpty
+                ? Icon(Icons.add, color: AppColors.addGlyph(enabled: true))
+                : tabs.first.icon,
             selected: open,
             onPressed: onPressed,
-            lift: tabs.isEmpty ? null : lifted,
+            lift: carried == null ? null : lifted,
           )
         // 🚨ON A TICK LAYER (card the-left-tool-strip-rebakes-on-every-hover,
         // 2026-11-22): what this button shows is a value a hand moves
@@ -4201,37 +4280,23 @@ class _RailGroupButton extends StatelessWidget {
                     // the pair in the middle of it.
                     child: SizedBox.square(
                       dimension: ToolsPanel.buttonExtent,
-                      child: tabs.isEmpty
-                          ? Center(child: shown)
-                          : lifted(Center(child: shown)),
+                      child: lifted(Center(child: shown)),
                     ),
                   ),
                 ),
               ),
             ),
           );
-    final takesPanel = dragging == null
+    return takes == null
         ? button
-        : DragTarget<EditorPanelTabDragData>(
-            onAcceptWithDetails: (details) => onTabDropped(details.data),
+        : DragTarget<PanelsInHand>(
+            onAcceptWithDetails: (details) => onDropped(details.data),
             builder: (context, candidate, rejected) => _offered(
               colorScheme,
               hovered: candidate.isNotEmpty,
               child: button,
             ),
           );
-    final landing = onGroupDropped;
-    if (carried == null || landing == null) {
-      return takesPanel;
-    }
-    return DragTarget<_StripGroupDragData>(
-      onAcceptWithDetails: (details) => landing(details.data),
-      builder: (context, candidate, rejected) => _offered(
-        colorScheme,
-        hovered: candidate.isNotEmpty,
-        child: takesPanel,
-      ),
-    );
   }
 
   /// [child] outlined as a place something in flight may land.
@@ -4256,14 +4321,6 @@ class _RailGroupButton extends StatelessWidget {
     // the outline ([LiveSheet.inPlace]).
     child: LiveSheet.inPlace(child: child),
   );
-}
-
-/// A strip BUTTON in flight, with every panel it holds (I-147).
-class _StripGroupDragData {
-  const _StripGroupDragData(this.groupId);
-
-  /// The slot the button stood in as it was lifted.
-  final String groupId;
 }
 
 /// The workspace's resolved geometry for one layout pass — what the rail

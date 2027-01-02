@@ -104,7 +104,7 @@ impl Scene {
             let (screen, budget) = (scene.screen.lock().expect("the screen"), scene.composite.widest());
             let rect = [0, 0, SIDE as u32, SIDE as u32];
             let mut shown = scene.shown.lock().expect("what is shown");
-            shown.show(&scene.engine, &scene.composite, &[&screen], &steps, &scene.target, rect, budget)
+            shown.show(&scene.engine, &scene.composite, &[&screen], &steps, &scene.target, &rect.into(), budget)
         });
         between();
         // As the screen beneath the window takes it (platform/under.rs).

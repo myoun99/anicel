@@ -3,8 +3,10 @@ import 'dart:async' show FutureOr;
 import '../editing/default_cut_helpers.dart';
 import '../../models/sheet_memo_side.dart';
 import '../editing/editing_session_state.dart';
+import '../editing/rows_left_by_a_delete.dart';
 import '../editing/run_id_mint.dart' show mintCutId;
 import '../../core/collection_equality.dart';
+import '../../core/first_unused.dart' show firstUnusedName;
 import '../../models/attached_layer_mount.dart';
 import '../../models/attached_layer_resolve.dart';
 import '../../models/attached_mode.dart';
@@ -25,7 +27,9 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../models/layer_kind_choices.dart' show canTurnInto, layerKindChoices;
+import '../../models/layer_kind_choices.dart' show layerKindChoices;
+import '../../models/layer_link_registry.dart'
+    show LayerLinkGroup, LayerLinkMember;
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/timeline_repeat.dart' show rederiveRunBehaviors;
@@ -45,6 +49,7 @@ import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/exposure_memo.dart';
 import '../../models/track.dart' show TrackFx;
+import '../../models/track_conte_laying.dart' show conteBaseOf;
 import '../../models/track_id.dart';
 import '../../models/track_matte.dart';
 import '../../models/track_transitions.dart';
@@ -73,9 +78,11 @@ import 'link_mirror.dart'
         linkCounterpartIn,
         linkMirrorTargets,
         linkedCutSiblings,
-        mirroredOrderAfterMove,
+        mirroredPlacementAfterMove,
         namedTransformWrites,
+        selvesInEveryCut,
         transformTrackOfRow;
+import 'set_cuts_layers_command.dart';
 import 'set_layer_attachment_command.dart';
 import 'set_layer_placement_command.dart';
 import 'track_se_layer_commands.dart' show AddTrackSeLayerCommand;
@@ -256,8 +263,12 @@ class CutCommandCoordinator {
   void renameCuts(Map<CutId, String> names) => _cuts.renameCuts(names);
   void setCutScene({required CutId cutId, required String scene}) =>
       _cuts.setCutScene(cutId: cutId, scene: scene);
-  void nameCut({required CutId cutId, required String name, String? scene}) =>
-      _cuts.nameCut(cutId: cutId, name: name, scene: scene);
+  void nameCut({
+    required CutId cutId,
+    required String name,
+    String? scene,
+    List<CutId> withIt = const [],
+  }) => _cuts.nameCut(cutId: cutId, name: name, scene: scene, withIt: withIt);
   void commitCutDurationDrag({
     required Map<CutId, int> beforeDurations,
     required Map<CutId, int> afterDurations,
@@ -568,15 +579,6 @@ class CutCommandCoordinator {
 
   void dissolveFolder({required CutId cutId, required LayerId folderId}) =>
       _folders.dissolveFolder(cutId: cutId, folderId: folderId);
-  List<Command> layerAttachmentCommands({
-    required CutId cutId,
-    required LayerAttachDrop attach,
-    String description = 'Attach layer',
-  }) => _folders.layerAttachmentCommands(
-    cutId: cutId,
-    attach: attach,
-    description: description,
-  );
   void setLayerAttachment({
     required CutId cutId,
     required LayerAttachDrop attach,
@@ -634,128 +636,118 @@ class CutCommandCoordinator {
       }
     }
 
-    // Deleting the LAST attach row of an ORGANIZER folder takes the
-    // now-empty folder row with it (an empty organizer belongs to no
-    // group and would strand outside the span) — one undo step. Only for
-    // UNLINKED folder rows (organizers are created per-cut and unlinked;
-    // a linked folder's delete fans out group-wide, and this cut's member
-    // count says nothing about a diverged counterpart's).
-    //
-    // 🚨It WALKS. Nesting (유저 2026-08-29) made "the folder it was in" a
-    // one-level answer to a question that now has depth: the inner folder
-    // empties, and then the outer one holds nothing but the folder that is
-    // already going. Measured before it was written — the outer stranded.
-    //
-    // ⛔An empty PLAIN folder is not swept along with them, and that is not
-    // an oversight: an empty folder is a thing you can make on purpose,
-    // while an empty ORGANIZER is a folder that belongs to no group and
-    // sits outside every span. The sweep follows the invalidity, not the
-    // emptiness.
-    //
+    // Deleting a BASE cascades over its attach rows (none can stand alone) —
+    // ONE undo step, which restores each layer at its captured index.
+    final rows = [
+      for (final row in cut.layers)
+        if (row.attachedToLayerId == layerId && !row.kind.groupsLayers) row.id,
+      layerId,
+    ];
+    final before = repository.requireProject();
     // The row goes from every cut whose conte holds its row of the track's
     // structure (I-73, F-343 — [deleteMirrorTargets], the delete's own
-    // answer), so every cut it goes from is asked what it leaves empty
-    // there.
-    if (isAttachedLayer(layer)) {
-      final project = repository.requireProject();
-      final emptied = [
-        for (final target in deleteMirrorTargets(
-          project,
-          cutId: cutId,
-          layerId: layerId,
-        ))
-          for (final folder in _organizersEmptiedBy(project, target))
-            (cutId: target.cutId, folder: folder),
-      ];
-      if (emptied.isNotEmpty) {
-        historyManager.executeAsOneStep(
-          'Delete layer ${layer.name} and its empty '
-          '${emptied.length == 1 ? 'folder' : 'folders'}',
-          [
+    // answer).
+    final going = {
+      for (final row in rows)
+        ...row == layerId
+            ? deleteMirrorTargets(before, cutId: cutId, layerId: row)
+            : selvesInEveryCut(before, cutId: cutId, layerId: row),
+    };
+    historyManager.runAsOneStep(
+      'Delete layer ${layer.name} and what stood by it',
+      () {
+        for (final (cutId: at, layerId: rider) in ridersLeftBy(before, going)) {
+          historyManager.execute(
+            _folders.lettingGo(
+              requireCut(before, at),
+              requireLayer(before, cutId: at, layerId: rider),
+            ),
+          );
+        }
+        for (final row in rows) {
+          historyManager.execute(
             DeleteLayerCommand(
               repository: repository,
+              brushFrameStore: brushFrameStore,
               cutId: cutId,
-              layerId: layerId,
-              withItsConteRow: true,
+              layerId: row,
+              withItsConteRow: row == layerId,
             ),
-            for (final gone in emptied)
-              DeleteLayerCommand(
-                repository: repository,
-                cutId: gone.cutId,
-                layerId: gone.folder.id,
-              ),
-          ],
+          );
+        }
+        _settleFoldersLeftEmpty(
+          before,
+          {for (final (cutId: at, layerId: _) in going) at},
         );
-        return;
-      }
-    }
-
-    // Deleting a BASE cascades over its attach rows AND their organizer
-    // folder rows (neither can stand alone) — ONE undo step; the
-    // composite undoes in reverse, restoring each layer at its captured
-    // index.
-    final attachedRows = attachedLayersOf(layerId, cut.layers);
-    if (attachedRows.isEmpty) {
-      historyManager.execute(
-        DeleteLayerCommand(
-          repository: repository,
-          cutId: cutId,
-          layerId: layerId,
-          withItsConteRow: true,
-        ),
-      );
-      return;
-    }
-    // ⚠️An organizer made by dropping an EMPTY folder on the group carries
-    // the relation on its own row (F-139), so it is one of [attachedRows]
-    // already — deleted twice, the second delete found nothing and threw.
-    final organizerRows = [
-      for (final row in cut.layers)
-        if (row.attachedToLayerId != layerId &&
-            attachOrganizerBaseOf(row, cut.layers) == layerId)
-          row,
-    ];
-    historyManager.executeAsOneStep(
-      'Delete layer ${layer.name} and its attach layers',
-      [
-        for (final attached in attachedRows)
-          DeleteLayerCommand(
-            repository: repository,
-            cutId: cutId,
-            layerId: attached.id,
-          ),
-        for (final organizer in organizerRows)
-          DeleteLayerCommand(
-            repository: repository,
-            cutId: cutId,
-            layerId: organizer.id,
-          ),
-        DeleteLayerCommand(
-          repository: repository,
-          cutId: cutId,
-          layerId: layerId,
-        ),
-      ],
+      },
     );
   }
 
-  /// The unlinked ORGANIZER folders of [row]'s cut that removing it leaves
-  /// with nothing in them — the walk [deleteLayer] says why.
-  List<Layer> _organizersEmptiedBy(
-    Project project,
-    ({CutId cutId, LayerId layerId}) row,
-  ) {
-    final layers = requireCut(project, row.cutId).layers;
-    return layers.foldersEmptiedByRemoving(
-      {row.layerId},
-      canRemove: (folder) =>
-          attachOrganizerBaseOf(folder, layers) != null &&
-          project.linkRegistry.groupOf(
-                cutId: row.cutId,
-                layerId: folder.id,
-              ) ==
-              null,
+  /// Settles the folders a delete left standing in an attach group of [cuts]
+  /// by rows that went with it ([foldersLeftEmpty]), as they stood [before].
+  ///
+  /// Deleting the LAST attach row of an ORGANIZER folder takes the now-empty
+  /// folder row with it (an empty organizer belongs to no group and would
+  /// strand outside the span) — one undo step. A linked one goes where every
+  /// self of it is left so, for it goes from every cut; where one files other
+  /// rows, or was a plain folder all along, it stays in all of them, and
+  /// rides the base itself (F-139) where it is left empty in that one's
+  /// group. ↩️A linked one was left as it stood, in no group in the midst of
+  /// one (01-01).
+  ///
+  /// 🚨It WALKS. Nesting (유저 2026-08-29) made "the folder it was in" a
+  /// one-level answer to a question that now has depth: the inner folder
+  /// empties, and then the outer one holds nothing but the folder that is
+  /// already going. Measured before it was written — the outer stranded.
+  ///
+  /// ⛔An empty PLAIN folder is not swept along with them, and that is not
+  /// an oversight: an empty folder is a thing you can make on purpose,
+  /// while an empty ORGANIZER is a folder that belongs to no group and
+  /// sits outside every span. The sweep follows the invalidity, not the
+  /// emptiness.
+  void _settleFoldersLeftEmpty(Project before, Set<CutId> cuts) {
+    final left = foldersLeftEmpty(
+      before: before,
+      after: repository.requireProject(),
+      cuts: cuts,
     );
+    final leftIds = {for (final folder in left) folder.layerId};
+    for (final (:cutId, :layerId, base: _, side: _) in left) {
+      final project = repository.requireProject();
+      final goes = selvesInEveryCut(
+        project,
+        cutId: cutId,
+        layerId: layerId,
+      ).every((self) => leftIds.contains(self.layerId));
+      if (goes && layerAnywhereOrNull(project, layerId) != null) {
+        dissolveFolder(cutId: cutId, folderId: layerId);
+      }
+    }
+    _keepInTheirGroups(left);
+  }
+
+  /// Has each folder of [left] that is of no group ride the base of the one
+  /// it stood in, or stands in, itself ([folderKeptInItsGroup]).
+  void _keepInTheirGroups(List<FolderLeftEmpty> left) {
+    // The outermost first: what is in one that rides is of its group.
+    for (final (:cutId, :layerId, :base, :side) in left.reversed) {
+      final cut = _requireCut(cutId);
+      final riding = folderKeptInItsGroup(
+        layerId,
+        cut.layers,
+        group: (base: base, side: side),
+        conte: conteBaseOf(cut)?.id,
+      );
+      if (riding != null) {
+        historyManager.execute(
+          SetLayerAttachmentCommand(
+            repository: repository,
+            layerId: layerId,
+            attachment: riding,
+          ),
+        );
+      }
+    }
   }
 
   /// Deletes [folder] and every row it holds, as ONE undo step.
@@ -827,7 +819,11 @@ class CutCommandCoordinator {
       payload: copyLayerToPayload(sourceLayer),
       insertionIndex: insertionIndex ?? sourceIndex + 1,
       anchors: (
-        folderId: null,
+        // Right above itself on its own base, in the 공정 folder it is in;
+        // on another, in that one's.
+        folderId: riding == null && isAttachedLayer(sourceLayer)
+            ? sourceLayer.folderId
+            : null,
         riding:
             riding ??
             (isAttachedLayer(sourceLayer)
@@ -1401,7 +1397,7 @@ class CutCommandCoordinator {
   /// ORDER is shared structure, like a row's existence and kind: a row
   /// moved in one use site moves in all of them, or the two stacks drift
   /// and the NEXT insertion lands somewhere nobody chose.
-  /// [mirroredOrderAfterMove] RESTATES the move for each sibling rather
+  /// [mirroredPlacementAfterMove] RESTATES the move for each sibling rather
   /// than copying the permutation — a sibling holds rows this cut does not.
   ///
   /// [movedIds] names the rows that TRAVELLED (the whole run, not just the
@@ -1419,23 +1415,22 @@ class CutCommandCoordinator {
     // be written into every other cut's conte here, seat by seat
     // (I-73-one-head-Q2). The track's structure carries them now (F-343,
     // `trackWithItsConteLaid`): this writes the cut it was given.
-    _executeMovingSeats(cutId, description, [
-      ...layerPlacementCommands(
+    //
+    // The attach change rides in the SAME undo step: it was one gesture,
+    // and a move that half-happened would leave a row inside a group it
+    // does not belong to.
+    _executeMovingSeats(
+      cutId,
+      description,
+      layerPlacementCommands(
         cutId: cutId,
         order: order,
         folderIds: folderIds,
         movedIds: movedIds,
-        description: description,
-      ),
-      // The attach change rides in the SAME undo step: it was one gesture,
-      // and a move that half-happened would leave a row inside a group it
-      // does not belong to.
-      ...layerAttachmentCommands(
-        cutId: cutId,
         attach: attach,
         description: description,
       ),
-    ]);
+    );
   }
 
   /// Adds [layer], an attach row, at [insertionIndex] of [cutId] — beside
@@ -1471,6 +1466,10 @@ class CutCommandCoordinator {
     final before = _requireCut(cutId).layers;
     historyManager.runAsOneStep(description, () {
       commands.forEach(historyManager.execute);
+      final project = repository.requireProject();
+      final cuts = [cutId, ...linkedCutSiblings(project, cutId: cutId)];
+      _keepInTheirGroups(emptyFoldersAmongAGroup(project, cuts: cuts));
+      cuts.forEach(_turnFoldersToTheirSides);
       final after = _requireCut(cutId).layers;
       for (final MapEntry(key: layerId, value: name)
           in attachNamesForMovedSeats(before, after).entries) {
@@ -1486,19 +1485,52 @@ class CutCommandCoordinator {
     });
   }
 
-  /// The commands one row-placement write needs, INCLUDING the 겸용 link
-  /// mirror. Exposed for the same reason [layerEffectsCommands] is: a drag
-  /// commits the move and the attach change it made as one undo step, and it
-  /// must not lose the mirror to get them.
+  /// Has each folder of [cutId] that rides a base by itself say the side of
+  /// it that it stands on. Carried across the base here, the rows it holds
+  /// are turned in every cut, and the folder is not where it rides in a
+  /// linked one alone: it said over the base there and stood under it
+  /// (2027-01-02).
+  ///
+  /// ⛔Not one that files another base's rows: what it says is its side of
+  /// the one it rode, which its seat in that other's group does not tell.
+  void _turnFoldersToTheirSides(CutId cutId) {
+    final layers = _requireCut(cutId).layers;
+    for (final folder in layers.folderLayers) {
+      final side = attachGroupSideOf(folder, layers);
+      if (folder.attachedToLayerId != null &&
+          folder.attachedToLayerId == attachFolderBaseOf(folder, layers) &&
+          side != null &&
+          side != folder.attachedPlacement) {
+        historyManager.execute(
+          SetLayerAttachmentCommand(
+            repository: repository,
+            layerId: folder.id,
+            attachment: LayerAttachment.of(
+              folder.copyWith(attachedPlacement: side),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  /// The commands one row-placement write needs with the attach change it
+  /// makes, INCLUDING the 겸용 link mirror of both.
   List<Command> layerPlacementCommands({
     required CutId cutId,
     required List<LayerId> order,
     Map<LayerId, LayerId?> folderIds = const {},
     Set<LayerId> movedIds = const {},
+    LayerAttachDrop attach = const LayerAttachDrop(),
     String description = 'Move layers',
   }) {
     final project = repository.requireProject();
-    final commands = <Command>[
+    final rides = _folders.layerAttachmentCommands(
+      cutId: cutId,
+      attach: attach,
+      description: description,
+    );
+    final placed = [
       SetLayerPlacementCommand(
         repository: repository,
         cutId: cutId,
@@ -1507,64 +1539,37 @@ class CutCommandCoordinator {
         description: description,
       ),
     ];
+    List<Layer> riding(CutId cutId) => [
+      for (final row in requireCut(project, cutId).layers)
+        rides
+            .where((ride) => ride.layerId == row.id)
+            .fold(row, (row, ride) => ride.attachment.applyTo(row)),
+    ];
+    final laid = riding(cutId);
     for (final siblingId in linkedCutSiblings(project, cutId: cutId)) {
-      final sibling = requireCut(project, siblingId);
-      final mirroredOrder = mirroredOrderAfterMove(
-        project,
-        cutId: cutId,
-        sourceOrder: order,
-        movedIds: movedIds,
-        sibling: sibling,
-      );
-      if (mirroredOrder == null) {
-        continue;
-      }
-      final mirroredFolderIds = <LayerId, LayerId?>{};
-      var translatable = true;
-      for (final entry in folderIds.entries) {
-        final row = linkCounterpartIn(
-          project,
+      final there = mirroredPlacementAfterMove(
+        project.linkRegistry,
+        source: (
           cutId: cutId,
-          layerId: entry.key,
-          targetCutId: siblingId,
-        );
-        if (row == null) {
-          continue;
-        }
-        final folder = entry.value;
-        if (folder == null) {
-          mirroredFolderIds[row] = null;
-          continue;
-        }
-        final mirrorFolder = linkCounterpartIn(
-          project,
-          cutId: cutId,
-          layerId: folder,
-          targetCutId: siblingId,
-        );
-        if (mirrorFolder == null) {
-          // The folder this row joined has no counterpart there — the
-          // structures have diverged, and the mirrors' rule is to stand
-          // down rather than guess.
-          translatable = false;
-          break;
-        }
-        mirroredFolderIds[row] = mirrorFolder;
-      }
-      if (!translatable) {
-        continue;
-      }
-      commands.add(
-        SetLayerPlacementCommand(
-          repository: repository,
-          cutId: siblingId,
-          order: mirroredOrder,
-          folderIds: mirroredFolderIds,
-          description: description,
+          layers: [for (final id in order) ?laid.byId(id)],
         ),
+        movedIds: movedIds,
+        folderIds: folderIds,
+        sibling: (cutId: siblingId, layers: riding(siblingId)),
       );
+      if (there != null) {
+        placed.add(
+          SetLayerPlacementCommand(
+            repository: repository,
+            cutId: siblingId,
+            order: there.order,
+            folderIds: there.folderIds,
+            description: description,
+          ),
+        );
+      }
     }
-    return commands;
+    return [...placed, ...rides];
   }
 
   /// The MODE a mount of [layerId] onto [baseId] would take — the same scan
@@ -1851,7 +1856,12 @@ class CutCommandCoordinator {
       return;
     }
     if (isAttachedLayer(layer) &&
-        !canTurnInto(layer, kind, cut: _requireCut(cutId))) {
+        !rowCanTurnInto(
+          repository.requireProject(),
+          cutId: cutId,
+          layerId: layerId,
+          kind: kind,
+        )) {
       throw StateError('The attach row wears its base\'s kind: $layerId');
     }
     if (layer.kind.isFixed || kind.isFixed) {

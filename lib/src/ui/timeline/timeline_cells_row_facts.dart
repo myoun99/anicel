@@ -273,7 +273,7 @@ Widget timelineCellsRowFrom(TimelineDisplayRow row, TimelineCellsRowGrid grid) {
     // existed.
     coverageIdentity: world.coverageIdentity.value,
     onSelectLayer: hooks.onSelectLayer,
-    onSelectFrame: hooks.onSelectFrame,
+    onSelectFrame: hooks.onSelectFrameOfCell ?? hooks.onSelectFrame,
     onSettledPress: hooks.onSettledPress,
     onActivateCell: hooks.onActivateCell,
     instructionDefById: hooks.instructionDefById,

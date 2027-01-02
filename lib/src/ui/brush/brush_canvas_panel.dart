@@ -34,8 +34,10 @@ import '../../native/engine_stamp_pictures.dart' show EngineStampPictures;
 import '../../services/brush_stroke_blend.dart'
     show bitmapSurfaceRegionPixels;
 import '../../services/brush_stroke_commit_data.dart';
+import '../../services/brush_stroke_dabs.dart' show strokeReachOf;
 import '../../services/undo_surface_snapshot.dart';
 import '../../services/wait_window.dart' show StepUnderWay;
+import '../../models/brush_blend_mode.dart';
 import '../../models/layer_effect.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
@@ -71,12 +73,15 @@ import '../../services/mark_under_a_pixel.dart';
 import '../../models/canvas_size.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/guide_transform.dart';
 import '../../services/guide_stroke_input.dart' show ShiftLine, StrokeLock;
 import '../../models/canvas_viewport.dart';
 import '../../models/viewport_point.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
-import '../../services/brush_frame_store.dart' show CelUnreadableNow;
+import '../../services/brush_frame_store.dart'
+    show BrushFrameStore, CelUnreadableNow;
 import '../../services/commands/brush_lift_move_history_command.dart';
+import '../../services/commands/cel_text_edit_command.dart';
 import '../../services/commands/brush_stroke_history_command.dart';
 import '../../services/piece_landing.dart';
 import '../../services/cache_invalidation_executor.dart';
@@ -85,16 +90,20 @@ import '../../services/history_run.dart';
 import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/a_row_as_it_is_held.dart';
+import '../canvas/ants.dart';
+import '../canvas/ants_march.dart';
 import '../canvas/canvas_selection_layer.dart';
 import '../canvas/canvas_selection_pill.dart';
 import '../canvas/canvas_touch_contacts.dart' show CanvasTouchContacts;
 import '../widgets/ellipsis_text.dart';
 import 'promoted_touch_aim_policy.dart' show aimIsPromotedTouch;
 import '../canvas/canvas_zoom_scale.dart';
+import '../canvas/line_in_hand.dart' show linesInHand;
 import '../canvas/selection_ants_painter.dart';
 import '../canvas/landing_preview.dart';
 import '../canvas/lent_eyedropper.dart' show LentEyedropper;
 import '../canvas/selection_float_overlay.dart';
+import '../canvas/selection_stage.dart';
 import '../session/pixel_verb_preview.dart';
 import '../canvas/canvas_line_hold.dart';
 import '../canvas/canvas_view_hold.dart';
@@ -132,8 +141,11 @@ import 'drawing_cursor.dart';
 import 'eyedropper_swatch_painter.dart' show eyedropperSwatchLook;
 import 'tool_cursor_look.dart';
 import 'tool_cursor_sprite.dart';
+import '../canvas/content_gradient_scope.dart';
+import '../canvas/content_marks.dart';
 import '../canvas/interactive_brush_edit_canvas_view.dart';
 import '../canvas/landed_now.dart';
+import '../canvas/shape_show.dart';
 import '../canvas/selection_drag.dart'
     show
         DrawnShapePath,
@@ -158,10 +170,12 @@ import 'cel_text_commands.dart';
 import 'text_tool_options.dart';
 import 'transform_tool_options.dart';
 import '../canvas/text/cel_text_stage.dart';
+import '../canvas/text/cel_text_press.dart' show celTextAt;
 import '../canvas/text/cel_text_tool.dart';
 import '../canvas/text/cel_text_float.dart';
 import '../canvas/text/cel_text_tool_layer.dart';
 import 'selection_shape_history_command.dart';
+import '../timeline/timeline_edge_auto_pan.dart' show pageScrollOffset;
 import 'canvas_book.dart';
 import 'canvas_view_commands.dart';
 import 'canvas_view_limit.dart';
@@ -172,6 +186,7 @@ import '../widgets/app_scrollbar.dart';
 import '../canvas/canvas_capsule.dart';
 import '../widgets/drag_value_label.dart';
 import '../widgets/flip_glyph.dart';
+import '../widgets/followed.dart';
 import '../widgets/page_turn_bar.dart';
 import '../widgets/tick_layer.dart';
 import '../text/readout_text.dart' show columnValueOf, readoutText;
@@ -198,9 +213,11 @@ part 'canvas_panel/canvas_panel_shell_bars.dart';
 part 'canvas_panel/canvas_panel_selection.dart';
 part 'canvas_panel/canvas_panel_tool_cursor.dart';
 part 'canvas_panel/canvas_panel_tap.dart';
+part 'canvas_panel/canvas_panel_landings.dart';
 part 'canvas_panel/canvas_panel_lift.dart';
 part 'canvas_panel/canvas_panel_mapped_buttons.dart';
 part 'canvas_panel/canvas_panel_text.dart';
+part 'canvas_panel/canvas_panel_stage.dart';
 part 'canvas_panel/canvas_panel_line.dart';
 part 'canvas_panel/canvas_panel_book.dart';
 part 'canvas_panel/canvas_panel_viewport.dart';
@@ -391,7 +408,8 @@ class BrushCanvasPanel extends StatefulWidget {
     this.interactiveContentPose,
     this.activeSourceEffects = const <ResolvedLayerEffect>[],
     this.contentOverride,
-    this.contentShapeTargetAt,
+    this.contentMarks,
+    this.contentIs,
     this.contentTakesPressAt,
     this.fitFocusRect,
     this.autoFrame,
@@ -401,6 +419,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.book,
     this.contentStrokeActive,
     this.openColourSampler,
+    this.coloursComing,
     this.paperColor = ProjectBackground.defaultPaperArgb,
     this.paperNone = false,
     this.onPaperColorChanged,
@@ -904,12 +923,17 @@ class BrushCanvasPanel extends StatefulWidget {
   final Widget Function(BuildContext context, CanvasViewport viewport)?
   contentOverride;
 
-  /// The view a shape tool's press at [global] (a point on the screen)
-  /// lands its shape in, where [contentOverride] is not one cel — a
-  /// sheet's window (F-420): the shape is the same drag and the same
-  /// landing as on the canvas, on the cel that content draws there. Null
-  /// at a point where nothing takes it — the press then traces nothing.
-  final ContentShapeTarget? Function(Offset global)? contentShapeTargetAt;
+  /// Where this panel's own tools mark [contentOverride] where that is not
+  /// one cel — a sheet's windows (F-420): a shape, a filled outline, is the
+  /// same drag and the same landing as on the canvas, on the cel that
+  /// content draws there. A press where nothing takes it traces nothing.
+  final ContentMarks? contentMarks;
+
+  /// Whose content [contentMarks] marks now — another cut's sheet is
+  /// another: a box open over one walks to the next as over the canvas's
+  /// cuts ([CanvasSelectionLayer.frameToken]), told by
+  /// [transformCelsUnderfootChanges]. Null for one that is always the same.
+  final Object? Function()? contentIs;
 
   /// Whether a press at [global] is [contentOverride]'s own before any
   /// tool's — a sheet's photo (I-97-Q3: 「브러시 허용이면 어느 도구든 사진을
@@ -1001,6 +1025,11 @@ class BrushCanvasPanel extends StatefulWidget {
   /// through one reading ([CanvasColourSamplerOpener]); null disables the
   /// eyedropper tool and Alt-picks.
   final CanvasColourSamplerOpener? openColourSampler;
+
+  /// The colours a pick found none of on their way, where [contentOverride]
+  /// draws what it is read from as the eyedropper comes over it — a sheet.
+  /// The pick is made again once they are here.
+  final Future<void>? Function()? coloursComing;
 
   /// R28 #9: the surface colors and their commit handlers. The paper is
   /// the PROJECT's (it goes out in exports); the pasteboard is the working
@@ -1214,7 +1243,7 @@ class BrushCanvasPanel extends StatefulWidget {
   ///
   /// 🗣️I-14 (유저 2026-09-11): 「뷰어패널의 잘라내기툴 사용 가능하도록」 —
   /// the media viewer answers it, at the page's own size.
-  final ValueChanged<CanvasSelectionRegion>? onCutContent;
+  final OutlineDrawn? onCutContent;
 
   /// A finished cut outline while the cut tool reads what is SHOWN
   /// ([BrushToolState.cutSource]) — the host cuts it out of the one picture
@@ -1474,13 +1503,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   SelectionFloatOverlay? get _activeRowFloatSlot =>
       widget.viewportUnderlayBuilder == null ? null : _selectionFloat;
 
-  /// R28-S: the dash phase for the ants the panel paints when NO selection
-  /// layer is mounted — the region belongs to the document, so it keeps
-  /// showing while the brush/eraser/fill is armed (R26 #18).
-  late final AnimationController _idleAnts = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 600),
-  );
+  /// The march of every ant on this canvas: the selection layer's, and those
+  /// this panel paints when NO such layer is mounted (R28-S) — the region
+  /// belongs to the document, so it keeps showing while the brush/eraser/fill
+  /// is armed (R26 #18).
+  late final AntsMarch _march = AntsMarch(this, _pictureUp);
 
   /// Whose ants are up — the selection's, drawn by the idle ants or by the
   /// selection layer, whichever is mounted: one at a time, so a tool that
@@ -1925,7 +1952,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   ///
   /// ⚠️What floats is asked of a row as the pick comes to it, not of every
   /// row held: a row that shows its landing makes the first one waited
-  /// ([_CanvasPanelLift.landingShownOn], H108), and one whose eye is off
+  /// ([_LandingsShown.shownOn], H108), and one whose eye is off
   /// has made none.
   HeldCels _celsAsShown() {
     RowFloat? floating(BrushFrameKey key, SelectionFloatPaint? float) =>
@@ -1984,7 +2011,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     if (widget.toolHold?.sprangFrom == null && inHand != _putDown) {
       _putDown = inHand;
       widget.selectionCommands?.abandonTrace();
-      _rangeHold.now?.letGo();
+      _holdNow?.letGo();
       widget.shapeAsked?.letGo();
     }
     final structure = BrushCanvasPanel.structureOf(_brush);
@@ -1999,7 +2026,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// being traced is neither the tool's nor the asker's now.
   void _onShapeAsked() {
     widget.selectionCommands?.abandonTrace();
-    _rangeHold.now?.letGo();
+    _holdNow?.letGo();
     if (_followStructure() && mounted) {
       setState(() {});
     }
@@ -2015,6 +2042,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // when it moves — the one thing the ghost is made of that it has to
     // hear for itself ([_askTheGhostAgain]).
     _hearTheMask();
+    widget.contentMarks?.changes
+      ?..addListener(_askTheGhostAgain)
+      ..addListener(_text.contentMoved);
     CanvasViewHold.held.addListener(_onViewHoldChanged);
     _line.bind();
     _viewportState._listenedViewport = _viewportState.viewportNotifier
@@ -2022,6 +2052,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _bookState.bind();
     widget.selectionCommands?.addListener(_selectionSeat.handleSelectionChannelChanged);
     _text.bind();
+    _onStage.bind();
     _builtFor = BrushCanvasPanel.structureOf(_brush);
     final sprangFrom = widget.toolHold?.sprangFrom;
     _putDown = sprangFrom == null
@@ -2037,6 +2068,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _installedReinputHandler = _reinputLastStroke;
     widget.lastStroke?.reinputHandler = _installedReinputHandler;
     _bindCelPixelRevision();
+    _pictureUp.addListener(_tellTheAnts);
+    _antsTold.addListener(_tellTheAnts);
     _syncIdleAnts();
   }
 
@@ -2110,7 +2143,13 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// The tool settings panel lives in another subtree, so the slot carries
   /// the verb and this panel — the only thing here that can reach a cel —
   /// fills it in while it is mounted.
+  ///
+  /// ⛔Not on content that is not one cel: 「원래 위치」 is a place on the
+  /// cut's own cel, and the canvas beside it keeps the verb.
   void _bindCutPasteHandler() {
+    if (widget.contentMarks != null) {
+      return;
+    }
     // Held in a field rather than compared as a tear-off: two tear-offs of
     // the same method are not reliably identical, and getting that wrong
     // silently leaves a verb pointing at a disposed State.
@@ -2130,11 +2169,12 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     super.didChangeDependencies();
     _shellBars.readStageColors();
     _floor = CanvasFloorInsets.maybeOf(context);
-    final viewCommands = _floor?.viewCommands;
-    if (!identical(viewCommands, _viewCommands)) {
-      _viewCommands?.unbind(this);
-      _viewCommands = viewCommands?..bind(this, _viewportState.viewPresses);
-    }
+    _viewCommands = followed(
+      _viewCommands,
+      _floor?.viewCommands,
+      leaves: (commands) => commands.unbind(this),
+      joins: (commands) => commands.bind(this, _viewportState.viewPresses),
+    );
     _lane = _onFloor
         ? AppScrollbarLane.thick
         : AppScrollbarLaneScope.of(context);
@@ -2174,23 +2214,29 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// The region this panel last painted ants for — the rebuild guard.
   CanvasSelectionRegion? _paintedIdleRegion;
 
-  /// The idle ants animate only when they are the ones on screen: the
-  /// mounted selection layer runs its own ticker.
   void _syncIdleAnts() {
     _paintedIdleRegion = _selectionSeat.idleSelectionRegion;
-    _runPanelAnts();
+    _tellTheAnts();
   }
 
-  /// The ants this panel paints march while any are on screen — the idle
-  /// selection's, or the line from another start's (I-119 · F-641), which
-  /// rides the same phase.
-  void _runPanelAnts() {
-    final show = _paintedIdleRegion != null || _line.drawsALine;
-    if (show && !_idleAnts.isAnimating) {
-      unawaited(_idleAnts.repeat());
-    } else if (!show && _idleAnts.isAnimating) {
-      _idleAnts.stop();
+  /// Tells the march what ants this panel has — the idle selection's, whose
+  /// are up while no selection layer has them, and the line's from another
+  /// start (I-119 · F-641) — and which of them the canvas's picture has in it.
+  void _tellTheAnts() {
+    if (!mounted) {
+      return;
     }
+    final byTheApp = !_pictureUp.holdsTheAnts;
+    final ants = [
+      if (_paintedIdleRegion case final idle?)
+        ?_antsTold.upOf(AntsStanding(idle))?.ants,
+      ..._line.told(byTheApp: byTheApp),
+    ];
+    _march.areNow(
+      this,
+      inThePicture: ants,
+      byTheApp: byTheApp && ants.isNotEmpty,
+    );
   }
 
   @override
@@ -2239,6 +2285,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // What the text tool held lands on the way out, and its channel goes
     // quiet.
     _text.dispose();
+    _onStage.dispose();
     widget.brushToolState?.removeListener(_handleBrushChanged);
     widget.shapeAsked?.changes.removeListener(_onShapeAsked);
     _selectionSeat.unbindSelectionHistoryRecorder();
@@ -2256,11 +2303,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     )) {
       widget.lastStroke?.reinputHandler = null;
     }
+    _march.dispose();
+    _antsTold.dispose();
     _line.unbind();
     _pictureUp.dispose();
     _viewportState.dispose();
-    _idleAnts.dispose();
-    _antsTold.dispose();
     _selectionFloat.dispose();
     _toolCursorHover.dispose();
     _penPose.dispose();
@@ -2524,6 +2571,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       _hearTheMask();
     }
     _text.bind();
+    _onStage.bind();
     // A host can hand over another brush to hear (the viewer's cut tool per
     // shape); the build this update leads to is the rebuild.
     rebindListener(
@@ -2661,13 +2709,15 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         'canvas-idle-selection-ants',
       ),
       child: IgnorePointer(
-        // ★ITS OWN LAYER. `_idleAnts`
-        // is an `AnimationController`
-        // on `repeat()`, so this
-        // painter is asked to repaint
-        // at DISPLAY RATE for as long
-        // as a selection exists — with
-        // no pointer input at all.
+        // ★ITS OWN LAYER. The march
+        // goes by the display's frames
+        // where the app draws the ants
+        // ([AntsMarch.inTheApp]), so
+        // this painter is asked to
+        // repaint at DISPLAY RATE for
+        // as long as a selection
+        // exists — with no pointer
+        // input at all.
         // Without a boundary each tick
         // escalates out of the canvas
         // and re-records the whole
@@ -2680,9 +2730,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
           builder: (context, _) => CustomPaint(
             painter:
                 SelectionAntsPainter(
-                  repaint:
-                      _idleAnts,
-                  viewport: _viewShown,
+                  repaint: _march.inTheApp,
+                  antsAreInThePicture: _pictureUp.holdsTheAnts,
+                  viewport:
+                      _selectionStage?.through(_viewShown) ?? _viewShown,
                   // No box is open over an idle selection.
                   committed: (
                     shape: idleSelection == null
@@ -2719,8 +2770,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     CanvasViewport viewport,
   ) => CanvasSelectionPill(
     selection: selection,
-    viewport: viewport,
-    pasteboard: _stagePasteboard,
+    viewport: _selectionStage?.through(viewport) ?? viewport,
+    pasteboard: _selectionStage?.wallOr(_stagePasteboard) ?? _stagePasteboard,
     commands: widget.selectionCommands,
     maskOptions: _mask,
     onMaskOptionsChanged: widget.onSelectionMaskOptionsChanged,
@@ -2794,13 +2845,18 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   _selectionSeat.recordSelectionChange,
               // I-14: a host whose content is not a cel cuts from what it
               // shows.
-              onCutOutline:
-                  widget.onCutContent ??
-                  _cutPieceFrom,
+              onCutOutline: switch (widget.onCutContent) {
+                final cut? => (outline, begunAt) => cut(
+                  _onStage.onThePanel(outline),
+                  _onStage.pointOnThePanel(begunAt),
+                ),
+                null => (outline, _) => _cutPieceFrom(outline),
+              },
               oneFingerAction:
                   widget.oneFingerAction,
-              onFillOutline:
-                  _fillDrawnOutline,
+              onFillOutline: widget.contentMarks == null
+                  ? (outline, _) => _fillDrawnOutline(outline)
+                  : _fillOutlineOnTheContent,
               onDrawMask: widget.shapeAsked?.drawn,
               onDrawShape:
                   _drawTracedShape,
@@ -2813,7 +2869,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               // 🚨WHOEVER HEARS THE PRESS ASKS FOR THE CEL, AND ONLY ONE
               // DOES (I-10) — the text layer's door too. Content that is not
               // one cel answers with the cel under the press (F-420).
-              onPressNeedsCel: _shapePressNeedsCel(context),
+              onPressNeedsCel: _shapePressNeedsCel,
               // CANVAS space,
               // unmapped: this
               // layer never
@@ -2828,6 +2884,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               shiftLine: _shiftLine,
               viewport: _viewShown,
               pasteboard: _stagePasteboard,
+              stage: _selectionStage,
               frameToken: _whatALiftTakesUp,
               selectionCommands:
                   widget
@@ -2845,6 +2902,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                         active,
                       );
                   _selectionDragActive = active;
+                  if (active) {
+                    widget.selectionCommands?.whenPressed?.call();
+                  }
+                  _onStage.heard();
                 }
               },
               // R14-④: the Move tool lifts the
@@ -2852,7 +2913,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               // strokes) — 유저 direction ⑧b.
               onLiftRequested:
                   _selectionSeat.handleSelectionLift,
-              onBoxAtRest: _selectionSeat.boxAtRest,
+              // Cut ahead of the press on one cel alone: a sheet's box frames
+              // what the press itself found.
+              onBoxAtRest: widget.contentMarks == null
+                  ? _selectionSeat.boxAtRest
+                  : null,
               onLiftConfirmed:
                   _lift.handleLiftConfirmed,
               onLiftReverted:
@@ -2893,6 +2958,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               selectionPill: (selection) =>
                   _selectionPill(selection, _viewShown),
               antsTold: _antsTold,
+              march: _march,
             ),
         ),
       ))))),
@@ -2915,12 +2981,27 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     ),
   );
 
+  /// The box the content laid over the canvas is laid in
+  /// ([BrushCanvasPanel.contentOverride]) — the view's own.
+  final GlobalKey _contentBox = GlobalKey();
+
+  RenderBox get _box =>
+      _contentBox.currentContext!.findRenderObject()! as RenderBox;
+
   Widget _buildViewportContent(BuildContext context) {
     final override = widget.contentOverride;
     if (override != null) {
       return CanvasStage(
         rect: _stage(context),
-        child: override(context, _viewportState._viewport),
+        child: ContentGradientScope(
+          key: _contentBox,
+          inHand: _fillGradient,
+          line: _line,
+          canvasAt: (global) => _viewportState._viewport
+              .viewportOffsetToCanvas(_box.globalToLocal(global)),
+          globalAt: _onTheScreen,
+          child: override(context, _viewportState._viewport),
+        ),
       );
     }
 
@@ -3141,6 +3222,20 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   // The lift (Round 6): anchors, the pre-landing surface, and how a lift ends.
   late final _CanvasPanelLift _lift = _CanvasPanelLift(this);
 
+  // Where a selection stands on content that is not one cel, and what is
+  // lifted off it.
+  late final _CanvasPanelStage _onStage = _CanvasPanelStage(this);
+  late final _LiftOnTheContent _lifted = _LiftOnTheContent(_lift);
+
+  /// The selection layer's stage ([CanvasSelectionLayer.stage]).
+  SelectionStage? get _selectionStage =>
+      widget.contentMarks == null ? null : _onStage;
+
+  /// Has the content show what a tool holds off its cels
+  /// ([ContentMarks.shows]): what is lifted, else the text in hand.
+  void _showWhatIsHeld() =>
+      widget.contentMarks?.shows(_lifted.held ?? _text.held);
+
   // The text tool (R9-rest): the hand it holds a text with, and its layer.
   late final _CanvasPanelText _text = _CanvasPanelText(this);
 
@@ -3159,8 +3254,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   ///
   /// No frame = a stable sentinel: the selection survives until a real
   /// frame context arrives.
-  Object get _whatALiftTakesUp =>
-      switch (widget.transformCelsUnderfoot?.call()) {
+  Object get _whatALiftTakesUp => widget.contentMarks != null
+      // No playhead walks a sheet's cels: a box open there stands while the
+      // sheet is the same one's.
+      ? widget.contentIs?.call() ?? 'the-content'
+      : switch (widget.transformCelsUnderfoot?.call()) {
         final cels? => ByList(cels),
         null => widget.coordinator?.activeFrameKey ?? 'selection-no-frame',
       };
@@ -3176,22 +3274,36 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// ⚠️The rows not live only into a COMPOSITE: a cel the canvas does not
   /// edit is drawn by the composite, and with none behind this canvas the
   /// lift would have nowhere to show the rows it took up.
-  List<({BrushFrameKey key, LayerPlacement? placement, bool live})>
-  _celsUnderfoot() {
-    final coordinator = widget._editableCoordinator;
+  List<_Underfoot> _celsUnderfoot() {
+    if (widget.contentMarks != null) {
+      return _onStage.cels;
+    }
+    final coordinator = widget.coordinator;
+    if (coordinator == null) {
+      return const [];
+    }
     final underfoot = widget.transformCelsUnderfoot?.call();
     final placementOf = widget.cellPlacementOf;
+    CelTextCel celOf(BrushFrameKey key) => (
+      key: key,
+      coordinator: coordinator,
+      cacheInvalidationSink: widget.cacheInvalidationSink,
+    );
     return [
-      if (coordinator != null)
-        (
-          key: coordinator.activeFrameKey,
+      if (widget._editableCoordinator != null)
+        _Underfoot(
+          celOf(coordinator.activeFrameKey),
           placement: widget.interactiveContentPose,
           live: true,
         ),
       if (underfoot != null && widget.viewportUnderlayBuilder != null)
         for (final cel in underfoot)
           if (!cel.live)
-            (key: cel.key, placement: placementOf?.call(cel.key), live: false),
+            _Underfoot(
+              celOf(cel.key),
+              placement: placementOf?.call(cel.key),
+              live: false,
+            ),
     ];
   }
 
@@ -3207,15 +3319,14 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// sits somewhere else in its own artwork.
   ({int left, int top, int rightExclusive, int bottomExclusive})?
   _inkBoundsUnderfoot() {
-    final coordinator = widget.coordinator;
-    if (coordinator == null) {
-      return null;
-    }
     final rows = [
       for (final under in _celsUnderfoot())
         // A cel whose picture would not read shows none of its ink.
-        if (coordinator.whyAnEditOfItIsRefused(under.key) == null)
-          (surface: coordinator.currentSurfaceOf(under.key), under: under),
+        if (under.coordinator.whyAnEditOfItIsRefused(under.key) == null)
+          (
+            surface: under.coordinator.currentSurfaceOf(under.key),
+            under: under,
+          ),
     ];
     // 🗣️브러시/렌더링 2026-11-20: the ink of every row not known yet is
     // found in one scan — the scan waits for the GPU once a call.
@@ -3444,7 +3555,14 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// Whether a range is held for its gradient — the next press is its
   /// gradient's, so the selection layer lets it through to the drawing
   /// view ([_selectionLayer]).
-  bool get _aRangeIsHeld => _rangeHold.now?.holdsARange ?? false;
+  bool get _aRangeIsHeld => _holdNow?.holdsARange ?? false;
+
+  /// The hold of the view a range is held on — on content that is not one
+  /// cel, the one of its views that holds it.
+  GradientRangeHold? get _holdNow => switch (widget.contentMarks) {
+    final marks? => marks.heldRange,
+    null => _rangeHold.now,
+  };
 
   /// The line Shift holds on this canvas (I-121) — ONE for every path the
   /// hand draws here, the stroke's, the lasso's and the stamp's, so a line
@@ -3487,43 +3605,139 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// comes up, so it is put down there as the panel goes.
   late final ViewHand<StrokeLander>? _saveKeeper = widget.strokeLander;
 
-  /// Where the shape being dragged lands on content that is not one cel
-  /// ([BrushCanvasPanel.contentShapeTargetAt]) — taken at the press, gone
-  /// with the drag: the show of the view under the press, and a canvas
-  /// point on that view's cel.
-  ({ShapeShow show, CanvasPoint? Function(CanvasPoint point) onTheCel})?
-  _contentShape;
+  /// Where the shape being dragged is laid on content that is not one cel
+  /// ([ContentMarks.shapeTargetsAt]) — taken at the press, gone with the
+  /// drag: the view under the press first, then every other it may go on
+  /// into.
+  List<_ShapeSeat>? _contentSeats;
+
+  /// Where what the shape tool traces is laid: the drawing view, on the row
+  /// as the canvas shows it — or, on content that is not one cel, the seats
+  /// the press took.
+  List<_ShapeSeat> get _shapeSeats => widget.contentMarks == null
+      ? [
+          if (_shapeShow.now case final show?)
+            (
+              show: show,
+              hold: () => _rangeHold.now,
+              onTheCel: _selectionSeat.pointOnTheRow,
+              clip: _selectionSeat.clipNow,
+              takes: (_) => true,
+              cel: null,
+            ),
+        ]
+      : _contentSeats ?? const [];
+
+  /// The seats [ContentMarks.targetsAt] answers for a hand at [at] on this
+  /// panel's canvas.
+  ///
+  /// [onTheScreen] is the way there from the canvas the hand's points are on
+  /// — the stage's, for what the selection layer traces.
+  List<_ShapeSeat> _seatsAt(
+    CanvasPoint at, {
+    required bool pressed,
+    required Offset Function(CanvasPoint point) onTheScreen,
+  }) => [
+    for (final target
+        in widget.contentMarks?.targetsAt(
+              onTheScreen(at),
+              pressed: pressed,
+            ) ??
+            const <ContentShapeTarget>[])
+      (
+        show: target.show,
+        hold: target.hold,
+        onTheCel: (point) => target.onTheCel(onTheScreen(point)),
+        clip: target.clip,
+        takes: target.takes,
+        cel: target.cel,
+      ),
+  ];
+
+  /// What the content a mark goes over and may not mark says
+  /// ([ContentMarks.refusals]), of paths on this panel's canvas — null on
+  /// one cel.
+  _Refusals? _refusalsUnder(Offset Function(CanvasPoint point) onTheScreen) {
+    final said = widget.contentMarks?.refusals();
+    return said == null
+        ? null
+        : (path, {required inside}) =>
+              said([...path.map(onTheScreen)], inside: inside);
+  }
 
   /// The shape tool's question at its press
-  /// ([CanvasSelectionLayer.onPressNeedsCel]), [layer] being the context of
-  /// the layer that asks — the box the canvas is laid in. On one cel it is
-  /// the door over the view ([_markDoorOverTheView]); on content that is
-  /// not one cel, the view under the press (F-420), which is the cel the
-  /// shape lands on wherever the drag goes after — as a stroke is the
-  /// window's it starts in (H49).
-  bool Function(CanvasPoint at)? _shapePressNeedsCel(BuildContext layer) {
-    final targetAt = widget.contentShapeTargetAt;
-    if (targetAt == null) {
+  /// ([CanvasSelectionLayer.onPressNeedsCel]). On one cel it is the door
+  /// over the view ([_markDoorOverTheView]); on content that is not one
+  /// cel, the view under the press (F-420), and every other the drag may
+  /// come to.
+  bool Function(CanvasPoint at)? get _shapePressNeedsCel {
+    if (widget.contentMarks == null) {
       final door = _markDoorOverTheView;
       return door == null ? null : (_) => door();
     }
-    Offset onTheScreen(CanvasPoint point) {
-      final local = _viewportState._viewport.canvasToViewport(point);
-      final box = layer.findRenderObject()! as RenderBox;
-      return box.localToGlobal(Offset(local.x, local.y));
-    }
-
     return (at) {
-      final target = targetAt(onTheScreen(at));
-      _contentShape = switch (target) {
-        null => null,
-        (:final show, :final onTheCel) => (
-          show: show,
-          onTheCel: (point) => onTheCel(onTheScreen(point)),
-        ),
-      };
-      return target != null;
+      final seats = _contentSeats = _seatsAt(
+        at,
+        pressed: true,
+        onTheScreen: _onStage.onTheScreen,
+      );
+      _refuseUnder = _refusalsUnder(_onStage.onTheScreen);
+      return seats.isNotEmpty;
     };
+  }
+
+  /// Has what the shape being dragged goes over and may not mark say why
+  /// ([_refusalsUnder]) — asked as it lands.
+  _Refusals? _refuseUnder;
+
+  /// [point] of this panel's canvas on the screen, under content laid over
+  /// it.
+  Offset _onTheScreen(CanvasPoint point) {
+    final local = _viewportState._viewport.canvasToViewport(point);
+    return _box.localToGlobal(Offset(local.x, local.y));
+  }
+
+  /// A finished shape-fill outline on content that is not one cel: the
+  /// range it covers of the cel it was drawn over ([ContentMarks
+  /// .outlineTarget]), landed or held for its gradient as the canvas's is
+  /// ([_fillDrawnOutline]).
+  void _fillOutlineOnTheContent(
+    CanvasSelectionRegion outline,
+    CanvasPoint begunAt,
+  ) {
+    final corners = [_onStage.onTheScreen(begunAt)];
+    outline.mapped((point) {
+      corners.add(_onStage.onTheScreen(point));
+      return point;
+    });
+    final target = widget.contentMarks?.outlineTarget(corners);
+    final hold = target?.hold();
+    if (target == null || hold == null) {
+      return;
+    }
+    // A sheet's window is laid straight, so none of its points is lost on
+    // the way: where one is, there is no outline.
+    var whole = true;
+    final area = outline.mapped((point) {
+      final there = target.onTheCel(_onStage.onTheScreen(point));
+      whole = whole && there != null;
+      return there ?? point;
+    });
+    final range = whole
+        ? regionFillRange(
+            region: area,
+            opacity: _brush.activeOpacity,
+            antiAlias: _brush.fillOptions.antiAlias,
+          )
+        : null;
+    if (range == null) {
+      return;
+    }
+    if (_aGradientIsInHand) {
+      hold.hold(range);
+    } else {
+      hold.land(range);
+    }
   }
 
   /// Whether the stamp's ghost is what [_shapeShow] shows — so a ghost
@@ -3548,6 +3762,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// drew a mode the GPU has no blend for as normal (brush-fidelity-Q7), and
   /// a selection not at all.
   void _showStampGhost() {
+    if (widget.contentMarks != null) {
+      _showGhostOnTheContent();
+      return;
+    }
     final show = _shapeShow.now;
     final preview = _stampPreview.value;
     final coordinator = widget.coordinator;
@@ -3567,6 +3785,84 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     _ghostShown = true;
     show.show(_stampGhostArea(preview, coordinator));
+  }
+
+  /// The views of content that is not one cel the ghost is up in.
+  List<ShapeShow> _ghostUpIn = const [];
+
+  /// [_showStampGhost] on content that is not one cel: what a click there
+  /// lands in every view the piece comes to, each its own part.
+  void _showGhostOnTheContent() {
+    final preview = _stampPreview.value;
+    final before = _ghostUpIn;
+    final now = _ghostUpIn = <ShapeShow>[];
+    if (preview != null) {
+      final aim = preview.canvasRect.center;
+      final centre = CanvasPoint(x: aim.dx, y: aim.dy);
+      for (final seat in _seatsAt(
+        centre,
+        pressed: false,
+        onTheScreen: _onTheScreen,
+      )) {
+        final area = _stampsIn(seat, [centre], (
+          piece: preview.piece,
+          opacity: preview.opacity,
+          blend: preview.blendMode,
+        ));
+        if (area != null) {
+          seat.show.show(area);
+          now.add(seat.show);
+        }
+      }
+    }
+    for (final show in before) {
+      if (!now.contains(show)) {
+        show.drop();
+      }
+    }
+    _ghostShown = now.isNotEmpty;
+  }
+
+  /// A piece laid at each of [centres], of this panel's canvas, on the cel
+  /// [seat] draws — null where it comes nowhere near what the seat keeps.
+  ShapeArea? _stampsIn(
+    _ShapeSeat seat,
+    List<CanvasPoint> centres,
+    _StampLaying laying,
+  ) {
+    final (:piece, :opacity, :blend) = laying;
+    final onTheCel = [for (final centre in centres) ?seat.onTheCel(centre)];
+    Rect? bounds;
+    for (final centre in onTheCel) {
+      final under = Rect.fromCenter(
+        center: Offset(centre.x, centre.y),
+        width: piece.stampWidth + 2,
+        height: piece.stampHeight + 2,
+      );
+      bounds = bounds?.expandToInclude(under) ?? under;
+    }
+    if (bounds == null || !seat.takes(bounds)) {
+      return null;
+    }
+    late final dabs = [
+      for (final centre in onTheCel)
+        buildCutStampDab(piece: piece, center: centre, opacity: opacity),
+    ];
+    return (
+      // All its bytes are made of, the cel as it stands with them
+      // ([_askTheGhostAgain]).
+      shape: (
+        piece,
+        ByList(onTheCel),
+        opacity,
+        blend,
+        ByIdentity(seat.cel?.call()),
+      ),
+      pieces: () => dabs,
+      blend: blend,
+      selection: seat.clip,
+      ready: () => true,
+    );
   }
 
   /// The ghost of [preview] as the area the view lays ([ShapeArea]): the
@@ -3668,6 +3964,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// What the stamp's ghost listens to, let go: the aim and the softness
   /// it is cut at ([_showStampGhost], [_askTheGhostAgain]).
   void _stopAskingTheGhost() {
+    widget.contentMarks?.changes
+      ?..removeListener(_askTheGhostAgain)
+      ..removeListener(_text.contentMoved);
     _mask?.dispose();
     _mask = null;
     _stampPreview.removeListener(_showStampGhost);
@@ -3728,8 +4027,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     _landTraced(
       copies,
-      laidAs: _shapeLaidAs,
-      heads: _brush.shapeOptions.arrowheads,
+      _shapeLaying,
     );
   }
 
@@ -3737,12 +4035,14 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// (🗣️I-190-Q6): held as a range for the next drag, where a view here
   /// holds ranges — as the fill tool's shape fill's inside is
   /// ([_fillDrawnOutline]). Where none does — content laid over the
-  /// canvas, a sheet's windows, which run no fill — it lands at once, as a
-  /// shape fill's does there ([BrushCanvasPanel.shapeFillRangeFor]).
+  /// canvas that marks no cel — it lands at once.
   bool get _insideWaitsForItsGradient =>
       _brush.shapePart.laysFill &&
       _aGradientIsInHand &&
-      _rangeHold.now != null;
+      _holdOfTheShape != null;
+
+  /// The hold of the view the shape being dragged is drawn in.
+  GradientRangeHold? get _holdOfTheShape => _shapeSeats.firstOrNull?.hold();
 
   /// Holds the inside [copies] traced — the traced path and every copy the
   /// guide made of it — as ONE range for its gradient (🗣️I-190-Q6: 「그리고
@@ -3750,15 +4050,18 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// (I-69-Q9), with the line the tool lays over it to land with the
   /// gradient as one step (🗣️I-190-Q4 「선 + 채움」).
   void _holdTracedInside(List<DrawnShapePath> copies) {
-    final show = _shapeShow.now;
-    final hold = _rangeHold.now;
-    final onTheRow = _onTheRow(copies);
-    if (show == null || hold == null) {
+    final seats = _shapeSeats;
+    final pressed = seats.firstOrNull;
+    final hold = pressed?.hold();
+    final onTheCel = pressed == null ? null : _onTheCel(pressed, copies);
+    _refuseTraced(copies);
+    _contentSeats = null;
+    if (hold == null) {
       return;
     }
-    final inside = onTheRow == null
+    final inside = onTheCel == null
         ? null
-        : CanvasSelectionRegion.unionOf(_insidesOf(onTheRow));
+        : CanvasSelectionRegion.unionOf(_insidesOf(onTheCel));
     final range = inside == null
         ? null
         : regionFillRange(
@@ -3767,35 +4070,51 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
             antiAlias: _brush.shapeOptions.antiAlias,
           );
     if (range == null) {
-      show.drop();
+      for (final seat in seats) {
+        seat.show.drop();
+      }
       return;
     }
-    hold.hold(range, over: _overTheGradient(onTheRow!, show));
+    hold.hold(
+      range,
+      over: _overTheGradient(onTheCel!, clip: pressed!.clip),
+    );
   }
 
-  /// What the shape tool lays over the inside [onTheRow] traces — its
+  /// What the shape tool lays over the inside [onTheCel] traces — its
   /// line, where it lays one — landing with the gradient as the line lands
-  /// over the inside without one ([_landTraced]).
+  /// over the inside without one ([_landTraced]), on the cel it was traced
+  /// on, cut by its [clip], and on every other the inside comes out on.
   OverTheGradient? _overTheGradient(
-    List<DrawnShapePath> onTheRow,
-    ShapeShow show,
-  ) {
+    List<DrawnShapePath> onTheCel, {
+    required SelectionClip? Function() clip,
+  }) {
     if (!_brush.shapePart.laysLine) {
       return null;
     }
-    if (_brush.shapeDrawsWithTheBrush) {
-      final stroke = _tracedStroke(onTheRow);
-      return (
-        show: (gradient) => show.showStroke(stroke, under: gradient),
-        land: (gradient) =>
-            _asOneStep(() => show.landStroke(stroke, under: gradient)),
-      );
-    }
-    final line = _tracedArea(onTheRow);
+    final withTheBrush = _brush.shapeDrawsWithTheBrush;
+    // Each cel's plain line, made once: the drag asks at every move.
+    final lines = <(CanvasPoint, CanvasPoint), ShapeArea>{};
     return (
-      show: (gradient) =>
-          show.show(gradient == null ? line : _laidOver(gradient, line)),
-      land: (gradient) => show.land(_laidOver(gradient, line)),
+      laid: (gradient, at) {
+        final there = [
+          for (final path in onTheCel)
+            (points: [...path.points.map(at)], closed: path.closed),
+        ];
+        final bounds = _boundsOf(there);
+        if (withTheBrush) {
+          final stroke = (path: _tracedStroke(there), pressure: 1.0);
+          return (area: gradient, stroke: stroke, bounds: bounds);
+        }
+        final ends = (there.first.points.first, there.first.points.last);
+        final line = lines[ends] ??= _tracedLine(there, clip: clip);
+        return (
+          area: gradient == null ? line : _laidOver(gradient, line),
+          stroke: null,
+          bounds: bounds,
+        );
+      },
+      asOneStep: _asOneStep,
     );
   }
 
@@ -3814,63 +4133,57 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// [_drawTracedShape] takes them — shown under its outline as it will
   /// land, or taken back when there is none (유저 답 I-69-Q4ⓒ: 「윤곽선은 손을
   /// 따라오고, 실제 결과는 따라 그린다」).
-  void _showTracedShape(List<DrawnShapePath>? copies) => _showTraced(
-    copies,
-    laidAs: _shapeLaidAs,
-    heads: _brush.shapeOptions.arrowheads,
-  );
+  void _showTracedShape(List<DrawnShapePath>? copies) =>
+      _showTraced(copies, _shapeLaying);
 
   /// How the shape tool lays what it traced, as it is set now
   /// ([_drawTracedShape]) — an inside waiting for its gradient laid by the
   /// gradient's drag, not here ([_insideWaitsForItsGradient]).
-  _TracedAs get _shapeLaidAs => switch ((
-    _brush.shapeDrawsWithTheBrush,
-    _brush.shapePart.laysFill && !_insideWaitsForItsGradient,
-  )) {
-    (false, _) => _TracedAs.area,
-    (true, false) => _TracedAs.stroke,
-    (true, true) => _TracedAs.strokeOverInside,
-  };
+  _TraceLaying get _shapeLaying => (
+    as: switch ((
+      _brush.shapeDrawsWithTheBrush,
+      _brush.shapePart.laysFill && !_insideWaitsForItsGradient,
+    )) {
+      (false, _) => _TracedAs.area,
+      (true, false) => _TracedAs.stroke,
+      (true, true) => _TracedAs.strokeOverInside,
+    },
+    pressure: 1,
+    heads: _brush.shapeOptions.arrowheads,
+  );
 
   /// Lands [copies] — a traced path and every copy the guide made of it,
-  /// the original first — as [laidAs] says ([_drawTracedShape]). The shape
+  /// the original first — as [laying] says ([_drawTracedShape]). The shape
   /// tool's line and the line from the last stroke (I-119) both land here:
-  /// 「도형도구의 직선이랑 최대한 동일하게 로직 재사용. 법 통일」. A stroke is
-  /// laid at [pressure] the whole way ([ShapeShow.landStroke]), and an open
-  /// path with [heads] on it ([_withHeads]).
-  void _landTraced(
-    List<DrawnShapePath> copies, {
-    required _TracedAs laidAs,
-    double pressure = 1,
-    LineArrowheads heads = LineArrowheads.none,
-  }) {
-    final show = _contentShape?.show ?? _shapeShow.now;
-    final onTheRow = _withHeads(_onTheRow(copies), heads);
-    _contentShape = null;
-    if (show == null) {
+  /// 「도형도구의 직선이랑 최대한 동일하게 로직 재사용. 법 통일」.
+  void _landTraced(List<DrawnShapePath> copies, _TraceLaying laying) {
+    final seats = _shapeSeats;
+    _refuseTraced(copies);
+    _asOneStep(() {
+      for (final seat in seats) {
+        seat.show.landLaid(_tracedOn(seat, copies, laying));
+      }
+    });
+    _contentSeats = null;
+  }
+
+  /// Has what [copies] go over and may not mark say why.
+  void _refuseTraced(List<DrawnShapePath> copies) {
+    final refuseUnder = _refuseUnder;
+    _refuseUnder = null;
+    if (refuseUnder == null) {
       return;
     }
-    if (onTheRow == null) {
-      show.drop();
-      return;
-    }
-    switch (laidAs) {
-      case _TracedAs.area:
-        show.land(_tracedArea(onTheRow));
-      case _TracedAs.stroke:
-        show.landStroke(_tracedStroke(onTheRow), pressure: pressure);
-      case _TracedAs.strokeOverInside:
-        final stroke = _tracedStroke(onTheRow);
-        final under = _tracedArea(onTheRow);
-        _asOneStep(
-          () => show.landStroke(stroke, pressure: pressure, under: under),
-        );
+    for (final path in copies) {
+      refuseUnder(
+        [...path.points, if (path.closed) path.points.first],
+        inside: path.closed && _brush.shapePart.laysFill,
+      );
     }
   }
 
-  /// [land] as one step where this panel keeps the history — the inside
-  /// and the stroke over it land as two commits. A sheet's window keeps
-  /// its own, and takes what lands while the stroke is in flight as one.
+  /// [land] as one step: the inside and the stroke over it land as two
+  /// commits, and so does what goes on into another cel.
   void _asOneStep(VoidCallback land) => switch (widget.historyManager) {
     final history? => history.runAsOneStep(
       BrushStrokeHistoryCommand.label,
@@ -3881,39 +4194,64 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
 
   /// [_landTraced]'s show: [copies] traced so far, shown as they will land
   /// — or, null, taken back ([_showTracedShape]).
-  void _showTraced(
-    List<DrawnShapePath>? copies, {
-    required _TracedAs laidAs,
-    double pressure = 1,
-    LineArrowheads heads = LineArrowheads.none,
-  }) {
-    final show = _contentShape?.show ?? _shapeShow.now;
+  void _showTraced(List<DrawnShapePath>? copies, _TraceLaying laying) {
+    for (final seat in _shapeSeats) {
+      seat.show.showLaid(
+        copies == null ? null : _tracedOn(seat, copies, laying),
+      );
+    }
     if (copies == null) {
       // The drag is over without a shape: what its press took goes too.
-      _contentShape = null;
+      _contentSeats = null;
+      _refuseUnder = null;
     }
-    if (show == null) {
-      return;
+  }
+
+  /// [copies] as [seat] lays them ([_landTraced]) — null where they come
+  /// nowhere near what it keeps, or there is nothing to draw on.
+  ShapeLaid? _tracedOn(
+    _ShapeSeat seat,
+    List<DrawnShapePath> copies,
+    _TraceLaying laying,
+  ) {
+    final onTheCel = _withHeads(_onTheCel(seat, copies), laying.heads);
+    if (onTheCel == null) {
+      return null;
     }
-    final onTheRow = copies == null
-        ? null
-        : _withHeads(_onTheRow(copies), heads);
-    if (onTheRow == null) {
-      show.drop();
-      return;
+    final bounds = _boundsOf(onTheCel);
+    if (!seat.takes(bounds)) {
+      return null;
     }
-    switch (laidAs) {
-      case _TracedAs.area:
-        show.show(_tracedArea(onTheRow));
-      case _TracedAs.stroke:
-        show.showStroke(_tracedStroke(onTheRow), pressure: pressure);
-      case _TracedAs.strokeOverInside:
-        show.showStroke(
-          _tracedStroke(onTheRow),
-          pressure: pressure,
-          under: _tracedArea(onTheRow),
+    return (
+      area: laying.as == _TracedAs.stroke
+          ? null
+          : _tracedArea(onTheCel, clip: seat.clip),
+      stroke: laying.as == _TracedAs.area
+          ? null
+          : (path: _tracedStroke(onTheCel), pressure: laying.pressure),
+      bounds: bounds,
+    );
+  }
+
+  /// As far as the shape tool can lay anything along [onTheCel]: past its
+  /// path by what the brush throws from it ([strokeReachOf]) or the plain
+  /// line's width.
+  Rect _boundsOf(List<DrawnShapePath> onTheCel) {
+    final first = onTheCel.first.points.first;
+    var bounds = Offset(first.x, first.y) & Size.zero;
+    for (final path in onTheCel) {
+      for (final point in path.points) {
+        bounds = bounds.expandToInclude(
+          Offset(point.x, point.y) & Size.zero,
         );
+      }
     }
+    return bounds.inflate(
+      math.max(
+        strokeReachOf(_brush.toInputSettings()),
+        _brush.shapeOptions.size,
+      ),
+    );
   }
 
   /// [onTheRow] with [heads] drawn on every open path, in the row's own
@@ -3940,18 +4278,18 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     return [...path.points, if (path.closed) path.points.first];
   }
 
-  /// [copies] where the row shows them: traced on the canvas, drawn in the
-  /// row's own artwork (a-marquee-on-a-posed-row) — or on the cel the
-  /// press took on content that is not one cel (F-420). Null when there is
+  /// [copies] on the cel [seat] draws: traced on the canvas, drawn in the
+  /// row's own artwork (a-marquee-on-a-posed-row). Null when there is
   /// nothing to draw on — no copy, or a placement that collapsed the row.
-  List<DrawnShapePath>? _onTheRow(List<DrawnShapePath> copies) {
-    final onTheCel =
-        _contentShape?.onTheCel ?? _selectionSeat.pointOnTheRow;
+  static List<DrawnShapePath>? _onTheCel(
+    _ShapeSeat seat,
+    List<DrawnShapePath> copies,
+  ) {
     final onTheRow = <DrawnShapePath>[];
     for (final path in copies) {
       final points = <CanvasPoint>[];
       for (final point in path.points) {
-        final there = onTheCel(point);
+        final there = seat.onTheCel(point);
         if (there == null) {
           return null;
         }
@@ -3970,14 +4308,39 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// and with the tool's own edge: no brush is read (유저 답 I-69-Q8:
   /// 「일반은 브러시랑 전혀 관계없는 독립적인것임」 · Q9: 「채움은 타입과
   /// 무관하다」).
-  ShapeArea _tracedArea(List<DrawnShapePath> onTheRow) {
+  ShapeArea _tracedArea(
+    List<DrawnShapePath> onTheRow, {
+    required SelectionClip? Function() clip,
+  }) {
     final antiAlias = _brush.shapeOptions.antiAlias;
     final (:inside, :line) = _shapeToolCoats(onTheRow, antiAlias: antiAlias);
-    final coats = [?inside, ?line];
+    return _coatsLaid([?inside, ?line], antiAlias: antiAlias, clip: clip);
+  }
+
+  /// The plain line alone along [onTheCel] — what goes over a gradient
+  /// ([_overTheGradient]).
+  ShapeArea _tracedLine(
+    List<DrawnShapePath> onTheCel, {
+    required SelectionClip? Function() clip,
+  }) {
+    final antiAlias = _brush.shapeOptions.antiAlias;
+    return _coatsLaid(
+      [?_lineCoat(onTheCel, antiAlias: antiAlias)],
+      antiAlias: antiAlias,
+      clip: clip,
+    );
+  }
+
+  /// [coats] as one area, each over the one before.
+  ShapeArea _coatsLaid(
+    List<_Coat> coats, {
+    required bool antiAlias,
+    required SelectionClip? Function() clip,
+  }) {
     final blend = _brush.activeBlendMode;
     final told = [for (final coat in coats) _toldOnceAsked(coat.region)];
     return (
-      shape: (inside, line, antiAlias, blend),
+      shape: (coats.firstOrNull, coats.elementAtOrNull(1), antiAlias, blend),
       pieces: () => coats.expand(
         (coat) => regionFillPieces(
           region: coat.region,
@@ -3987,7 +4350,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         ),
       ),
       blend: blend,
-      selection: _selectionSeat.clipNow,
+      selection: clip,
       // Each asked, the first time, whether or not the one before is told.
       ready: () => told.fold(true, (all, ready) => ready() && all),
     );
@@ -4043,10 +4406,6 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     final insideIn = part == ShapePart.lineAndFill
         ? widget.colorBackground?.value
         : _brush.color;
-    final mark = markUnderAPixel(
-      _brush.shapeOptions.size,
-      antiAliased: antiAlias,
-    );
     return (
       inside: !part.laysFill || insideIn == null || _insideWaitsForItsGradient
           ? null
@@ -4057,19 +4416,27 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
             ),
       line: !part.laysLine || _brush.shapeDrawsWithTheBrush
           ? null
-          : _coatOf(
-              [
-                for (final path in onTheRow)
-                  ?plainLineRegion(
-                    points: path.points,
-                    closed: path.closed,
-                    width: mark.width,
-                    corners: _brush.shapeOptions.corners,
-                  ),
-              ],
-              color: _brush.color,
-              opacity: _brush.activeOpacity * mark.opacity,
-            ),
+          : _lineCoat(onTheRow, antiAlias: antiAlias),
+    );
+  }
+
+  _Coat? _lineCoat(List<DrawnShapePath> onTheRow, {required bool antiAlias}) {
+    final mark = markUnderAPixel(
+      _brush.shapeOptions.size,
+      antiAliased: antiAlias,
+    );
+    return _coatOf(
+      [
+        for (final path in onTheRow)
+          ?plainLineRegion(
+            points: path.points,
+            closed: path.closed,
+            width: mark.width,
+            corners: _brush.shapeOptions.corners,
+          ),
+      ],
+      color: _brush.color,
+      opacity: _brush.activeOpacity * mark.opacity,
     );
   }
 
@@ -4291,6 +4658,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
             blendMode: stamp.blend,
             selection: record.within,
           ),
+          step: null,
         );
         _takeTheStamp(step, landings, rebuild: rebuild);
       },
@@ -4360,14 +4728,19 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// selection cut it again — the funnel reused, which nobody had asked
   /// for. It lands the way a stroke lands all the same ([_landStroke]).
   void _reinputLastStroke() {
-    final stroke = widget.lastStroke?.stroke;
-    if (stroke == null) {
+    final landed = widget.lastStroke?.heldOn(null) ?? const [];
+    if (landed.isEmpty) {
       return;
     }
+    void lay() => _asOneStep(() {
+      for (final (box: _, :stroke) in landed) {
+        _landStroke(stroke);
+      }
+    });
     if (widget._editableCoordinator != null) {
       // Laid on the cel as it stands — where its picture reads.
       if (_anEditMayBegin()) {
-        _landStroke(stroke);
+        lay();
       }
       return;
     }
@@ -4384,7 +4757,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (mounted && widget._editableCoordinator != null) {
-          _landStroke(stroke);
+          lay();
         }
         widget.onAutoFrameSettled?.call();
       })
@@ -4414,7 +4787,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // line, so none can be the one that forgets to record itself. The one
     // drawing verb that lands elsewhere — the cut tool's stamp, through the
     // piece door — records at its own ([_landStamp]).
-    widget.lastStroke?.hold(strokeData);
+    widget.lastStroke?.hold(
+      strokeData,
+      step: widget.historyManager?.gestures.stepUnderWay,
+    );
     _landStroke(strokeData);
   }
 
@@ -6094,7 +6470,39 @@ class _PillFold {
 /// opaque (`_BrushCanvasPanelState._shapeToolCoats`).
 typedef _Coat = ({CanvasSelectionRegion region, int color, double opacity});
 
+/// One view a traced shape is laid in: a [ContentShapeTarget] of points on
+/// this panel's canvas.
+typedef _ShapeSeat = ({
+  ShapeShow show,
+  GradientRangeHold? Function() hold,
+  CanvasPoint? Function(CanvasPoint point) onTheCel,
+  SelectionClip? Function() clip,
+  bool Function(Rect? bounds) takes,
+  BitmapSurface Function()? cel,
+});
+
+typedef _Refusals = void Function(
+  List<CanvasPoint> path, {
+  required bool inside,
+});
+
 /// How a traced shape lands (`_BrushCanvasPanelState._landTraced`): as ONE
 /// AREA, as ONE STROKE of the tool in hand, or as one stroke over the
 /// shape's inside (「선과 채움」, 🗣️I-190-Q4).
 enum _TracedAs { area, stroke, strokeOverInside }
+
+/// All that says how a traced shape lands: [as] what, a stroke at
+/// [pressure] the whole way ([ShapeShow.landStroke]), and an open path with
+/// [heads] on it (`_BrushCanvasPanelState._withHeads`).
+typedef _TraceLaying = ({
+  _TracedAs as,
+  double pressure,
+  LineArrowheads heads,
+});
+
+/// A stamp's piece, how strong it is laid and by which blend.
+typedef _StampLaying = ({
+  CutPiece piece,
+  double opacity,
+  BrushBlendMode blend,
+});

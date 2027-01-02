@@ -6,6 +6,8 @@ import '../../services/persistence/file_type_groups.dart'
     show FileTypeGroups;
 import '../../services/persistence/settings_room_file.dart';
 import '../editor_session_manager.dart';
+import '../shortcuts/editor_action_icons.dart';
+import '../shortcuts/editor_action_registry.dart';
 import '../widgets/app_window.dart';
 import '../widgets/content_scrollbar.dart';
 import 'audio_settings_section.dart';
@@ -118,7 +120,7 @@ class _PreferencesDialogState extends State<_PreferencesDialog> {
     return AppWindow(
       windowKey: const ValueKey<String>('preferences-dialog'),
       title: AppText.strings.prefsTitle,
-      titleIcon: Icons.tune_outlined,
+      titleIcon: editorActionIcon(EditorActionIds.preferences),
       onClose: () => Navigator.of(context).pop(),
       width: 720,
       height: 520,

@@ -492,6 +492,40 @@ void main() {
     );
   });
 
+  // 🔬The window made smaller, 2026-12-31: a frame drawn onto the target of
+  // the frame before last kept that one's cells, light where the window had
+  // them dark.
+  test('a checker is drawn anew where the view\'s corner alone stands '
+      'elsewhere on the target', () {
+    final a = screenOf(frameOf(cel(9), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(10), 'b', 0xFFF0E0D0));
+    const checker = StackChecker(
+      light: 0xFFFFFFFF,
+      dark: 0xFFCCCCCC,
+      cell: 8,
+    );
+    // The view's corner four texels on, and its cameras four back: each
+    // lands on the texel it was on.
+    void show(GpuSurface target, {required bool smaller}) =>
+        EngineStackScreen.showStack(
+          [
+            const StackedFloor(checker),
+            ...stackOf(a, b, pan: smaller ? const Offset(-4, 0) : Offset.zero),
+          ],
+          target,
+          size,
+          devicePixelRatio: 1,
+          corner: (smaller ? 9 : 5, 3),
+        );
+    final target = aTarget();
+    show(target, smaller: false);
+    show(target, smaller: true);
+
+    final afresh = aTarget();
+    show(afresh, smaller: true);
+    expect(target.fingerprint(), afresh.fingerprint());
+  });
+
   test('a stack of another shape — the partner at another share — is '
       'drawn whole', () {
     final a = screenOf(frameOf(cel(11), 'a', 0xFF30A060));
@@ -503,5 +537,50 @@ void main() {
 
     expect(asked?.texels, allOfIt);
     expect(target.fingerprint(), whole(stackOf(a, b, opacity: 40000)));
+  });
+
+  test('a dim round a frame is moved by a pan with the stack under it, and is '
+      'another round another frame or at another strength', () {
+    final a = screenOf(frameOf(cel(13), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(14), 'b', 0xFFF0E0D0));
+    const frame = (
+      Offset(30.4, 20.2),
+      Offset(130.4, 20.2),
+      Offset(130.4, 90.8),
+      Offset(30.4, 90.8),
+    );
+    const carried = (
+      Offset(33.4, 18.2),
+      Offset(133.4, 18.2),
+      Offset(133.4, 88.8),
+      Offset(33.4, 88.8),
+    );
+    List<ScreenStackPart> dimmed(
+      StackCorners corners, {
+      Offset pan = Offset.zero,
+      int dim = 0x80000000,
+    }) => [
+      ...stackOf(a, b, pan: pan),
+      StackedAllBut(
+        corners,
+        dim,
+        viewport: live(pan),
+        landing: fitted,
+      ),
+    ];
+    final target = aTarget();
+    askedOn(target, dimmed(frame));
+
+    expect(askedOn(target, dimmed(carried))?.texels, allOfIt);
+    expect(target.fingerprint(), whole(dimmed(carried)));
+    expect(askedOn(target, dimmed(carried)), isNull, reason: 'as it lies');
+
+    const pan = Offset(7, -3);
+    expect(askedOn(target, dimmed(carried, pan: pan))?.moved, (7, -3));
+    expect(target.fingerprint(), whole(dimmed(carried, pan: pan)));
+
+    final darker = dimmed(carried, pan: pan, dim: 0xA0000000);
+    expect(askedOn(target, darker)?.texels, allOfIt);
+    expect(target.fingerprint(), whole(darker));
   });
 }

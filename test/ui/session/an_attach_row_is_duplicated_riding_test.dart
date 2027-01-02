@@ -5,8 +5,11 @@ import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+
+import '../../helpers/attached_run.dart';
 
 /// 🗣️F-681 (유저 2026-12-09): 「어태치 레이어도 복제 가능하게」 — an attach
 /// row is copied riding: on the base it rides, its side of the links its
@@ -74,6 +77,31 @@ void main() {
 
     s.undo();
     expect(rows(s).map((layer) => layer.id), before);
+  });
+
+  test('🎯one filed in a folder of its group: its copy is filed there too', () {
+    final (s, _, rider) = aBaseAndItsRider();
+    s.layerStack.addLayerOfKind(LayerKind.folder);
+    final folder = s.activeLayer!;
+    s.repository.setCutLayers(
+      cutId: s.requireActiveCut.id,
+      layers: [
+        for (final each in rows(s))
+          if (each.id == rider) ...[
+            each.copyWith(folderId: folder.id),
+            folder.copyWith(attachedToLayerId: null),
+          ] else if (each.id != folder.id)
+            each,
+      ],
+    );
+    expect(rowsStandWhole(rows(s)), isTrue, reason: '⛔premise');
+    s.selectLayer(rider);
+
+    s.layerVerbs.duplicateActiveLayer();
+
+    expect(s.activeLayer!.id, isNot(rider));
+    expect(s.activeLayer!.folderId, folder.id);
+    expect(rowsStandWhole(rows(s)), isTrue);
   });
 
   test('🎯copied with its base, it rides the base\'s copy — linked to the '

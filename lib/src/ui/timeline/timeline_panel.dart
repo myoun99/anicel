@@ -89,6 +89,7 @@ class TimelinePanel extends StatefulWidget {
     required this.onSelectLayer,
     this.labelDoubleClick,
     required this.onSelectFrame,
+    this.onSelectFrameOfCell,
     this.onSettledPress,
     this.onScrubFrame,
     this.onScrubEnd,
@@ -284,6 +285,9 @@ class TimelinePanel extends StatefulWidget {
   /// See [TimelineGridHooks.labelDoubleClick].
   final TimelineLabelDoubleClick? labelDoubleClick;
   final ValueChanged<int> onSelectFrame;
+
+  /// See [TimelineGridHooks.onSelectFrameOfCell].
+  final ValueChanged<int>? onSelectFrameOfCell;
 
   /// 🚨T10's second half: a press that turned out to be a TAP clears
   /// whatever was selected (유저: 「클릭하고 떼면 뭐든 비우게」). Both
@@ -806,6 +810,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       onSelectLayer: widget.onSelectLayer,
       labelDoubleClick: widget.labelDoubleClick,
       onSelectFrame: widget.onSelectFrame,
+      onSelectFrameOfCell: widget.onSelectFrameOfCell,
       onSettledPress: widget.onSettledPress,
       onScrubFrame: widget.onScrubFrame,
       onScrubEnd: widget.onScrubEnd,

@@ -11,6 +11,7 @@ import '../../models/project.dart';
 import '../../models/project_background.dart';
 import '../../services/project_lookup.dart' show cutPositionOf;
 import '../editor_session_manager.dart';
+import '../session/pixel_verbs.dart' show FilmFrame;
 import 'export_frame_renderer.dart';
 import 'export_plan.dart';
 import 'png_sequence_export_service.dart';
@@ -107,12 +108,20 @@ Future<GpuShown> _asShown(
 /// solo's eyes and all — the file's picture leaves the solo out
 /// (a-solo-redraws-the-conte-panel-pictures-Q2), the code it is drawn by
 /// is the same.
+///
+/// [on] is another frame than the one under the playhead: its cut as handed
+/// in, a picture of the conte's, which is drawn as the file has it.
 Future<({int width, int height, Uint8List rgba})?> shownFramePicture(
   EditorSessionManager session, {
   required Color guideInk,
+  FilmFrame? on,
 }) async {
-  final shown = session.repository.requireProject();
-  final task = frameUnderThePlayhead(session, film: shown);
+  final shown = on == null
+      ? session.repository.requireProject()
+      : session.visibilitySolo.projectAsSaved;
+  final task = on == null
+      ? frameUnderThePlayhead(session, film: shown)
+      : ExportFrameTask(cut: on.cut, frameIndex: on.frame);
   if (task == null) {
     return null;
   }

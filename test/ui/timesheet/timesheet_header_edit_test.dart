@@ -44,6 +44,7 @@ void main() {
   late List<(TimesheetHeaderField, String)> committedHeads;
   late TimesheetDocumentLayout layout;
   late Offset layerOrigin;
+  late int lengthPresses;
 
   /// The fields the tab host gives a road (I-112).
   const edited = {
@@ -61,6 +62,7 @@ void main() {
   }) async {
     committedMemos = [];
     committedHeads = [];
+    lengthPresses = 0;
     layout = TimesheetDocumentLayout(
       document: _document(memo: memo, duration: duration),
     );
@@ -88,6 +90,7 @@ void main() {
                   for (final field in roads)
                     field: (text) => committedHeads.add((field, text)),
                 },
+                onLengthPressed: () => lengthPresses += 1,
               ),
             ),
           ),
@@ -223,7 +226,59 @@ void main() {
       expect(committedMemos, isEmpty);
     });
 
-    // 「타임은 안하는게 나을듯. 페이지도 자동이고.」 — the sheet counts them.
+    // 🗣️F-780 (유저 2027-01-01): 「타임시트용지패널 컷길이 칸도 눌러서
+    // 바꿀수있게하자. 콘티용지패널이나 그런 컷길이 바꾸는거랑 법
+    // 통일하면서」 — the numbers printed are the button (F-756).
+    testWidgets('🎯the length printed is a button on every page that prints '
+        'it — and its box beside the numbers is not', (tester) async {
+      await pumpLayer(tester, duration: 200);
+      expect(layout.pageIndexes, [0, 1], reason: '⛔premise: two pages');
+
+      for (final page in layout.pageIndexes) {
+        final button = tester.getRect(
+          find.byKey(ValueKey<String>('timesheet-length-of-p$page')),
+        );
+        final box = layout
+            .headerFieldBoxes(page)
+            .singleWhere((box) => box.field == TimesheetHeaderField.time)
+            .rect
+            .shift(layerOrigin);
+        expect(box.expandToInclude(button), box, reason: 'within its box');
+        expect(button.width, lessThan(box.width * 0.9));
+
+        final was = lengthPresses;
+        await tester.tapAt(button.center);
+        await tester.pumpAndSettle();
+        expect(lengthPresses, was + 1, reason: 'page $page');
+        expect(find.byKey(_editorKey), findsNothing);
+
+        await tester.tapAt(box.topLeft + const Offset(2, 2));
+        await tester.pumpAndSettle();
+        expect(lengthPresses, was + 1, reason: 'beside the numbers');
+      }
+    });
+
+    testWidgets('with a field open, a press on the length lands the words '
+        'and asks no length', (tester) async {
+      await pumpLayer(tester);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('timesheet-name-edit-p0')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(_editorKey), 'ユキ');
+      await tester.tapAt(
+        tester.getCenter(
+          find.byKey(const ValueKey<String>('timesheet-length-of-p0')),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(committedHeads, [(TimesheetHeaderField.name, 'ユキ')]);
+      expect(lengthPresses, 0);
+    });
+
+    // 「타임은 안하는게 나을듯. 페이지도 자동이고.」 — no length is typed in
+    // place since either (F-780): a window asks it.
     testWidgets('⛔the length and the page open no field, whatever road '
         'they are handed — the sheet counts them', (tester) async {
       await pumpLayer(tester, roads: TimesheetHeaderField.values.toSet());

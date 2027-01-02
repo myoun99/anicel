@@ -139,9 +139,24 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // still on its way was red or not by how soon its GPU answered — six
   // files of the first count left none in the second, and one never seen
   // before left one.
+  //
+  // ⛔Not of a test that failed of itself (card a-failed-test-is-also-told-
+  // it-left-screens, 2027-01-01): flutter_test leaves its tree up ("we
+  // leave everything alone so that we don't cause more spurious errors",
+  // its binding's `_runTestBody`), and with it the screens the tree frees
+  // as it goes. ↩️Asked all the same, what was told last was the screens —
+  // and read as why it was red.
+  var failedOfItself = false;
+  final tellWhy = reportTestException;
+  reportTestException = (details, description) {
+    failedOfItself = true;
+    tellWhy(details, description);
+  };
   var enteredBefore = 0;
   var madeBefore = GpuScreen.debugMade;
   tearDown(() async {
+    final keepsItsTree = failedOfItself;
+    failedOfItself = false;
     await debugAppGpuEngineDone();
     final entered = debugDeviceEnteredHere - enteredBefore;
     enteredBefore += entered;
@@ -158,6 +173,9 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
           'this thread took the GPU device in hand: a verb of the '
           'engine\'s ran its body here, not on the engine\'s thread',
     );
+    if (keepsItsTree) {
+      return;
+    }
     expect(
       [for (final made in left) _whereMade(made)],
       isEmpty,

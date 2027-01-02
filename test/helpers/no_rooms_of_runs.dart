@@ -15,6 +15,9 @@ import 'package:flutter_test/flutter_test.dart';
 void eachTestStartsWithNoRoomsOfRuns() {
   Directory root() => Directory(SessionScratch.rootFolder());
   setUp(() {
+    // A suite before this one in the same bundle may have left the run's own
+    // room standing, its lock still held: Windows deletes no such folder.
+    SessionScratch.deleteThisRunsFolder();
     if (root().existsSync()) {
       root().deleteSync(recursive: true);
     }

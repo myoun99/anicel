@@ -44,8 +44,7 @@ class _WorkspaceFoldedStoryboard {
   /// changing in the region and the region folding are news of their own,
   /// which the floor hears for itself and reads the fold anew on.
   void _follow() => fold.value =
-      _state._bottomDockCollapsed &&
-          _state._collapsedRows._collapsedRowIsStoryboard
+      _state._collapsedRows.showsRowOf(EditorWorkspace.storyboardTabId)
       ? (
           row: _session?.standing.storyboardStandingRow,
           height: row()?.height,

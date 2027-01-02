@@ -53,14 +53,6 @@ void main() {
           const FrameId('frame-4'),
         ]),
       );
-      expect(
-        plan.layerIdMap[const LayerId('layer-1')],
-        const LayerId('layer-2'),
-      );
-      expect(
-        plan.layerIdMap[const LayerId('layer-3')],
-        const LayerId('layer-5'),
-      );
       for (final newLayerId in plan.layerIdMap.values) {
         expect(_allLayerIds(project), isNot(contains(newLayerId)));
       }
@@ -79,10 +71,11 @@ void main() {
     });
 
     test('🚨the same cut duplicated twice on the SAME project is two cuts of '
-        'two sets of drawings', () {
+        'two sets of drawings, on rows of their own', () {
       // A duplicate undone keeps its cels' pictures and its sheets'
       // handwriting in the session under its ids (card
-      // `undone-paste-reuses-ids`).
+      // `undone-paste-reuses-ids`) — a synced attach row's pictures under
+      // the row's own ([LayerId.minted]).
       final source = _cut(
         id: 'cut-1',
         layers: [
@@ -100,6 +93,12 @@ void main() {
       );
 
       expect(second.newCutId, isNot(first.newCutId));
+      expect(
+        second.layerIdMap.values.toSet().intersection(
+          first.layerIdMap.values.toSet(),
+        ),
+        isEmpty,
+      );
       expect(
         second.frameIdMap.values.toSet().intersection(
           first.frameIdMap.values.toSet(),

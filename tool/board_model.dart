@@ -2165,6 +2165,42 @@ const kStatusWord = <BoardStatus, String>{
   BoardStatus.canceled: '취소',
 };
 
+/// Stage names that are entries but NOT sections. ⚠️Kept here rather than in
+/// the model on purpose: the model needs to know which words MOVE a card,
+/// and this is the gate's separate business — which words it recognises at
+/// all. A name in neither list is a typo.
+const kSubStage = <String>{
+  '작업 기록',
+  '확인 완료',
+  '코드 확인',
+  'AI 판단',
+  '구현',
+  '정정',
+  '유저 메모',
+  '유저 피드백',
+  '유저 대답',
+  '유저 아이디어',
+  '유저 지시',
+  '유저 정정',
+  '유저 결정',
+  '임시 메모',
+  '작업전 확인',
+  '착지 후 점검',
+  '검토 대기',
+  '확인함',
+  '확인할 것',
+  '착수 근거',
+  '확정',
+  // 🆕One session's word to another (2026-10-07): the stage a letter stands
+  // under, and the word of the mark its reader leaves on it. ⚠️BY THE
+  // MODEL'S OWN NAMES. On the day the letters landed neither was in this
+  // list, and the first letter any session read — a mark the hook writes,
+  // which nobody can 「fix」 on the board — turned every session's gate red
+  // until the two cards it stood on were acked by hand.
+  kLetterStage,
+  kReadMark,
+};
+
 /// Whether [word] stands a card somewhere — a 대분류 other than the two that
 /// are no longer places: 유저 (the user spoke, so the move is mine) and 질문
 /// (a question, so the move is theirs).

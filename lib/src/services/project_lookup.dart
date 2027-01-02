@@ -2,6 +2,7 @@ import '../models/attached_layer_resolve.dart';
 import '../models/brush_frame_key.dart';
 import '../models/canvas_size.dart';
 import '../models/cel_bank_lanes.dart';
+import '../models/cel_pictures.dart';
 import '../models/cut.dart';
 import '../models/cut_position.dart';
 import '../models/track_id.dart';
@@ -10,6 +11,7 @@ import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
+import '../models/layer_link_registry.dart';
 import '../models/media_asset.dart';
 import '../models/project.dart';
 import '../models/timeline_exposure.dart';
@@ -194,13 +196,13 @@ Layer requireLayer(
 ///
 /// 🚨ONE LAW, and it had been written twice. Both link-group commands
 /// (링크 복제 and 독립시키기) opened with the same eight lines: find the
-/// cut, find the layer, resolve its attach BASE, take the group slice,
-/// and throw when the slice comes back empty. Neither of them is about
+/// cut, find the layer, resolve its attach BASE, take the group's rows,
+/// and throw when none comes back. Neither of them is about
 /// resolving a group — they are about what to do with one — and a second
 /// copy of a lookup that throws is where the two messages drift.
 ///
 /// ⚠️A group is never legitimately empty: [attachBaseIdOf] answers the
-/// layer's own id when it is not attached to anything, so the slice
+/// layer's own id when it is not attached to anything, so the group
 /// always holds at least that layer. An empty one means the base names a
 /// layer this cut does not have.
 ({Track track, Cut cut, LayerId baseId, List<Layer> members})
@@ -212,7 +214,7 @@ requireAttachedGroup(
   final position = requireCutPosition(project, cutId);
   final source = requireLayer(project, cutId: cutId, layerId: layerId);
   final baseId = attachBaseIdOf(source);
-  final members = attachedGroupSlice(baseId, position.cut.layers);
+  final members = attachedGroupMembers(baseId, position.cut.layers);
   if (members.isEmpty) {
     throw StateError('Attach base not found: $baseId');
   }
@@ -285,6 +287,20 @@ CutId? cutWritingRow(
   required CutId? standing,
 }) => cutIdOfLayer(project, layerId, standing: standing) ?? standing;
 
+/// The cut itself that [cutWritingRow] names — null in a gap, and for a cut
+/// no track holds.
+///
+/// ↩️The stack and the pose space below, the lane verbs and the pixel verbs
+/// each looked the id up for itself.
+Cut? cutHoldingTheWriteOf(
+  Project project,
+  LayerId layerId, {
+  required CutId? standing,
+}) {
+  final cutId = cutWritingRow(project, layerId, standing: standing);
+  return cutId == null ? null : cutPositionOf(project, cutId)?.cut;
+}
+
 /// The stack [layerId]'s row stands in — the layers of the cut writing it
 /// ([cutWritingRow]), wherever that is: the storyboard's rail presses the
 /// conte rows of cuts that are not the one stood in (I-73). Null in a gap.
@@ -293,10 +309,7 @@ List<Layer>? stackWritingRow(
   Project project,
   LayerId layerId, {
   required CutId? standing,
-}) {
-  final cutId = cutWritingRow(project, layerId, standing: standing);
-  return cutId == null ? null : cutPositionOf(project, cutId)?.cut.layers;
-}
+}) => cutHoldingTheWriteOf(project, layerId, standing: standing)?.layers;
 
 /// [attachRowWearsBaseComposite] asked of the cut holding [layer], wherever
 /// it is — what a lane verb names a row by id from. A track's own row, which
@@ -322,37 +335,209 @@ CanvasSize? rowPoseSpace(
   Project project,
   Layer layer, {
   required CutId? standing,
+}) => layer.kind.poseSpace(
+  shot: project.cameraSize,
+  canvas: cutHoldingTheWriteOf(
+    project,
+    layer.id,
+    standing: standing,
+  )?.canvasSize,
+);
+
+/// The rows that use ([cutId], [layerId])'s cels besides it — its 겸용
+/// siblings in other cuts and its link-duplicated twins in its own — each as
+/// [laid] has it, where the step that asks lays that row too; none for a row
+/// linked with no other.
+///
+/// 🚨WHO HOLDS A ROW'S BANK, ASKED IN ONE PLACE: whether another row still
+/// shows a cel is asked of these ([celBankLanesOf]), and a write of the bank
+/// is written to these (`UpdateLayerTimelineCommand`). ↩️Each counted for
+/// itself, and a fix of one left the other as it was (상담 2027-01-01).
+///
+/// ⛔A 동기컷 is ONE cut (I-150-Q3: 「실질 같은컷 취급」): not the row itself
+/// in the sync's other cuts ([LayerLinkRegistry.linkedBeyondItsSync]), and
+/// another row once however many timelines show it ([eachSyncOnce]) — what
+/// is written to the one is laid on the others whole as the step ends
+/// ([projectWithItsSyncsAligned]), and until then they stand as before it.
+/// ↩️They were asked, and showed it still: no cel such a cut let go of ever
+/// left its bank, and no panel of its conte went to another cut.
+List<({CutId cutId, Layer layer})> rowsOfItsBankBeside(
+  Project project, {
+  required CutId cutId,
+  required LayerId layerId,
+  Map<LayerId, Layer> laid = const {},
 }) {
-  final cutId = cutWritingRow(project, layer.id, standing: standing);
-  final cut = cutId == null ? null : cutPositionOf(project, cutId)?.cut;
-  return layer.kind.poseSpace(
-    shot: project.cameraSize,
-    canvas: cut?.canvasSize,
+  final others = project.linkRegistry.linkedBeyondItsSync(
+    cutId: cutId,
+    layerId: layerId,
   );
+  if (others.isEmpty) {
+    return const [];
+  }
+  final once = project.linkRegistry.syncs.isEmpty
+      ? null
+      : eachSyncOnce(project, [
+          for (final member in others) member.cutId,
+        ], standing: cutId);
+  return [
+    for (final member in others)
+      if (once == null || once.contains(member.cutId))
+        (
+          cutId: member.cutId,
+          layer:
+              laid[member.layerId] ??
+              requireLayer(
+                project,
+                cutId: member.cutId,
+                layerId: member.layerId,
+              ),
+        ),
+  ];
 }
 
-/// The lanes of every OTHER use of ([cutId], [layerId])'s cel bank — its
-/// 겸용 siblings in other cuts and its link-duplicated twins in its own —
-/// or [CelBankLanes.unshared] when the row is not linked (F-136).
+/// [cuts] with each 동기컷 among them once: as the cut [standing], else the
+/// one in the timeline open — whose content the others take
+/// ([projectWithItsSyncsAligned]) — else the sync's first, as that law reads
+/// them.
+Set<CutId> eachSyncOnce(
+  Project project,
+  Iterable<CutId> cuts, {
+  required CutId standing,
+}) {
+  final registry = project.linkRegistry;
+  late final open = {
+    for (final track in project.tracks)
+      for (final cut in track.cuts) cut.id,
+  };
+  final asked = cuts.toSet();
+  CutId once(CutId cut) {
+    final same = [
+      for (final shown in registry.syncOf(cut)?.cuts ?? [cut])
+        if (asked.contains(shown)) shown,
+    ];
+    return same.length == 1
+        ? cut
+        : same.contains(standing)
+        ? standing
+        : same.where(open.contains).firstOrNull ?? same.first;
+  }
+
+  return {for (final cut in asked) once(cut)};
+}
+
+/// The lanes of every OTHER use of ([cutId], [layerId])'s cel bank
+/// ([rowsOfItsBankBeside]), or [CelBankLanes.unshared] when the row is not
+/// linked (F-136).
+///
+/// Each as its cut SHOWS it ([attachedRowAsShown]): a synced row keeps no
+/// blocks of its own and shows its cels by its base's. ↩️Asked for its own
+/// it showed none, and a block of the row linked with it, let go of its
+/// base, took the cel from under it — carried onto another row, or deleted
+/// with what was drawn there (01-01, 1.0.1 too).
 CelBankLanes celBankLanesOf(
   Project project, {
   required CutId cutId,
   required LayerId layerId,
+  Map<LayerId, Layer> laid = const {},
 }) {
-  final group = project.linkRegistry.groupOf(cutId: cutId, layerId: layerId);
-  if (group == null) {
-    return CelBankLanes.unshared;
-  }
-  return CelBankLanes([
-    for (final member in group.members)
-      if (member.cutId != cutId || member.layerId != layerId)
-        requireLayer(
-          project,
-          cutId: member.cutId,
-          layerId: member.layerId,
-        ).timeline,
-  ]);
+  final others = rowsOfItsBankBeside(
+    project,
+    cutId: cutId,
+    layerId: layerId,
+    laid: laid,
+  );
+  return others.isEmpty
+      ? CelBankLanes.unshared
+      : CelBankLanes(
+          [
+            for (final (:cutId, :layer) in others)
+              if (isSyncedAttachedLayer(layer))
+                attachedRowAsShown(layer, [
+                  for (final row in requireCut(project, cutId).layers)
+                    laid[row.id] ?? row,
+                ]).timeline
+              else
+                layer.timeline,
+          ],
+          rows: {for (final (cutId: _, :layer) in others) layer.id},
+        );
 }
+
+/// [celBankLanesOf] the row [layerId] in the cut it is in, [standing] the
+/// one stood in — or [CelBankLanes.unshared] for a track's own row, whose
+/// bank is nobody else's.
+///
+/// ↩️It was asked of the cut stood in: under a band over the track's conte
+/// (I-73-cross-cut-sweep) the row is in another, and is linked with nothing
+/// there — so a panel deleted in one took its picture from the cut linked
+/// with it (2027-01-01).
+CelBankLanes celBankLanesOfRow(
+  Project project,
+  LayerId layerId, {
+  required CutId? standing,
+  Map<LayerId, Layer> laid = const {},
+}) => switch (cutIdOfLayer(project, layerId, standing: standing)) {
+  final cutId? => celBankLanesOf(
+    project,
+    cutId: cutId,
+    layerId: layerId,
+    laid: laid,
+  ),
+  null => CelBankLanes.unshared,
+};
+
+/// The rows one step lays, each less the cels the step orphaned
+/// ([layerLeavingWhatItOrphaned]) — asked of its bank as the whole step
+/// leaves it: a cel one of two linked rows lets go of is the other's where
+/// it takes it in the same step, and gone where both let go of it.
+///
+/// ↩️Each row asked the other's lane as it stood before the step: a linked
+/// paste swept the block it had just laid, its picture with it, and a cel
+/// deleted from both rows at once stayed in their bank, shown nowhere
+/// (상담 2027-01-01).
+List<({Layer before, Layer after})> leavingWhatTheyOrphaned(
+  Project project,
+  List<({Layer before, Layer after})> edits, {
+  required CutId? standing,
+}) {
+  final laid = {for (final (before: _, :after) in edits) after.id: after};
+  return [
+    for (final (:before, :after) in edits)
+      (
+        before: before,
+        after: layerLeavingWhatItOrphaned(
+          before,
+          after,
+          bank: celBankLanesOfRow(
+            project,
+            before.id,
+            standing: standing,
+            laid: laid,
+          ),
+        ),
+      ),
+  ];
+}
+
+/// The pictures of the cels [rows] — rows of one link group — name, each
+/// once: what is theirs of the bank the group keeps its cels in.
+///
+/// ⚠️Of EVERY row, never of one for all: a row riding a base names the
+/// mirrors of the cels its own cut has shown, and a cel another cut's names
+/// is in the bank as well. ↩️A cut deleted, or let go of its links, handed
+/// on what one row named, and the drawings of the others' went with it
+/// (12-31, 1.0.1 too).
+Set<PictureId> picturesOfLinkedRows(
+  Project project,
+  Iterable<LayerLinkMember> rows,
+) => {
+  for (final row in rows)
+    ...requireLayer(
+      project,
+      cutId: row.cutId,
+      layerId: row.layerId,
+    ).frames.expand(picturesOf),
+};
 
 /// What ([cutId], [attached])'s link group says about its mirror cels
 /// ([AttachedMirrorGroup]) — null when no other row is linked to it.
@@ -496,13 +681,12 @@ final class _RowsAnywhere {
 /// 🚨★★★ONE WALK FOR 「every layer in the project」 (F-131, 2026-09-15). It
 /// was written out three times — finding a layer by id, collecting the ids
 /// in use, editing a layer by id — and the collecting one walked CUT layers
-/// only. So a new row could be minted the id of a track SE row (both come
-/// from the same `default-layer-N` counter, which restarts every session),
-/// and the finder, which checks SE rows first, then sent the new row's
-/// writes to the SE row: frames and an attach arrow appeared on S3. The
-/// finder and the collector read this walk now. [updateLayerAnywhere]
-/// rebuilds the tree and cannot, so its reach is pinned against this walk
-/// by test.
+/// only. So a new row could be minted the id of a track SE row (both came
+/// from one counter, which began again with every session), and the finder,
+/// which checks SE rows first, then sent the new row's writes to the SE row:
+/// frames and an attach arrow appeared on S3. The finder and the collector
+/// read this walk now. [updateLayerAnywhere] rebuilds the tree and cannot,
+/// so its reach is pinned against this walk by test.
 ///
 /// The walk itself is [projectRowStacks]: a caller that also needs what
 /// holds each layer reads [projectLayersWithOwners], rather than walking a

@@ -4,6 +4,7 @@ import 'audio_clip.dart';
 import 'frame.dart';
 import 'frame_id.dart';
 import 'layer.dart';
+import 'layer_id.dart';
 import 'timeline_exposure.dart';
 
 /// Whether an AUTHORED exposure in [lane] still points at [frameId] — the
@@ -77,12 +78,19 @@ Map<FrameId, List<int>> laneBlockStarts(
 /// [others] never holds the edited row's own lane: that one is the edit's
 /// AFTER, which only the caller has.
 class CelBankLanes {
-  const CelBankLanes(this.others);
+  const CelBankLanes(this.others, {this.rows = const {}});
 
   /// A bank no other row shares — every unlinked row's.
   static const unshared = CelBankLanes([]);
 
   final List<Map<int, TimelineExposure>> others;
+
+  /// The other rows linked with this one. A cel whose block goes to one of
+  /// them is where it was: the bank it would leave is the one it comes to.
+  /// ↩️A move took it out of the row it left as out of a bank of that row's
+  /// own, and the block was swept from the row it had come to (상담
+  /// 2027-01-01).
+  final Set<LayerId> rows;
 
   /// Whether [frameId] is still exposed by some lane of the bank once
   /// [lane] is the edited row's own.

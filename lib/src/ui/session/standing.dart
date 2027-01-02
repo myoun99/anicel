@@ -86,6 +86,7 @@ class Standing {
     required bool Function(Cut cut, LayerId? layerId) cutHasLayer,
     required bool Function(LayerId layerId, String laneId) hasLane,
     required List<String> Function(LayerId layerId, String laneId) lanesNow,
+    required VoidCallback comeToTheCel,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
@@ -103,7 +104,8 @@ class Standing {
        _fxEnabledOf = fxEnabledOf,
        _cutHasLayer = cutHasLayer,
        _rowHasLane = hasLane,
-       _lanesNow = lanesNow;
+       _lanesNow = lanesNow,
+       _comeToTheCel = comeToTheCel;
 
   final RangeSelections _rangeSelections;
 
@@ -124,6 +126,10 @@ class Standing {
   /// The lanes a row has in a lane's place now ([LaneVerbs.lanesNow]), asked
   /// through the session as [_rowHasLane] is.
   final List<String> Function(LayerId layerId, String laneId) _lanesNow;
+
+  /// Tells the hand the cel it stands on, once a stand is done
+  /// ([StandingCelLayers.comeTo]).
+  final VoidCallback _comeToTheCel;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -771,6 +777,9 @@ class Standing {
         }
       },
     );
+    // A row stood on already says nothing as it is stood on again, and the
+    // way here may have gone over the cel it shows.
+    _comeToTheCel();
   }
 
   /// [standOnRow]'s row, the frame left to it — whether it is one of the
@@ -1134,8 +1143,11 @@ class Standing {
   /// the way the verb seats it ([_seatTimelineOnStoryboardStand]).
   void standInStoryboard(void Function() stand) {
     final before = _selection.activeLayerId;
-    stand();
+    // What the timeline's row shows at the frame gone to is on the way: the
+    // seat may be on another.
+    _project.standingCelLayers.passing(stand);
     _seatTimelineOnStoryboardStand(before: before);
+    _comeToTheCel();
   }
 
   /// 🗣️F-187 (유저 2026-09-26): 「se행에 선다던가 컷에 선다던가. 다 로컬인

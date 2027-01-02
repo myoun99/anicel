@@ -29,9 +29,11 @@ import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/playback/frame_demand.dart';
 import '../brush/canvas_floor_insets.dart' show CanvasFloorInsets;
+import '../canvas/after_frame_once.dart';
 import '../canvas/bitmap_surface_painter.dart' show BitmapSurfacePainter;
 import '../canvas/canvas_layer_stack_view.dart'
     show
+        AntsOver,
         CanvasActiveLayerRow,
         CanvasStackRow,
         EngineStackScreen,
@@ -45,6 +47,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         pluginStepsOf,
         waitsForItsSteps;
 import '../canvas/frame_on_canvas.dart';
+import '../canvas/ants_in_the_picture.dart' show AntsInThePicture;
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
 import '../canvas/stage_planes_painter.dart'
@@ -138,6 +141,7 @@ class FramePictureView extends StatefulWidget {
     this.stood,
     this.placedOnPanel,
     this.over = const [],
+    this.overBeneath,
     this.around,
     this.drawnAsItsPrint = false,
   });
@@ -281,6 +285,25 @@ class FramePictureView extends StatefulWidget {
   /// What is shown over the frame on this view's screen, bottom to top: as
   /// one picture with it, on its texture ([ShownOver]).
   final List<ShownOver> over;
+
+  /// What is laid last over the frame where it is seen beneath the window,
+  /// and in no other of its pictures: what the app draws over it there
+  /// itself, told what the picture up holds of it
+  /// ([PictureUpView.heldBeneath]) — the camera view's dim.
+  ///
+  /// 🚨WHAT MOVES IS THE APP'S TO DRAW (card an-outline-drawn-by-hand-keeps-up-
+  /// with-the-cursor, 검증/서피스 2026-12-31). In every picture, the dim was
+  /// drawn again with the whole of one at each step of a camera's frame
+  /// dragged, and stood 3 px and more off the outline the app draws in 71
+  /// pictures of 97; laid by the app, in none of 99. A picture at rest
+  /// beneath the window has it, for the app's cursor is over that one and
+  /// under all the app draws ([BeneathTheWindow]).
+  ///
+  /// 🚨WHAT IS IN A PICTURE GOES WITH THAT PICTURE. The first step of a hand
+  /// finds one up that holds it, and the next picture is a frame of the app's
+  /// away or more: till that is up, what the app draws of the same — the
+  /// camera's outline — stands as the picture has it.
+  final OverBeneath? overBeneath;
 
   /// What this view's own picture is laid with on its screen, under what is
   /// [over] it — as a guest's is ([ShownGuest.around]): cut where a run
@@ -499,9 +522,10 @@ class _FramePictureViewState extends State<FramePictureView>
   /// stands bare till it does ([_standsBare]).
   @visibleForTesting
   bool get nothingOnItsWay =>
-      (!_waits && !_standsBare) ||
+      (!_waits && !_standsBare && _standsOn == null) ||
       (_shown != null &&
           _showing == _pictures.keyOfStack(widget.nodes, widget.picture) &&
+          !_writtenAsAnother &&
           !(_standing.whole && _movedSinceThrough) &&
           !_writesThrough.onItsWay &&
           (_owed == null || _owedThrew));
@@ -523,6 +547,16 @@ class _FramePictureViewState extends State<FramePictureView>
   /// ([FramePictureKey.standingOn]) where it holds what only the live rows
   /// show ([_keptUnder]).
   FramePictureKey? _keptAs;
+
+  /// Whether the picture shown was written into as another frame than the one
+  /// it was taken for ([_showing]): the pen's ink on a frame stepped to, while
+  /// the picture of that frame is on its way.
+  /// It is no frame's then: no key of one answers with it ([_keptUnder]), and
+  /// the frame it was taken for is asked for anew ([_look]).
+  ///
+  /// ⚠️Ink on the frame it was taken for is not this: that goes into it as the
+  /// rows it was made of draw it ([_standsOn]).
+  bool _writtenAsAnother = false;
 
   /// The frame the picture shown was taken for — the one [_letGo] asks
   /// whether this view leaves it for another picture of ([_frameShown]).
@@ -782,6 +816,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// [drawnLive] as they were last drawn.
   void _standAnew(Set<BrushFrameKey> drawnLive, FramePictureKey asItStands) {
     final shown = _onScreen;
+    _standsOn = _toStayOn();
     _standLive(
       onScreen: (cel) => shown.contains(cel) || drawnLive.contains(cel),
       asItStands: asItStands,
@@ -792,7 +827,7 @@ class _FramePictureViewState extends State<FramePictureView>
     // frame drew the other one wherever the two differ (F-104 again: the
     // frame you left stayed where the frame you went to has nothing, once
     // you went back and forth).
-    _look();
+    _lookWhereItStands();
     if (widget.live != null) {
       _liveRowsHandedAnew();
     }
@@ -856,7 +891,8 @@ class _FramePictureViewState extends State<FramePictureView>
   }) {
     _stoodBy =
         asItStands ?? _pictures.keyAsItStands(widget.nodes, widget.picture);
-    _waits = waitsForItsSteps(widget.nodes);
+    final nodes = _nodes;
+    _waits = waitsForItsSteps(nodes);
     _liveChanges?.removeListener(_liveMoved);
     _liveChanges = null;
     _live = null;
@@ -870,7 +906,7 @@ class _FramePictureViewState extends State<FramePictureView>
     if (onScreen != null) {
       _report(
         _pictures.readInStackNow(
-          widget.nodes,
+          nodes,
           widget.picture,
           onScreen: onScreen,
         ),
@@ -879,7 +915,7 @@ class _FramePictureViewState extends State<FramePictureView>
       );
     }
     final frame = _pictures.frameAsItStands(
-      widget.nodes,
+      nodes,
       widget.picture,
       live: live == null ? null : (rows: live, painters: _painters),
     );
@@ -887,7 +923,6 @@ class _FramePictureViewState extends State<FramePictureView>
     if (live != null) {
       _liveChanges = frame.changes..addListener(_liveMoved);
     }
-    final nodes = widget.nodes;
     _onScreen = {
       for (final cel in stackedCelsOf(nodes))
         if (_pictures.inHand(cel, widget.picture)) cel,
@@ -900,6 +935,71 @@ class _FramePictureViewState extends State<FramePictureView>
   void _liveMoved() {
     _standingMoved = true;
     _movedSinceThrough = true;
+    if (_standsOn != null && !_inkIsInHand) {
+      _looksAfterTheFrame();
+    }
+  }
+
+  /// The frame looked at again once the app's next is built: a stroke that
+  /// lands lets go of its ink before the build that hands the cel holding it.
+  void _looksAfterTheFrame() => _looksAfter.ask(() {
+    if (mounted) {
+      _landed();
+    }
+  });
+
+  final AfterFrameOnce _looksAfter = AfterFrameOnce();
+
+  /// The rows this view stands on: the frame's as handed — or those of the
+  /// picture it shows, while the one of the frame as handed is on its way
+  /// ([_toStayOn]).
+  List<CompositeNode<CanvasStackRow>> get _nodes => _standsOn ?? widget.nodes;
+  List<CompositeNode<CanvasStackRow>>? _standsOn;
+
+  /// The rows the picture shown was taken for.
+  List<CompositeNode<CanvasStackRow>>? _shownOf;
+
+  /// Whether a stroke is in hand, not landed on its cel.
+  bool get _inkIsInHand => _live?.tokens.overlay.isNotEmpty ?? false;
+
+  /// The rows to stay on till the picture of the frame as handed comes: those
+  /// of the one shown, where that is of the pen's cel — on this frame or on
+  /// the one stepped from — and the other waits for its steps — or null.
+  ///
+  /// 🚨★★★INK WAITS FOR NO LENS (관제 2026-12-31, card a-stroke-drawn-before-a-
+  /// lens-picture-comes-is-not-seen). The picture shown meanwhile is of the
+  /// row without the lens just laid on it, or at the value before; and what
+  /// a pen draws goes into it as that row draws it. ↩️It went in as the row
+  /// handed draws it: through the whole of a lens that had never run, behind
+  /// the one running for the picture itself (🔬검증/맥, a tamaboke on a
+  /// MacBook Neo: a stroke of 2 s begun 0.5 s after it was laid was first
+  /// seen at 2.54 s, whole). And the lens ran twice at once for one frame,
+  /// the second time for a picture let go of a moment later (card
+  /// one-lens-is-run-twice-for-one-frame).
+  ///
+  /// ⛔Nor does the picture that comes take the place of one with ink in hand
+  /// it has not: the stroke would be gone from the screen till it had been
+  /// through the lens. Once it lands its cel is another, and so is the
+  /// picture of it.
+  List<CompositeNode<CanvasStackRow>>? _toStayOn() {
+    final of = _shownOf;
+    if (of == null ||
+        _shown == null ||
+        widget.live == null ||
+        !waitsForItsSteps(widget.nodes) ||
+        _celDrawnOnOf(of) != _celDrawnOnOf(widget.nodes)) {
+      return null;
+    }
+    FramePictureKey asShown(List<CompositeNode<CanvasStackRow>> nodes) =>
+        _pictures.keyOfStack(nodes, widget.picture, asOf: _drawnOn);
+    if (asShown(widget.nodes) == _showing || asShown(of) != _showing) {
+      return null;
+    }
+    final handed = _pictures.keyOfStack(widget.nodes, widget.picture);
+    return _pictures.gaveUpAt(handed) ||
+            _store.holds(handed) && !_inkIsInHand
+        ? null
+        : of;
   }
 
   /// Reads the cels [frame] stood without, and stands again where the read
@@ -916,7 +1016,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// 21 million stands in two minutes). What changes a cel after moves its
   /// revision, and the frame is handed anew ([didUpdateWidget]).
   void _readInThenStandAgain(StackedFrame frame) {
-    final nodes = widget.nodes;
+    final nodes = _nodes;
     final picture = widget.picture;
     final inHand = _onScreen;
     unawaited(
@@ -950,15 +1050,38 @@ class _FramePictureViewState extends State<FramePictureView>
   /// Takes the frame asked for where it is there; leaves what stands where
   /// it is not yet. Whether the view draws another for it.
   bool _look() {
+    final stood = _standsOn;
+    _standsOn = _toStayOn();
+    if (!identical(stood, _standsOn)) {
+      _standLive(onScreen: _onScreen.contains);
+    }
+    return _lookWhereItStands();
+  }
+
+  /// [_look], where the rows stood on are settled ([_nodes]).
+  bool _lookWhereItStands() {
     final key = _pictures.keyOfStack(widget.nodes, widget.picture);
     _looked = (
       key: key,
       cut: widget.picture.cut.id.value,
       frame: widget.picture.frameIndex,
     );
-    if (key == _showing && _shown != null) {
+    if (_standsOn case final of?) {
+      if (widget.laysWhatItMisses && !_store.holds(key)) {
+        _make(key);
+      }
+      // A stroke that landed on the picture shown moves it, as it does any.
+      final shown = _pictures.keyOfStack(of, widget.picture);
+      if (shown == _showing || _moves(shown)) {
+        return false;
+      }
+      _standsOn = null;
+      _standLive(onScreen: _onScreen.contains);
+    }
+    if (key == _showing && _shown != null && !_writtenAsAnother) {
       // Shown for the frame handed now, which may be another of its key's.
       _shown!.tellAs(pluginStepsOf(widget.nodes));
+      _shownOf = widget.nodes;
       return false;
     }
     // ⛔Not peeked under this view's own key ([_keptUnder]) where a landing
@@ -967,11 +1090,10 @@ class _FramePictureViewState extends State<FramePictureView>
     // no screen told the two apart (F-473's mutants, 2026-10-26).
     final there = _store.peek(key);
     if (there != null) {
-      _take(key, there);
-      there.tellAs(pluginStepsOf(widget.nodes));
+      _take(key, there, of: widget.nodes);
       return true;
     }
-    if (key == _showing) {
+    if (key == _showing && !_writtenAsAnother) {
       return _standOnItsPageIfRefused();
     }
     // 🚨A PAGE A PEN DRAWS ON IS A PICTURE TOO ([FramePictures.makeShown]):
@@ -1021,10 +1143,18 @@ class _FramePictureViewState extends State<FramePictureView>
     tellOutsideTheBuild(_paintAgain);
   }
 
-  /// Shows [there], the picture of [key] — the one shown already where a
-  /// stroke's landing moved it here, what it holds of the live rows kept.
-  void _take(FramePictureKey key, EngineFramePicture there) {
+  /// Shows [there], the picture of [key] and the rows it is [of] — the one
+  /// shown already where a stroke's landing moved it here, what it holds of
+  /// the live rows kept.
+  void _take(
+    FramePictureKey key,
+    EngineFramePicture there, {
+    required List<CompositeNode<CanvasStackRow>> of,
+  }) {
+    _writtenAsAnother = false;
+    there.tellAs(pluginStepsOf(of));
     if (identical(there, _shown)) {
+      _shownOf = of;
       // ⛔Not let go and taken again: what the picture holds of the live
       // rows it holds under this one, and the next stroke patches in from
       // there — let go, a stroke whose first step came before the last
@@ -1037,6 +1167,7 @@ class _FramePictureViewState extends State<FramePictureView>
     _store.retainPin(key);
     _keptAs = key;
     _keptFor = _frameShown;
+    _shownOf = of;
     _shown = there.hold();
     there.addListener(_written);
     _showing = key;
@@ -1261,7 +1392,11 @@ class _FramePictureViewState extends State<FramePictureView>
             },
           )
           .whenComplete(() {
-            if (!mounted || _making != key) {
+            if (!mounted) {
+              return;
+            }
+            if (_making != key) {
+              _passedOver(key, nodes, picture);
               return;
             }
             _making = null;
@@ -1270,12 +1405,44 @@ class _FramePictureViewState extends State<FramePictureView>
     );
   }
 
+  /// The picture of [key], of [nodes], made though the frame has been handed
+  /// anew since: shown where the one shown is older and nothing but the next
+  /// is to come — a value dragged is seen at the lens's own pace, each run
+  /// for the picture it makes.
+  ///
+  /// 🗣️I-132-Q34 a as 관제 read it (12-19): 「결과가 올 때까지 그 프레임의 직전
+  /// 완성 그림에 머문다」, and the result finished meanwhile is that picture.
+  /// ⛔Not one of cels as they no longer are: a stroke landed since is in the
+  /// one shown, and not in it.
+  void _passedOver(
+    FramePictureKey key,
+    List<CompositeNode<CanvasStackRow>> nodes,
+    DemandedPicture picture,
+  ) {
+    final there = _store.peek(key);
+    if (there == null ||
+        _standsOn == null ||
+        _inkIsInHand ||
+        picture.cut.id != widget.picture.cut.id ||
+        picture.frameIndex != widget.picture.frameIndex ||
+        _pictures.keyOfStack(nodes, widget.picture) != key) {
+      return;
+    }
+    setState(() {
+      _standsOn = nodes;
+      _standLive(onScreen: _onScreen.contains);
+      _take(key, there, of: nodes);
+    });
+  }
+
   /// The cel of the row the pen is on, where a canvas that stands has one.
-  BrushFrameKey? _celDrawnOn() {
+  BrushFrameKey? _celDrawnOn() => _celDrawnOnOf(_nodes);
+
+  BrushFrameKey? _celDrawnOnOf(List<CompositeNode<CanvasStackRow>> nodes) {
     if (widget.live?.activeSurfacePainter == null) {
       return null;
     }
-    for (final node in preorderNodes(widget.nodes)) {
+    for (final node in preorderNodes(nodes)) {
       if (node case CompositeLeaf(
         payload: CanvasActiveLayerRow(frameKey: final cel?),
       )) {
@@ -1303,11 +1470,10 @@ class _FramePictureViewState extends State<FramePictureView>
     final from = _showing;
     final drawnOn = _drawnOn;
     final shown = _shown;
-    if (shown == null || from == null || drawnOn == null) {
+    if (shown == null || from == null || drawnOn == null || _writtenAsAnother) {
       return false;
     }
-    if (_pictures.keyOfStack(widget.nodes, widget.picture, asOf: drawnOn) !=
-        from) {
+    if (_pictures.keyOfStack(_nodes, widget.picture, asOf: drawnOn) != from) {
       return false;
     }
     if (!_canCatchUp) {
@@ -1343,6 +1509,7 @@ class _FramePictureViewState extends State<FramePictureView>
       _keepAs(to);
     }
     _showing = key;
+    _shownOf = _nodes;
     _drawnOn = _celNow();
     return true;
   }
@@ -1422,13 +1589,15 @@ class _FramePictureViewState extends State<FramePictureView>
 
   /// The key the picture of [key] is kept under once it holds the live
   /// rows as [tokens] tell them: [key] where they show nothing no cel
-  /// stores, else this view's own ([FramePictureKey.standingOn]) — a
-  /// picture under the frame's key is the frame, for every screen that
-  /// asks for it.
+  /// stores and it is [key]'s frame ([_writtenAsAnother]), else this view's
+  /// own ([FramePictureKey.standingOn]) — a picture under the frame's key is
+  /// the frame, for every screen that asks for it.
   FramePictureKey _keptUnder(
     FramePictureKey key,
     LiveSurfaceTokens? tokens,
-  ) => _showsUnstored(tokens) ? key.standingOn(this) : key;
+  ) => _showsUnstored(tokens) || _writtenAsAnother
+      ? key.standingOn(this)
+      : key;
 
   /// The picture shown is kept under [key] from here on — held there for
   /// this view: the one [key] answers with, another where the one shown
@@ -1704,6 +1873,7 @@ class _FramePictureViewState extends State<FramePictureView>
     _showing = null;
     _keptAs = null;
     _keptFor = null;
+    _shownOf = null;
     _held = null;
     _owed = null;
   }
@@ -1799,6 +1969,8 @@ class _FramePictureViewState extends State<FramePictureView>
   /// 61.9 s, where it had come at 43.5 s before the lens ran apart).
   void _writeThrough(Rect dirty) {
     StrokeTimes.waits();
+    _writtenAsAnother =
+        _writtenAsAnother || _standsOn == null && _looked?.key != _showing;
     _owes(dirty);
     _owedThrew = false;
     unawaited(_writesThrough.ask());
@@ -2086,6 +2258,7 @@ class _FramePictureViewState extends State<FramePictureView>
     shown: _shown,
     asItStands: asItStands,
     over: over,
+    overBeneath: widget.overBeneath,
     around: widget.around,
     drawnAsItsPrint: widget.drawnAsItsPrint,
     ground: widget.ground,
@@ -2207,7 +2380,8 @@ _ScreenHolds _holdsOver((int, int) sides, Rect panel) {
 /// ([renderSnappedViewport]), the texel of the screen the view's corner
 /// stood on, and where the box lay on the panel, where the panel's view
 /// lays it ([_RenderFrameScreen._laidAt]) — null where the box is the
-/// panel's.
+/// panel's. And what lies over it where it is seen beneath the window
+/// ([FramePictureView.overBeneath]), whether it was drawn to be or not.
 typedef _DrawnFor = ({
   CutId cut,
   Object? stand,
@@ -2215,6 +2389,7 @@ typedef _DrawnFor = ({
   CanvasViewport panel,
   (int, int) corner,
   Rect? laidAt,
+  Object? overBeneath,
 });
 
 /// The box a [FramePictureView] shows its frame in.
@@ -2240,6 +2415,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.placedOnPanel,
     this.stood,
     this.over = const [],
+    this.overBeneath,
     this.around,
     this.drawnAsItsPrint = false,
   });
@@ -2249,6 +2425,9 @@ class _FrameScreen extends LeafRenderObjectWidget {
   /// What is shown over the frame, bottom to top
   /// ([FramePictureView.over]).
   final List<_Over> over;
+
+  /// [FramePictureView.overBeneath].
+  final OverBeneath? overBeneath;
 
   /// [FramePictureView.around].
   final List<ScreenStackPart> Function(StackedScreen picture)? around;
@@ -2415,8 +2594,10 @@ class _RenderFrameScreen extends RenderBox
   /// The clock of what is drawn over the canvas, where this box carries it.
   PictureUpView? _overlays;
 
-  /// The view of the frame up the clock was last told of.
-  CanvasViewport? _toldUp;
+  /// The view of the frame up the clock was last told of, and what that one
+  /// holds of what lies over it beneath the window ([heldBeneath],
+  /// [isDrawnToBeBeneath]).
+  (CanvasViewport?, Object?, bool) _toldUp = (null, null, false);
 
   /// Where the playhead stands for the frame this box was handed last, and
   /// the canvas it shows it on ([FramePictureView.stood]).
@@ -2494,13 +2675,24 @@ class _RenderFrameScreen extends RenderBox
   void _tellTheOverlays() {
     _stood?.canvas.moved();
     final shownFor = _shownFor();
-    final up = shownFor == null ? null : _upThrough(shownFor);
+    final up = (
+      shownFor == null ? null : _upThrough(shownFor),
+      heldBeneath,
+      isDrawnToBeBeneath,
+    );
     if (up == _toldUp) {
       return;
     }
     _toldUp = up;
     _overlays?.moved();
   }
+
+  @override
+  Object? get heldBeneath =>
+      isDrawnToBeBeneath ? _shownFor()?.overBeneath : null;
+
+  @override
+  bool get isDrawnToBeBeneath => _seen.now?.isDrawnToBeBeneath ?? false;
 
   /// What the frame up was drawn for — null where none is up.
   _DrawnFor? _shownFor() {
@@ -2693,6 +2885,18 @@ class _RenderFrameScreen extends RenderBox
     }
   }
 
+  /// The ants moved ([PictureUpView.ants]) — with the hand that draws a
+  /// line, or along their march: drawn where this box's picture has them —
+  /// the one up or the one coming is seen beneath the window —, as a
+  /// stroke's step is. The app draws them over any other.
+  void _antsMoved() {
+    final texture = _shownThrough.texture;
+    if (texture != null &&
+        (texture.isDrawnToBeBeneath || texture.wasLastDrawnToBeBeneath)) {
+      _drawAgain();
+    }
+  }
+
   late final OnceAMicrotask _atTheTurnsEnd = OnceAMicrotask(() {
     if (attached && _drawAsked && !_drawnBeneath()) {
       markNeedsPaint();
@@ -2758,6 +2962,7 @@ class _RenderFrameScreen extends RenderBox
       return false;
     }
     _drawAsked = false;
+    _overlays?.ants.drawn();
     _tellTheTrace();
     return true;
   }
@@ -3015,6 +3220,9 @@ class _RenderFrameScreen extends RenderBox
   /// What is shown over the frame ([FramePictureView.over]), bottom to top.
   List<_Over> _overs = const [];
 
+  /// [FramePictureView.overBeneath].
+  OverBeneath? _overBeneath;
+
   /// What the frame is laid with ([FramePictureView.around]).
   List<ScreenStackPart> Function(StackedScreen picture)? _around;
 
@@ -3035,6 +3243,8 @@ class _RenderFrameScreen extends RenderBox
     final moved =
         !identical(screen.viewport, _viewportOrNull) ||
         screen.landing != _landing;
+    final another = screen.overBeneath?.says != _overBeneath?.says;
+    _overBeneath = screen.overBeneath;
     final shifted = screen.panel != _panel;
     final placed = screen.placedOnPanel != _placedOnPanel;
     if (screen.devicePixelRatio != _devicePixelRatio) {
@@ -3065,12 +3275,20 @@ class _RenderFrameScreen extends RenderBox
     if (shifted && hasSize) {
       _wantAsHeld();
     }
-    if (changed || ((moved || shifted) && !_servedByTheFrameDrawnLast)) {
+    // 🚨A picture beneath the window is given what lies over it, or another,
+    // by one of the app's own frames between: laid there where the one up is
+    // seen, it would be seen by the compositor's next frame, over what the
+    // app has drawn of it still.
+    if (changed ||
+        (another &&
+            (_shownThrough.texture?.wasLastDrawnToBeBeneath ?? false)) ||
+        ((moved || shifted) && !_servedByTheFrameDrawnLast)) {
       markNeedsPaint();
-    } else if (moved || placed) {
+    } else if (moved || placed || another) {
       // The view alone, and the frame drawn last serves it yet — or the box
       // laid elsewhere on the paper: painted to move what is up with it,
-      // nothing drawn ([_standsMovedBy]).
+      // nothing drawn ([_standsMovedBy]). Or what lies over it beneath the
+      // window, which it does not hold: its rest begins anew.
       super.markNeedsPaint();
     }
     if (attached) {
@@ -3087,6 +3305,7 @@ class _RenderFrameScreen extends RenderBox
     if (attached) {
       _overlays?.letGoOf(this);
       overlays?.carriedBy(this);
+      rebindListener(_overlays?.ants, overlays?.ants, _antsMoved);
     }
     _overlays = overlays;
   }
@@ -3162,7 +3381,7 @@ class _RenderFrameScreen extends RenderBox
   /// others — asked anew at each build, a show drawing only what changed
   /// of them ([EngineStackScreen.showStack]).
   bool _takeTheOvers(List<_Over> overs) {
-    if (identical(overs, _overs) || (overs.isEmpty && _overs.isEmpty)) {
+    if (identical(overs, _overs) || _laySame(overs, _overs)) {
       return false;
     }
     _hearTheGuests(of: _overs, hear: false);
@@ -3170,6 +3389,18 @@ class _RenderFrameScreen extends RenderBox
     _hearTheGuests(of: _overs, hear: attached);
     return true;
   }
+
+  /// Whether [one] and [other] are the same parts laid in the same order: a
+  /// guest is not told apart from another.
+  static bool _laySame(List<_Over> one, List<_Over> other) =>
+      one.length == other.length &&
+      one.indexed.every(
+        (at) => switch ((at.$2, other[at.$1])) {
+          (_OverParts(:final parts), _OverParts(parts: final were)) =>
+            identical(parts, were),
+          _ => false,
+        },
+      );
 
   /// Whether the guests of [of] ask this box to paint as their pictures
   /// change ([_GuestSlot.host]): while it is attached.
@@ -3194,6 +3425,7 @@ class _RenderFrameScreen extends RenderBox
     _repaint?.addListener(_drawAgain);
     appEngineGetsReady.addListener(markNeedsPaint);
     _overlays?.carriedBy(this);
+    _overlays?.ants.addListener(_antsMoved);
     _stood?.canvas.shownOn(this);
     _shownThrough.start();
     // A box put back — moved under another parent, laid out with the
@@ -3216,6 +3448,7 @@ class _RenderFrameScreen extends RenderBox
     appEngineGetsReady.removeListener(markNeedsPaint);
     _breath?.cancel();
     _overlays?.letGoOf(this);
+    _overlays?.ants.removeListener(_antsMoved);
     _stood?.canvas.letGoOf(this);
     _seen.leaveWhatIsUp();
     super.detach();
@@ -3331,6 +3564,7 @@ class _RenderFrameScreen extends RenderBox
       stand: _,
       :panel,
       :laidAt,
+      overBeneath: _,
     ) = drawnFor;
     final ratio = _devicePixelRatio;
     final now = landedViewport(_viewport, ratio, _landing);
@@ -3381,6 +3615,7 @@ class _RenderFrameScreen extends RenderBox
     ),
     corner: corner,
     laidAt: _laidAt,
+    overBeneath: _overBeneath?.says,
   );
 
   /// Where the view of a panel's paper lays this box
@@ -3576,6 +3811,7 @@ class _RenderFrameScreen extends RenderBox
           next,
           (texture.width, texture.height),
           _onTheTexture(texture, corner, last: last),
+          beneath: beneath != null,
         ),
         drawnFor: _drawnFor(corner),
         upTogether: _together?.joined,
@@ -3782,9 +4018,10 @@ class _RenderFrameScreen extends RenderBox
     GpuSurface target,
     (int, int) size,
     _OnTheTexture on, {
+    bool beneath = false,
     Map<_FrameFeed, EngineStackScreen?>? ahead,
   }) => EngineStackScreen.showStack(
-    _laid(on.viewport, on.landing, ahead: ahead),
+    _laid(on.viewport, on.landing, beneath: beneath, ahead: ahead),
     target,
     size,
     devicePixelRatio: on.devicePixelRatio,
@@ -3792,13 +4029,28 @@ class _RenderFrameScreen extends RenderBox
     holding: on.holding,
     last: on.last,
     sheetsOn: on.sheetsOn,
+    ants: beneath ? _antsOver(on) : null,
   );
 
+  /// The ants over the frame laid [on] a texture seen beneath the window:
+  /// where the app's own drawing of them lies, through the view the picture
+  /// stands at ([PictureUpView.standing]).
+  AntsOver? _antsOver(_OnTheTexture on) => switch (_overlays?.ants) {
+    null => null,
+    AntsInThePicture(:final all, :final phase) => AntsOver(
+      all,
+      view: landedViewport(on.viewport, on.devicePixelRatio, on.landing),
+      phase: phase,
+    ),
+  };
+
   /// What this box lays on its texture, through [viewport] and as [landing]
-  /// says, bottom to top ([_showOn]).
+  /// says, bottom to top ([_showOn]) — to be seen [beneath] the window or by
+  /// Flutter.
   List<ScreenStackPart> _laid(
     CanvasViewport viewport,
     PictureLanding landing, {
+    bool beneath = false,
     Map<_FrameFeed, EngineStackScreen?>? ahead,
   }) {
     final guests = [
@@ -3827,6 +4079,7 @@ class _RenderFrameScreen extends RenderBox
             [for (final rider in slots.skip(1)) rider.guest?._picture(ahead)],
           ),
         },
+      if (beneath) ...?_overBeneath?.parts,
     ];
   }
 
@@ -3977,6 +4230,16 @@ class _RenderFrameScreen extends RenderBox
 /// 4608 × 3584 — the step the Surface measured heavy).
 sealed class ShownOver {
   const ShownOver();
+}
+
+/// [parts] laid over a frame where it is seen beneath the window
+/// ([FramePictureView.overBeneath]), which [says] what they show of the
+/// canvas, whatever view shows it: another where that is another.
+final class OverBeneath {
+  const OverBeneath(this.parts, {required this.says});
+
+  final List<ScreenStackPart> parts;
+  final Object says;
 }
 
 /// [parts] laid over what is under them — on the canvases their cameras

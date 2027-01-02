@@ -18,6 +18,7 @@ import 'package:anicel/src/services/bitmap_tile_rgba.dart';
 import 'package:anicel/src/ui/sheet/sheet_image_cache.dart'
     show SheetImageLookup;
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart';
 import 'package:anicel/src/ui/sheet/sheet_photos.dart';
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:anicel/src/ui/sheet_painting.dart' show paintSheetInkWindow;

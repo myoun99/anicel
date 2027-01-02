@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_anti_alias.dart';
 import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_tip_falloff.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -36,6 +37,7 @@ void main() {
     double angleDegrees = 0,
     BrushTipMask? tipMask,
     BrushTipEdge edge = (
+      piling: 0.0,
       width: 0.0,
       widthPerRadius: 0.0,
       widthReach: 0.0,
@@ -45,6 +47,7 @@ void main() {
   }) => (
     size: size,
     hardness: hardness,
+    falloff: BrushTipFalloff.ramp,
     roundness: roundness,
     angleDegrees: angleDegrees,
     tipShape: BrushTipShape.round,
@@ -59,6 +62,7 @@ void main() {
     double inset = 0.0,
     double insetReach = 1.0,
   }) => (
+    piling: 0.0,
     width: width,
     widthPerRadius: 0.0,
     widthReach: 0.0,
@@ -256,6 +260,7 @@ void main() {
       // Clip Studio's edge is wider on a bigger nib and stops widening
       // somewhere past 50 (Q4 · Q5's fits).
       const edge = (
+        piling: 0.0,
         width: 1.0,
         widthPerRadius: 0.04,
         widthReach: 25.0,
@@ -378,6 +383,7 @@ void main() {
       final square = brushTipGeometry((
         size: 8,
         hardness: 0,
+        falloff: BrushTipFalloff.ramp,
         roundness: 1,
         angleDegrees: 0,
         tipShape: BrushTipShape.square,

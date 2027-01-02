@@ -59,6 +59,51 @@ void main() {
     expect(face, paintsExactlyCountTimes(#drawRSuperellipse, 2));
   });
 
+  testWidgets('its shadows lie under it, each where it falls', (
+    tester,
+  ) async {
+    const under = BoxShadow(color: Color(0xFF112233), offset: Offset(0, 3));
+    const wide = BoxShadow(color: Color(0xFF445566), spreadRadius: 2);
+    await tester.pumpWidget(
+      Center(
+        child: SizedBox.fromSize(
+          size: size,
+          child: DecoratedBox(
+            decoration: SuperellipseFace(
+              color: inside,
+              edge: AppShapes.container(
+                4,
+                side: const BorderSide(color: edge, width: 1.5),
+              ),
+              shadows: const [under, wide],
+            ),
+          ),
+        ),
+      ),
+    );
+    final corners = AppShapes.container(
+      4,
+    ).borderRadius.resolve(TextDirection.ltr);
+    expect(
+      tester.renderObject(find.byType(DecoratedBox)),
+      paints
+        ..rsuperellipse(
+          rsuperellipse: corners.toRSuperellipse(
+            const Offset(0, 3) & size,
+          ),
+          color: under.color,
+        )
+        ..rsuperellipse(
+          rsuperellipse: corners.toRSuperellipse(
+            (Offset.zero & size).inflate(2),
+          ),
+          color: wide.color,
+        )
+        ..rsuperellipse(rsuperellipse: outer, color: edge)
+        ..rsuperellipse(rsuperellipse: outer.deflate(1.5), color: inside),
+    );
+  });
+
   testWidgets('it is drawn where its box is laid', (tester) async {
     const at = Offset(7, 3);
     await tester.pumpWidget(

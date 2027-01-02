@@ -19,6 +19,30 @@ class SaveRecording implements AnicelWriteWatcher {
   @override
   void cut(int length) => _steps.add((length, null));
 
+  /// [before] as the save left it, stopped [share] of the way through what
+  /// it did — null for a save that touched it nowhere, one that put a whole
+  /// new file in its place.
+  Uint8List? stoppedAt(List<int> before, double share) {
+    if (_steps.isEmpty) {
+      return null;
+    }
+    final last = (_steps.length * share).floor();
+    final file = <int>[...before];
+    for (final (i, (at, bytes)) in _steps.take(last + 1).indexed) {
+      if (bytes == null) {
+        file.length = at;
+        continue;
+      }
+      // The step it died in went part of its way.
+      final far = i < last
+          ? bytes.length
+          : (bytes.length * (_steps.length * share - last)).floor();
+      final over = at + far < file.length ? at + far : file.length;
+      file.replaceRange(at, over, bytes.take(far));
+    }
+    return Uint8List.fromList(file);
+  }
+
   /// [before] with each prefix of the recording laid over it: the file
   /// before the save first, then one state per byte written and per cut.
   Iterable<Uint8List> statesFrom(Uint8List before) sync* {

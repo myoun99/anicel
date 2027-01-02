@@ -5,6 +5,7 @@ import '../../models/canvas_viewport.dart';
 import '../../models/timesheet_document.dart';
 import '../../models/timesheet_info.dart' show TimesheetHeaderField;
 import '../sheet/sheet_line.dart';
+import '../sheet/sheet_presses.dart';
 import '../sheet/sheet_text_edit_layer.dart';
 import '../text/app_face.dart';
 import 'timesheet_document_painter.dart';
@@ -31,8 +32,15 @@ import 'timesheet_document_painter.dart';
 /// 타이틀 바꾸면 다른곳에도 반영되는거 인지하고있음. 화수도 마찬가지.」 —
 /// the episode and the title are typed into the work's own values, the
 /// ones its settings show and every paper prints; the cut box is the cut's
-/// name. The length and the page stay counted. ↩️09-25 kept the work's
-/// two in its settings alone.
+/// name. ↩️09-25 kept the work's two in its settings alone. The page stays
+/// counted.
+///
+/// 🗣️F-780 (유저 2027-01-01): 「타임시트용지패널 컷길이 칸도 눌러서
+/// 바꿀수있게하자. 콘티용지패널이나 그런 컷길이 바꾸는거랑 법 통일하면서」 —
+/// the length printed is a button, as on the conte's paper: it asks the
+/// cut's length by the one window that does. ↩️10-21 (I-112) left it alone,
+/// 「타임은 안하는게 나을듯」. ⛔Not typed in place: a length has a least it
+/// may be, which the window says.
 class TimesheetHeaderEditLayer extends StatelessWidget {
   const TimesheetHeaderEditLayer({
     super.key,
@@ -40,6 +48,7 @@ class TimesheetHeaderEditLayer extends StatelessWidget {
     required this.viewport,
     required this.onMemoCommitted,
     required this.headerCommits,
+    required this.onLengthPressed,
   });
 
   final TimesheetDocumentLayout layout;
@@ -55,11 +64,40 @@ class TimesheetHeaderEditLayer extends StatelessWidget {
   /// with no road here prints only.
   final Map<TimesheetHeaderField, ValueChanged<String>> headerCommits;
 
+  /// The cut's length pressed, on whichever page prints it.
+  final VoidCallback onLengthPressed;
+
   @override
   Widget build(BuildContext context) {
     // The face the sheet prints in — the strata's painter reads the same
     // ambient style.
     final face = appFaceOf(DefaultTextStyle.of(context).style);
+    return Stack(
+      children: [
+        // Under the words typed in place: with a field open, a press
+        // anywhere else shuts it.
+        Positioned.fill(
+          child: SheetPresses(
+            viewport: viewport,
+            presses: [
+              for (final page in layout.pageIndexes)
+                if (layout.lengthPrintedOn(page, face: face)
+                    case (:final words, :final box))
+                  sheetButton(
+                    'timesheet-length-of-p$page',
+                    words,
+                    within: box,
+                    onPressed: onLengthPressed,
+                  ),
+            ],
+          ),
+        ),
+        Positioned.fill(child: _typedInPlace(face)),
+      ],
+    );
+  }
+
+  Widget _typedInPlace(TextStyle face) {
     // Every paper page has a memo band; the first alone holds the memos
     // (F-740).
     return SheetTextEditLayer(

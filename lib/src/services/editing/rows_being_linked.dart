@@ -47,8 +47,8 @@ final class RowsBeingLinked {
   final rekeys = <CelRekey>[];
 
   /// The link table with every link made so far.
-  LayerLinkRegistry get linked => _linked;
-  late LayerLinkRegistry _linked = project.linkRegistry;
+  LayerLinkRegistry get linked => _linking.links;
+  late final _linking = LinksInTheMaking(project.linkRegistry);
 
   /// The rows joined so far, each with the origin row it joined.
   final _joined = <({LayerLinkMember row, LayerLinkMember origin})>[];
@@ -103,19 +103,36 @@ final class RowsBeingLinked {
         layerId: layerId,
       );
 
-  /// Links [joiner], and every row it is linked with, to [origin]
-  /// ([linkGroupsJoined]).
+  /// [cutId]'s row [layerId] as it joins a bank: with the cels of every row
+  /// linked with it already ([rowNamingItsFamilysCels]).
+  Layer namingItsFamilysCels(CutId cutId, LayerId layerId) =>
+      rowNamingItsFamilysCels(
+        _rowOf(memberOf(sideOf(cutId), layerId)),
+        _familyOf(cutId, layerId).map(_rowOf),
+      );
+
+  /// Has [row] and every row linked with it by now ([linked]) name the cels
+  /// any of them does ([rowNamingItsFamilysCels]).
+  void holdOneBank(LayerLinkMember row) {
+    final members = linked
+        .groupOf(cutId: row.cutId, layerId: row.layerId)!
+        .members;
+    final family = [for (final member in members) _rowOf(member)];
+    for (final member in members) {
+      _rewrite(member, (row) => rowNamingItsFamilysCels(row, family));
+    }
+  }
+
+  /// Links [joiner], and every row it is linked with, to [origin]: the two
+  /// are one row ([LinksInTheMaking.join]).
   void link({
     required LayerLinkMember origin,
     required LayerLinkMember joiner,
     required String? plannedGroupId,
-  }) => _linked = _linked.copyWith(
-    groups: linkGroupsJoined(
-      _linked.groups,
-      origin: origin,
-      joiner: joiner,
-      plannedGroupId: plannedGroupId,
-    ),
+  }) => _linking.join(
+    origin: origin,
+    joiner: joiner,
+    plannedGroupId: plannedGroupId,
   );
 
   /// The row [target] of the cut [into] is linked to [origin] of the cut

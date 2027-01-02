@@ -4,8 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../core/bounded_memo.dart';
+import '../core/neighbour_pairs.dart';
 import '../core/on_a_worker.dart';
 import '../models/brush_anti_alias.dart';
+import '../models/brush_tip_falloff.dart';
 
 /// How far past its rim a round tip reaches: the half of a pixel its
 /// square covers beyond the point it is measured at.
@@ -74,6 +76,7 @@ class RoundTipProfile {
     required this.scale,
     required this.reach,
     required this.inner,
+    required this.holdsAnEdge,
     this.rowLength = 0,
   });
 
@@ -103,6 +106,10 @@ class RoundTipProfile {
   /// for square tables, which hold their 1s themselves.
   final double inner;
 
+  /// Whether what of [coverage] does not pile is an edge ([pile]): none where
+  /// it softens by a curve ([BrushTipFalloff.soft]).
+  final bool holdsAnEdge;
+
   /// The profile of a round tip of [radius] at [hardness] under [edge] —
   /// built once per such tip; an [antiAliasedCircle] (roundness 1, not
   /// 없음) up to [squareReadRadius] is read by area.
@@ -111,11 +118,13 @@ class RoundTipProfile {
     required double hardness,
     required BrushTipEdge edge,
     required bool antiAliasedCircle,
+    BrushTipFalloff falloff = BrushTipFalloff.ramp,
   }) {
     final square = antiAliasedCircle && radius <= squareReadRadius;
     final key = (
       radius: radius,
       hardness: hardness,
+      falloff: falloff,
       edge: edge,
       square: square,
     );
@@ -192,6 +201,7 @@ const double _mostEntries = 4096.0;
 typedef RoundTipAsk = ({
   double radius,
   double hardness,
+  BrushTipFalloff falloff,
   BrushTipEdge edge,
   bool antiAliasedCircle,
 });
@@ -199,6 +209,7 @@ typedef RoundTipAsk = ({
 typedef _ProfileKey = ({
   double radius,
   double hardness,
+  BrushTipFalloff falloff,
   BrushTipEdge edge,
   bool square,
 });
@@ -206,13 +217,17 @@ typedef _ProfileKey = ({
 _ProfileKey _keyOf(RoundTipAsk ask) => (
   radius: ask.radius,
   hardness: ask.hardness,
+  falloff: ask.falloff,
   edge: ask.edge,
   square: ask.antiAliasedCircle && ask.radius <= squareReadRadius,
 );
 
-RoundTipProfile _made(_ProfileKey key) => key.square
-    ? _buildSquare(_RampPair(key.radius, key.hardness, key.edge))
-    : _build(key.radius, key.hardness, key.edge);
+RoundTipProfile _made(_ProfileKey key) {
+  final along = key.falloff == BrushTipFalloff.soft
+      ? _SoftRim(key.radius, key.hardness, edge: key.edge.piling)
+      : _RampPair(key.radius, key.hardness, key.edge);
+  return key.square ? _buildSquare(along) : _build(along);
+}
 
 BoundedMemo<_ProfileKey, RoundTipProfile> _memoOf(_ProfileKey key) =>
     key.square ? _squares : _radials;
@@ -236,14 +251,13 @@ final BoundedMemo<_ProfileKey, RoundTipProfile> _squares = BoundedMemo(512);
 /// at every move — none is made twice.
 final Set<_ProfileKey> _onTheirWay = {};
 
-RoundTipProfile _build(double radius, double hardness, BrushTipEdge edge) {
-  final shape = _RampPair(radius, hardness, edge);
-  final reach = radius + roundTipReachPastRim;
+RoundTipProfile _build(_AlongTheRadius shape) {
+  final reach = shape.radius + roundTipReachPastRim;
   final scale = math.min(_entriesPerPixel, _mostEntries / reach);
   final count = (reach * scale).ceil() + 2;
   final coverage = Float64List(count);
   final pile = Float64List(count);
-  final inner = math.min(shape.hardRadius, shape.edgeHard) - 0.5;
+  final inner = shape.whole - 0.5;
   for (var entry = 0; entry < count; entry += 1) {
     final distance = entry / scale;
     if (distance >= reach) {
@@ -263,6 +277,7 @@ RoundTipProfile _build(double radius, double hardness, BrushTipEdge edge) {
     scale: scale,
     reach: reach,
     inner: inner,
+    holdsAnEdge: shape.holdsAnEdge,
   );
 }
 
@@ -270,10 +285,10 @@ RoundTipProfile _build(double radius, double hardness, BrushTipEdge edge) {
 /// pixel's whole square covers of [radial]'s profile, its edge re-solved
 /// for the read ([_RampPair.readByArea]), and what of it piles — the
 /// hardness at the square's nearest point.
-RoundTipProfile _buildSquare(_RampPair radial) {
+RoundTipProfile _buildSquare(_AlongTheRadius radial) {
   final shape = radial.readByArea();
   final pieces = shape.pieces();
-  final reach = shape.edgeRim + roundTipReachPastRim;
+  final reach = shape.rim + roundTipReachPastRim;
   const scale = _entriesPerPixel;
   final count = (reach * scale).ceil() + 2;
   // Half a pixel in entries: a square's sides lie on the grid.
@@ -322,6 +337,7 @@ RoundTipProfile _buildSquare(_RampPair radial) {
     scale: scale,
     reach: reach,
     inner: -1.0,
+    holdsAnEdge: shape.holdsAnEdge,
     rowLength: count,
   );
 }
@@ -454,9 +470,136 @@ double _stripArea(List<_Piece> pieces) {
   return 4 * sum;
 }
 
+/// What a round tip is along its radius: what its tables are filled from.
+abstract class _AlongTheRadius {
+  /// As far as the tip lays anything, and as far as it does read by area.
+  double get radius;
+  double get rim;
+
+  /// How far from the middle it is whole: under 0 where it nowhere is.
+  double get whole;
+
+  bool get holdsAnEdge;
+
+  /// It, for a read by area.
+  _AlongTheRadius readByArea();
+
+  /// It, stretch by stretch, each straight.
+  List<_Piece> pieces();
+
+  /// Its hardness at [distance]: what of it piles.
+  double hardnessAt(double distance);
+
+  /// `∫₀ˣ` of it.
+  double _integral(double x);
+
+  /// What a pixel at [distance] lays: the profile across its square.
+  double coverageAt(double distance) {
+    final covered = distance >= 0.5
+        ? _integral(distance + 0.5) - _integral(distance - 0.5)
+        : _integral(distance + 0.5) + _integral(0.5 - distance);
+    return covered <= 0.0 ? 0.0 : (covered >= 1.0 ? 1.0 : covered);
+  }
+
+  /// What of it piles: the hardness, as the nearest of the square reads it.
+  double pileAt(double distance) => hardnessAt(distance - 0.5);
+}
+
+/// A tip that softens by Clip Studio's curve under its anti-alias step's
+/// ramp, the one times the other ([BrushTipFalloff.soft]): it goes on past
+/// the size where it is not hard, and all of it piles ([holdsAnEdge]).
+class _SoftRim extends _AlongTheRadius {
+  /// Of a nib of [size]'s radius at [hardness], its ramp [edge] in from
+  /// where it ends — no further than the nib is wide.
+  _SoftRim(double size, double hardness, {required double edge})
+    : _from = size * BrushTipFalloff.curveAt(hardness).from,
+      _edge = math.min(edge, size),
+      radius = size * BrushTipFalloff.curveAt(hardness).to;
+
+  final double _from;
+  final double _edge;
+
+  @override
+  final double radius;
+
+  @override
+  double get rim => radius;
+
+  @override
+  double get whole => math.min(_from, radius - _edge);
+
+  @override
+  bool get holdsAnEdge => false;
+
+  @override
+  _SoftRim readByArea() => this;
+
+  /// How many straight stretches stand for it past where it is [whole]:
+  /// within a thousandth of it.
+  static const int _stretches = 32;
+
+  @override
+  List<_Piece> pieces() => _pieces;
+
+  late final List<_Piece> _pieces = () {
+    final start = math.max(0.0, whole);
+    final corners = [
+      start,
+      for (final corner in [_from, radius - _edge])
+        if (corner > start && corner < radius) corner,
+      for (var k = 1; k <= _stretches; k += 1)
+        start + (radius - start) * k / _stretches,
+    ]..sort();
+    return [
+      if (start > 0.0) (from: 0.0, to: start, a: 1.0, b: 0.0),
+      for (final (from, to) in neighbourPairs(corners))
+        if (to - from > 1e-9)
+          if ((hardnessAt(to) - hardnessAt(from)) / (to - from) case final b)
+            (from: from, to: to, a: hardnessAt(from) - b * from, b: b),
+    ];
+  }();
+
+  /// `∫` of it to the start of each of [_pieces].
+  late final List<double> _before = () {
+    var sum = 0.0;
+    return [
+      for (final piece in _pieces)
+        if ((sum, sum += _within(piece, piece.to)) case (final before, _))
+          before,
+    ];
+  }();
+
+  static double _within(_Piece piece, double x) =>
+      piece.a * (x - piece.from) +
+      piece.b * (x * x - piece.from * piece.from) / 2.0;
+
+  @override
+  double hardnessAt(double distance) {
+    if (distance >= radius) {
+      return 0.0;
+    }
+    final ramp = _edge > 0.0
+        ? math.min(1.0, (radius - distance) / _edge)
+        : 1.0;
+    if (distance <= _from) {
+      return ramp;
+    }
+    final t = (distance - _from) / (radius - _from);
+    return ramp *
+        (t < 0.5 ? 1.0 - 2.0 * t * t : 2.0 * (1.0 - t) * (1.0 - t));
+  }
+
+  @override
+  double _integral(double x) {
+    final at = math.min(x, radius);
+    final piece = _pieces.lastIndexWhere((piece) => piece.from <= at);
+    return _before[piece] + _within(_pieces[piece], at);
+  }
+}
+
 /// The two ramps of a round tip, and the closed form of what a pixel's
 /// square covers of the lower of them.
-class _RampPair {
+class _RampPair extends _AlongTheRadius {
   _RampPair(this.radius, double hardness, BrushTipEdge edge)
     : hardRadius = radius * hardness,
       edgeRim = radius - edge.inset * math.min(1.0, radius / edge.insetReach) {
@@ -479,6 +622,7 @@ class _RampPair {
   /// the cone's is the least of any hard part — so the solve starts there;
   /// where even a hard disc to the rim under-inks, the rim goes out, as far
   /// as the radius (the solve's bound).
+  @override
   _RampPair readByArea() {
     final want = 2.0 * _integral(radius);
     double strip(double hard, double rim) =>
@@ -508,6 +652,7 @@ class _RampPair {
   /// The profile along the radius, stretch by stretch — each straight
   /// between two of the ramps' corners (and their crossing, [turn]), and
   /// nothing past the edge's rim, which lies within the radius.
+  @override
   List<_Piece> pieces() {
     final corners = <double>{
       0.0,
@@ -535,6 +680,7 @@ class _RampPair {
       math.min(hardnessAt(distance), _ramp(distance, edgeHard, edgeRim));
 
   /// The hardness ramp at [distance].
+  @override
   double hardnessAt(double distance) => _ramp(distance, hardRadius, radius);
 
   static double _ramp(double distance, double from, double to) {
@@ -547,10 +693,20 @@ class _RampPair {
     return (to - distance) / (to - from);
   }
 
+  @override
   final double radius;
   final double hardRadius;
   final double edgeRim;
   late final double edgeHard;
+
+  @override
+  double get rim => edgeRim;
+
+  @override
+  double get whole => math.min(hardRadius, edgeHard);
+
+  @override
+  bool get holdsAnEdge => true;
 
   /// Where the lower of the two passes from the hardness ramp to the
   /// edge's: the edge ends first (its rim lies inside), so past their
@@ -571,6 +727,7 @@ class _RampPair {
 
   /// `∫₀ˣ` of the profile — the hardness ramp up to [turn], the edge's
   /// past it.
+  @override
   double _integral(double x) {
     if (x <= turn) {
       return _rampIntegral(x, hardRadius, radius);
@@ -579,17 +736,6 @@ class _RampPair {
         _rampIntegral(x, edgeHard, edgeRim) -
         _rampIntegral(turn, edgeHard, edgeRim);
   }
-
-  /// What a pixel at [distance] lays: the profile across its square.
-  double coverageAt(double distance) {
-    final covered = distance >= 0.5
-        ? _integral(distance + 0.5) - _integral(distance - 0.5)
-        : _integral(distance + 0.5) + _integral(0.5 - distance);
-    return covered <= 0.0 ? 0.0 : (covered >= 1.0 ? 1.0 : covered);
-  }
-
-  /// What of it piles: the hardness, as the nearest of the square reads it.
-  double pileAt(double distance) => hardnessAt(distance - 0.5);
 }
 
 /// `∫₀ˣ ramp(t)` for a ramp at 1 up to [from] and 0 from [to] on.

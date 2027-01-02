@@ -288,14 +288,16 @@ List<CelLayerNode> _inserted(
   CelNodePlace place,
   CelLayerNode node,
 ) {
-  if (place.length == 1) {
-    final at = place.single.clamp(0, nodes.length);
-    return [...nodes.take(at), node, ...nodes.skip(at)];
-  }
-  return _put(nodes, [place.first], (folder) => [
-    if (folder case CelFolder(:final nodes))
-      _copied(folder, nodes: _inserted(nodes, place.sublist(1), node))
-    else
-      folder,
-  ]);
+  final at = place.first.clamp(0, nodes.length);
+  final into = place.length > 1 ? nodes.elementAtOrNull(at) : null;
+  return [
+    ...nodes.take(at),
+    // 🚨A place inside what is no folder is that thing's own: what is put
+    // down stands somewhere, wherever it is asked to. ↩️It stood nowhere —
+    // the layer was gone from its cel (2026-12-31).
+    if (into case CelFolder(nodes: final inside))
+      _copied(into, nodes: _inserted(inside, place.sublist(1), node))
+    else ...[node, ?into],
+    ...nodes.skip(into == null ? at : at + 1),
+  ];
 }

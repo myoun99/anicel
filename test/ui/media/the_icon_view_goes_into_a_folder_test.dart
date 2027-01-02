@@ -61,7 +61,6 @@ void main() {
                     toggle: pool.toggleMediaFolderCollapsed,
                     move: pool.moveIntoMediaFolder,
                     moveBeside: pool.moveMediaBeside,
-                    delete: pool.deleteMediaFolder,
                     filesIn: pool.mediaAssetsInFolder,
                     holds: pool.mediaFolderHolds,
                   ),
@@ -71,8 +70,8 @@ void main() {
                   usesOf: (_) => const [],
                   onRenameAsset: (_, _) {},
                   onRelinkAsset: (_, _, _) {},
-                  onRemoveAsset: (_) {},
-                  onPromoteAsset: (_) async => false,
+                  onRemove: (_) {},
+                  onPromoteAssets: (_) async => false,
                   onExportAssets: (_) {},
                 ),
               ),
@@ -224,7 +223,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(box(one), findsNothing);
 
-    session.mediaPool.deleteMediaFolder(folder);
+    session.mediaPool.removeMedia(folders: {folder});
     await tester.pumpAndSettle();
     expect(box(one), findsOneWidget);
     expect(box(two), findsOneWidget);

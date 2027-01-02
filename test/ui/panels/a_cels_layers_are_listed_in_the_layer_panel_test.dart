@@ -7,6 +7,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/panels/inner_layer_carry.dart';
@@ -316,18 +317,22 @@ void main() {
         )
         .data!;
     expect(said(), 'Pass Through');
-    session.celLayers.lay(
+    void lay({double opacity = 1, LayerColor? colour}) => session.celLayers.lay(
       (row: row, cel: cels[0], at: const []),
       (now) => (
-        opacity: 0.5,
+        opacity: opacity,
         blendMode: now.blendMode,
         isVisible: now.isVisible,
         clipsToBelow: now.clipsToBelow,
-        layerColor: now.layerColor,
+        layerColor: colour,
       ),
     );
+    lay(opacity: 0.5);
     await tester.pumpAndSettle();
-    expect(said(), 'Normal');
+    expect(said(), 'Pass Through', reason: 'mixed with what lies below it');
+    lay(colour: const LayerColor(main: 0xFFFF0000));
+    await tester.pumpAndSettle();
+    expect(said(), 'Normal', reason: 'one picture in its colour');
   });
 
   testWidgets('and so does its layer\'s row, where that is the row of the '
@@ -348,6 +353,19 @@ void main() {
     session.celLayers.lay(
       (row: row, cel: cels[0], at: const []),
       (now) => now.withOpacity(0.5),
+    );
+    session.opacityVerbs.setLayerOpacity(layerId: row, opacity: 0.5);
+    await tester.pumpAndSettle();
+    expect(said(), 'Pass Through', reason: 'at any strength');
+    session.celLayers.lay(
+      (row: row, cel: cels[0], at: const []),
+      (now) => (
+        opacity: now.opacity,
+        blendMode: now.blendMode,
+        isVisible: now.isVisible,
+        clipsToBelow: now.clipsToBelow,
+        layerColor: const LayerColor(main: 0xFFFF0000),
+      ),
     );
     await tester.pumpAndSettle();
     expect(said(), 'Normal');

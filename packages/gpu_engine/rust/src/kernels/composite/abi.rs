@@ -39,7 +39,7 @@ use crate::kernels::effects::blur::told::Told;
 use crate::kernels::effects::{KEYS_PER_RUN, KeyRun, MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
-use crate::kernels::plugin::PluginMade;
+use crate::kernels::plugin::{GivenUp, PluginMade};
 use crate::kernels::pool::{Lying, Pool, Stamps, Taken, Weighs, told_by};
 use crate::kernels::shared::{Counted, ResampleMap, ResampleMode, words_buffer};
 use crate::platform::surface_format;
@@ -47,8 +47,9 @@ use crate::told::Listener;
 
 use super::held::{HeldChains, held_bytes};
 use super::kept::Kept;
-use super::screen::{Camera, Screen, ShowStep, show_screens};
-use super::shown::Shown;
+use super::line::{Dashes, Lines, Part};
+use super::screen::{Camera, Screen, ShowStep};
+use super::shown::{Shown, walked};
 use super::{
     Composite, Composited, KeptSet, KeyChain, Lent, Named, Nesting, Outline, Over, Paint, Plan, Step,
     TILE_BYTES, TileSet, WHOLE,
@@ -503,6 +504,18 @@ pub unsafe extern "C" fn gpu_engine_plan_open(plan: *mut Planned, opaque: bool) 
     plan.adds().steps.push(if opaque { Step::OpenOpaque } else { Step::Open });
 }
 
+/// Opens a buffer holding the one under it as it is ([`Step::OpenCopy`]): a
+/// passing folder's, closed by [`gpu_engine_plan_close_mixed`].
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_open_copy(plan: *mut Planned) {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    plan.adds().steps.push(Step::OpenCopy);
+}
+
 /// Closes the open buffer onto the one under it at `opacity` in `mode`,
 /// through effect chain `chain` if not -1 — an adjustment's mix its last
 /// op ([`gpu_engine_plan_chain_mix`]) — then colour matrix `matrix` if not
@@ -605,6 +618,18 @@ pub unsafe extern "C" fn gpu_engine_plan_close_matte(
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
     plan.adds().steps.push(Step::CloseMatte { luminance, inverted });
+}
+
+/// Closes the open buffer in place of the one under it at `share` of 65535
+/// ([`Step::CloseMixed`]).
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_close_mixed(plan: *mut Planned, share: u32) {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    plan.adds().steps.push(Step::CloseMixed { share });
 }
 
 /// Lays `colour` — straight RGBA8, A<<24|B<<16|G<<8|R — over the canvas
@@ -1573,7 +1598,9 @@ fn lens_of(sides: u32, l: &[f64; 18], linear: bool, (paper, edge): (Option<[i32;
 /// Where `since` is what a run of the same lens over the same picture made
 /// — handed to the app, and its still — and `changed` the tiles changed
 /// under it since (column, row, columns, rows), it puts again only what
-/// its iris reaches from them, over what that made ([`LensSince`]).
+/// its iris reaches from them, over what that made ([`LensSince`]). Once
+/// `given_up` is not 0 no more of it goes to the device, and `told` hears
+/// it failed ([`GivenUp`]).
 ///
 /// 🗣️lens-blur-sends-every-band-in-one-submit-Q1 a (유저 2026-12-18):
 /// 「렌즈도 플러그인처럼 따로 돈다(항상)」 — 🔬Galaxy Tab, a lens of radius
@@ -1591,7 +1618,8 @@ fn lens_of(sides: u32, l: &[f64; 18], linear: bool, (paper, edge): (Option<[i32;
 /// and `composite` and `read` live till `told` is called; `picture` holds
 /// four words, `lens` eighteen doubles and `paper` is null or holds four
 /// words; `since` is null or a picture handed to the app, held through the
-/// call, and `changed` holds four words where it is not null; `rect` four
+/// call, and `changed` holds four words where it is not null; `given_up` is
+/// null or a word live till `told` is called; `rect` four
 /// writable words and `out` one, each live till `told` is called; and
 /// `told` is one any thread may call.
 #[unsafe(no_mangle)]
@@ -1609,6 +1637,7 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
     mix: u32,
     since: *const PluginMade,
     changed: *const i32,
+    given_up: *const u32,
     rect: *mut i32,
     out: *mut *mut PluginMade,
     told: Listener,
@@ -1635,6 +1664,8 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
         }),
         _ => None,
     };
+    // SAFETY: live till `told` is called (the function's contract).
+    let given_up = unsafe { GivenUp::told_by(given_up) };
     let run = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<PluginMade>) + Send>| {
         // SAFETY: each lives till `told` is called (the function's
         // contract).
@@ -1645,7 +1676,7 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
         let rect = kept.rect;
         let made = move |(tiles, hands)| PluginMade { rect, tiles, far: 0, hands };
         let put = move |_: &Engine, out: Option<(Lent, Hands)>| then(out.map(made));
-        composite.chains(engine).lens_apart(engine, kept, picture, (&lens, mix), since, put);
+        composite.chains(engine).lens_apart(engine, kept, picture, (&lens, mix), (since, given_up), put);
     };
     let answer = move |engine: &Engine, made: Option<PluginMade>| {
         let Some(made) = made else {
@@ -2445,6 +2476,39 @@ pub unsafe extern "C" fn gpu_engine_composite_run_chains(
     });
 }
 
+/// Runs the first chain of `plan` its hold keeps nothing of yet, and no
+/// other ([`Composite::run_a_chain`]) — nothing where none is left. No
+/// hand waits for it: it goes behind what one does ([`Engine::posted_behind`]), and
+/// `then` is told with `wait` once the GPU is through with it, as
+/// `gpu_engine_done_then`'s is.
+///
+/// # Safety
+/// As [`gpu_engine_composite_run_chains`]'s — but that what it reads is
+/// written by none till `then` is told, which a body handed over after it
+/// is not behind. `then` is one any thread may call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_composite_run_a_chain(
+    composite: *const Composite,
+    engine: *const Engine,
+    pool: *const Pool,
+    plan: *const Planned,
+    extent: *const i32,
+    then: Listener,
+    wait: u64,
+) {
+    // SAFETY: see the function's contract.
+    let (engine, extent, pool) = unsafe { (&*engine, *extent.cast::<[i32; 4]>(), (*pool).taken()) };
+    let handed = Sent((composite, plan));
+    let body = move |engine: &Engine| {
+        let (composite, plan) = handed.taken();
+        // SAFETY: live till let go of, which waits for this
+        // (`EngineThread::drops`).
+        let (composite, plan) = unsafe { (&*composite, &*plan) };
+        plan.laid_as_taken(&pool, |plan| composite.run_a_chain(engine, plan, extent, composite.widest()))
+    };
+    engine.posted_behind(body, engine.tells_its_caller(then, wait));
+}
+
 /// Composites `plan` onto `screen`'s canvas, nothing composed on it yet,
 /// over its tiles that meet the pixels `fresh` — [left, top, right,
 /// bottom) — and copies every other tile `film`'s canvas keeps from it as
@@ -2509,6 +2573,7 @@ fn show_step_words(kind: u32) -> Option<usize> {
         4 => Some(10),
         5 => Some(14),
         6 => Some(9),
+        7 => Some(10),
         _ => None,
     }
 }
@@ -2554,6 +2619,9 @@ fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
                 ShowStep::Quad { paint, outline: outline(corners)? }
             }
             [6, ref corners @ ..] => ShowStep::Within { outline: outline(corners)? },
+            [7, colour, ref corners @ ..] => {
+                ShowStep::Quad { paint: Paint::Colour(colour), outline: outline(corners)?.all_but() }
+            }
             _ => unreachable!("a step is its kind's words long (show_step_words)"),
         });
         at += length;
@@ -2564,13 +2632,27 @@ fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
     Some(steps)
 }
 
+/// The lines `words` and their `turns` spell
+/// ([`gpu_engine_screen_show_stack`]) — none of no words. None, saying so,
+/// where they are cut short or are none ([`Lines::new`]).
+fn lines(words: &[u32], turns: Vec<[f32; 5]>) -> Option<Option<Lines>> {
+    let &[light, dark, half, period, on, from, ref each @ ..] = words else {
+        return if words.is_empty() { Some(None) } else { fail("the show's lines are cut short") };
+    };
+    let [half, period, on, from] = [half, period, on, from].map(f32::from_bits);
+    Lines::new(Dashes { half, period, on, from, light, dark }, turns, each.to_vec()).map(Some)
+}
+
 /// Shows the canvases of the `screen_count` screens at `screens` onto the
-/// pixels `rect` of `target` — [left, top, right, bottom) — by the show
+/// `rect_count` boxes at `rects` of `target`'s pixels — [left, top, right,
+/// bottom) each, NONE OVER ANOTHER — by the show
 /// steps the `word_count` words at `steps` spell, bottom to top, as one
 /// plan ([`show_screens`]), leaving the rest of it as it was; submits the
 /// work, as [`gpu_engine_screen_compose`] does. Its failure is the calling
 /// thread's next done's, by name: a step malformed, a screen named twice
 /// or not at all, or one nothing is composed on.
+///
+/// [`show_screens`]: super::screen::show_screens
 ///
 /// Each step is its kind's word and its own — an opacity on the 16-bit
 /// scale, a colour straight RGBA8, A<<24|B<<16|G<<8|R, a quadrilateral four
@@ -2581,7 +2663,8 @@ fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
 /// 1 pick, 3 nearest, 4 bilinear), opacity —, 1 open, 2 close — opacity —,
 /// 4 a quadrilateral of a colour — colour, corners —, 5 of a checker —
 /// light, dark, cell, origin x, y, corners —, 6 a cut to a quadrilateral —
-/// corners. `cameras` holds
+/// corners —, 7 a colour over all but a quadrilateral — colour, corners.
+/// `cameras` holds
 /// `camera_count` cameras of six doubles, one for each screen's row in
 /// order: a texel to the canvas's pixel, the affine `[a, b, c, d, e, f]`.
 ///
@@ -2590,10 +2673,19 @@ fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
 /// first where its screens changed; by the walk itself where it is null:
 /// a show of one frame keeps nothing for the next.
 ///
+/// Over all of it, lines of one look ([`Lines`]): the `line_word_count` words
+/// at `line_words` — its light and its dark, straight RGBA8, and as floats
+/// half its width, its dashes' period, how much of that a dash is and how far
+/// into it the line starts, all in pixels; then how many turns each line has
+/// — and the `turn_count` turns at `turns`, five floats each. None of no
+/// words.
+///
 /// # Safety
 /// Every pointer is live, made on `engine`; `screens` holds `screen_count`
-/// screens, `steps` `word_count` words and `cameras` `camera_count` × 6
-/// doubles — none read for a count of none —, `rect` four words, and
+/// screens, `steps` `word_count` words, `cameras` `camera_count` × 6
+/// doubles, `rects` `rect_count` × 4 words, `line_words` `line_word_count`
+/// words and `turns` `turn_count` × 5 floats
+/// — none read for a count of none —, and
 /// `shown` null or from `gpu_engine_shown_new`, handed no other engine's
 /// show. What is handed is let go of on the engine's thread ([`let_go`]),
 /// behind this in turn.
@@ -2609,19 +2701,30 @@ pub unsafe extern "C" fn gpu_engine_screen_show_stack(
     cameras: *const f64,
     camera_count: usize,
     target: *const wgpu::Texture,
-    rect: *const u32,
+    rects: *const u32,
+    rect_count: usize,
     shown: *const ShownSheets,
+    line_words: *const u32,
+    line_word_count: usize,
+    turns: *const f32,
+    turn_count: usize,
 ) {
     // SAFETY: see the function's contract.
-    let (screens, words, cameras, rect) = unsafe {
+    let (screens, words, cameras) = unsafe {
         let cameras = copied(cameras.cast::<[f64; 6]>(), camera_count);
-        (copied(screens, screen_count), copied(steps, word_count), cameras, *rect.cast::<[u32; 4]>())
+        (copied(screens, screen_count), copied(steps, word_count), cameras)
+    };
+    // SAFETY: as above.
+    let (rects, line_words, turns) = unsafe {
+        let turns = copied(turns.cast::<[f32; 5]>(), turn_count);
+        (copied(rects.cast::<[u32; 4]>(), rect_count), copied(line_words, line_word_count), turns)
     };
     let handed = Sent((screens, composite, engine, target, shown));
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {
         let (screens, composite, engine, target, shown) = handed.taken();
         let steps = show_steps(&words, &cameras)?;
+        let part = Part { rects, over: lines(&line_words, turns)? };
         // Each is locked once: a screen named twice would wait on itself.
         if let Some(twice) = (1..screens.len()).find(|&k| screens[..k].contains(&screens[k])) {
             return fail(format!("the show names screen {twice} before"));
@@ -2636,10 +2739,10 @@ pub unsafe extern "C" fn gpu_engine_screen_show_stack(
         let budget = composite.widest();
         // SAFETY: as above.
         let Some(sheets) = (unsafe { shown.as_ref() }) else {
-            return show_screens(&laid, &steps, engine, composite, target, rect, budget).map(drop);
+            return walked(engine, composite, &laid, &steps, target, &part, budget);
         };
         let mut kept = sheets.shown.lock().unwrap_or_else(PoisonError::into_inner);
-        let drawn = kept.show(engine, composite, &laid, &steps, target, rect, budget);
+        let drawn = kept.show(engine, composite, &laid, &steps, target, &part, budget);
         sheets.bytes.store(kept.bytes(), Ordering::Relaxed);
         drawn
     });

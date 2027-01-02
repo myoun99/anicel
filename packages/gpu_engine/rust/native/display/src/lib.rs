@@ -36,9 +36,9 @@ mod tests;
 mod win;
 
 #[cfg(target_os = "android")]
-pub use android::{Beneath, Buffer, Fence, windows};
+pub use android::{Beneath, Buffer, Fence, Over, windows};
 #[cfg(target_vendor = "apple")]
-pub use apple::{Beneath, Buffer, Fence, windows};
+pub use apple::{Beneath, Buffer, Fence, Over, windows};
 #[cfg(windows)]
 pub use win::{Beneath, Over, Shown, app_window, shown_of};
 

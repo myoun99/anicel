@@ -3,9 +3,9 @@ import 'package:flutter/foundation.dart';
 import '../session/canvas_adjust.dart';
 import '../../services/last_stroke_slot.dart';
 import 'brush_tool_state.dart';
-import 'canvas_selection_commands.dart';
 import 'canvas_traces.dart';
 import 'cel_text_commands.dart';
+import 'selection_in_hand.dart';
 import 'transform_tool_options.dart';
 
 /// 🚨★★★**확정 — ONE verb.** Enter, the rail's ↵ button and the move tool's
@@ -41,7 +41,8 @@ class ConfirmVerb {
   /// stands on the screen the caller hands in.
   final VoidCallback landCanvasAdjust;
 
-  final CanvasSelectionCommands selection;
+  /// The canvas's selection, or a sheet's.
+  final SelectionInHand selection;
 
   /// Every canvas's polygon trace — the canvas's and each viewer's (F-380).
   final CanvasTraces traces;
@@ -95,7 +96,8 @@ class ConfirmVerb {
     // 변형도구 — or a transform still in play, whichever tool is up: a
     // session is the transform tool's work until it lands.
     if (tool.value.tool == CanvasTool.move || selection.isOpen) {
-      return selection.canApplyTransform ? selection.applyTransform : null;
+      final hand = selection.now;
+      return hand.canApplyTransform ? hand.applyTransform : null;
     }
     return lastStroke.canReinput ? lastStroke.reinput : null;
   }

@@ -37,6 +37,11 @@ abstract final class LentEyedropper {
   /// Where a pick goes instead of the brush — null while no window holds it.
   static ValueChanged<int>? get taker => _taker;
 
+  /// [color] picked: the window's that holds it, or [brush]'s — on every
+  /// panel a colour is picked off.
+  static void picked(int color, {required ValueChanged<int> brush}) =>
+      (_taker ?? brush)(color);
+
   static void lendFrom(EyedropperLender lender) => _lender = lender;
 
   static void stopLendingFrom(EyedropperLender lender) {

@@ -195,8 +195,13 @@ final class GpuFxPlugin implements FxPluginRunner {
     }
     // ⛔No input off the engine: the plan alone makes one, where the
     // engine holds its tiles.
-    final EngineFxPluginInput(:read, :picture, :paperOnTheGrid, :paper) =
-        input as EngineFxPluginInput;
+    final EngineFxPluginInput(
+      :read,
+      :picture,
+      :paperOnTheGrid,
+      :paper,
+      :givenUp,
+    ) = input as EngineFxPluginInput;
     _running += 1;
     try {
       return await landedApart(
@@ -207,6 +212,7 @@ final class GpuFxPlugin implements FxPluginRunner {
           _asked(values, moment, paper),
           share: _share.share,
           since: _sinceOf(since),
+          givenUp: givenUp,
         ),
       );
     } finally {
