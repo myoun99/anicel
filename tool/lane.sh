@@ -1865,6 +1865,19 @@ refuse_the_held() {
   lifted. ⛔Not yours to lift: 관제 put it, and lets a lane through by name."
 }
 
+# WHAT A LANE DECIDES BY ITSELF WAS THE USER'S TO DECIDE (유저 2027-01-02:
+# 「왜 멋대로 바꾸려는거고」): one that brings a line to lib marked as a
+# session's own does not go in before the user answered — the law and what it
+# does not see are tool/decided_by_the_user.dart's. Asked at `firm`, where
+# its owner still sits, and by the land, for a lane another hand brought.
+refuse_undecided() {
+  local name
+  for name in "$@"; do
+    (cd "$ROOT" && dart tool/decided_by_the_user.dart "$TRUNK" "work/$name") \
+      || die "work/$name does not go in yet — the lines above"
+  done
+}
+
 cmd_hold() {
   away && die "$TRUNK stands still on the trunk's machine — an away one only copies it"
   local file name names=(); file="$(hold_file)"
@@ -2302,6 +2315,7 @@ cmd_firm() {
   lane_is_clean "$p" || die "uncommitted changes in work/$name — commit them first"
   git -C "$ROOT" merge-base --is-ancestor "work/$name" "$TRUNK" \
     && die "work/$name holds nothing the trunk does not"
+  refuse_undecided "$name"
   # Here and not by its land, which another hand may start.
   (NAMES=("$name"); refuse_the_lump) || exit 1
   the_mac_is_asked_for "$p"
@@ -2581,6 +2595,7 @@ cmd_land() {
       --date=format-local:%Y-%m-%dT%H:%M:%S "work/$name")" | sort | tail -n 1)"
   done
   refuse_the_held "${NAMES[@]}"
+  refuse_undecided "${NAMES[@]}"
   land_turn
   refuse_the_held "${NAMES[@]}"
 
