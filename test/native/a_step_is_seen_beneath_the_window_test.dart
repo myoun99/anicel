@@ -1920,12 +1920,22 @@ void main() {
       expect(seen.first.pixels, isNot(seen.last.pixels), reason: 'LIVENESS');
       expect(tester.binding.hasScheduledFrame, isFalse);
 
+      bool holdsTheLast() {
+        final pixels = seen.last.pixels;
+        return [
+          for (var at = 0; at < pixels.length; at += 4)
+            (pixels[at], pixels[at + 1], pixels[at + 2]),
+        ].any((texel) => texel == (250, 0, 0) || texel == (0, 0, 250));
+      }
+
+      expect(holdsTheLast(), isTrue, reason: 'LIVENESS');
       stroke.overlay.reset();
       await tester.idle();
       expect(seen, hasLength(2));
       expect(tester.binding.hasScheduledFrame, isTrue, reason: 'it asks');
       await tester.pump();
       expect(seen, hasLength(3));
+      expect(holdsTheLast(), isFalse, reason: 'nothing of it is left up');
     });
 
     testWidgets('🚨a box floated over a row lifted beside the live one is seen '
