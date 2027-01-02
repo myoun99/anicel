@@ -323,6 +323,7 @@ class EditorSessionManager extends ChangeNotifier
       editingSession: editingSession,
       historyManager: historyManager,
       brushFrameStore: renderCaches.brushFrameStore,
+      cacheInvalidationSink: renderCaches.cacheInvalidationHub,
       sheetInkStores: renderCaches.sheetInkStores,
       setCelText: setCelTextPlate,
     );

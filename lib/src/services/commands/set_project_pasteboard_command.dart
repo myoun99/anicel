@@ -1,7 +1,9 @@
+import '../../models/brush_frame_cache_invalidation.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project.dart';
 import '../brush_frame_store.dart';
+import '../cache_invalidation_executor.dart';
 import '../cels_ahead.dart';
 import '../command.dart';
 import '../import/raster_cel_import.dart' show bakeCelSurface;
@@ -28,6 +30,7 @@ class SetProjectPasteboardCommand
   SetProjectPasteboardCommand({
     required this.repository,
     this.brushFrameStore,
+    this.cacheInvalidationSink,
     this.size,
     this.inUse,
   });
@@ -37,6 +40,11 @@ class SetProjectPasteboardCommand
   /// The canvas's cels — the pictures that stand behind the wall. Null in a
   /// host that holds none: the project's fields move alone.
   final BrushFrameStore? brushFrameStore;
+
+  /// Told of every cel the wall cuts or lays back: the cut it is in is the
+  /// one it was, and what shows it there — a row moved brings what stood
+  /// past the paper onto it — hears of it here alone.
+  final CacheInvalidationSink? cacheInvalidationSink;
   final PasteboardSize? size;
   final bool? inUse;
 
@@ -145,6 +153,11 @@ class SetProjectPasteboardCommand
           revision: revision,
         ),
     };
+    for (final cel in {...layBack.keys, ..._cut.keys}) {
+      cacheInvalidationSink?.invalidateBrushFrame(
+        BrushFrameCacheInvalidation.wholeFrame(cel),
+      );
+    }
   }
 
   /// ⛔[undone] changes nothing here: the entry holds what the last move

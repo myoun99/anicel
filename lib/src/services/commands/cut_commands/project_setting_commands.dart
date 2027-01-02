@@ -204,6 +204,7 @@ class _ProjectSettingCommands {
   }) => SetProjectPasteboardCommand(
     repository: _coordinator.repository,
     brushFrameStore: _coordinator.brushFrameStore,
+    cacheInvalidationSink: _coordinator.cacheInvalidationSink,
     size: size,
     inUse: inUse,
   );

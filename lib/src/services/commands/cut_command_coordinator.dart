@@ -56,6 +56,7 @@ import '../../models/track_transitions.dart';
 import '../../models/transform_track.dart';
 import '../bitmap_surface_geometry.dart' show CelTextSetter;
 import '../brush_frame_store.dart';
+import '../cache_invalidation_executor.dart';
 import '../clipboard/layer_copy_payload.dart';
 import '../command.dart' show Command, WorkAhead, oneStepOf;
 import '../history_manager.dart';
@@ -177,6 +178,7 @@ class CutCommandCoordinator {
     required this.editingSession,
     required this.historyManager,
     this.brushFrameStore,
+    this.cacheInvalidationSink,
     this.sheetInkStores = const [],
     this.setCelText,
   });
@@ -188,6 +190,10 @@ class CutCommandCoordinator {
   /// Optional app-level brush stroke store; when present, canvas resizes
   /// translate the cut's strokes to honor the chosen anchor.
   final BrushFrameStore? brushFrameStore;
+
+  /// Who is told of a cel whose picture a command here changes while the
+  /// cut it is in stays as it was ([SetProjectPasteboardCommand]).
+  final CacheInvalidationSink? cacheInvalidationSink;
 
   /// The sheets' handwriting stores — where a deleted 동기컷 canonical's
   /// handwriting moves to the cut taking its sync over.
