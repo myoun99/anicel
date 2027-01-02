@@ -1124,13 +1124,18 @@ cmd_crate() {
 # beside the wide check (tool/master_check.dart).
 cmd_engine() {
   local what="${1:-}" asked="${2:-$TRUNK}" commit
-  case "$what" in release | android) ;; *) die "engine takes release or android, and a commit" ;; esac
+  case "$what" in release | android | ahead) ;; *) die "engine takes release or android, and a commit" ;; esac
   commit="$(git -C "$ROOT" rev-parse -q --verify "$asked^{commit}")" \
     || die "engine $what needs a commit, and $asked is none"
   [ -n "$(landing_place)" ] || die "engine $what runs in the landing's own place, and this machine names none
   Write the folder it may take — some 20 GB — in $MACHINE_FOLDER/landing_place."
   export ANICEL_WHOLE="${ANICEL_WHOLE:-착지 뒤의 엔진 시험}"
-  crate_tests "${commit:0:10}" "" "$commit" "$what"
+  if [ "$what" = ahead ]; then  # what a land would ask of it ([crate_gate])
+    local android=; ! android_touched "$TRUNK" "$commit" || android=android
+    crate_tests "${commit:0:10}" "" "$commit" gate ${android:+"$android"}
+  else
+    crate_tests "${commit:0:10}" "" "$commit" "$what"
+  fi
 }
 
 # The engine's tests at the commit $3 in each profile after it, the checkout
@@ -1238,6 +1243,8 @@ crate_tests() {
     crate_cargo "$profile" "$p" "$commit" \
       test --locked --offline --no-fail-fast --workspace "$flag" >>"$log" 2>&1 || {
       code=$?
+      # It ran for nobody in a turn, and the machine was wanted elsewhere.
+      [ "$code" -ne 75 ] || die "$(grep -a 'gave way after' "$log" | tail -n 1)"
       if [ "$code" -eq 124 ]; then
         tail -n +$((from + 1)) "$log" >"$log.part"
         hung="$(hung_tests "$log.part")"
@@ -1901,7 +1908,9 @@ refuse_the_lump() {
 # · A lane written in after it was called firm is not: it leaves the line.
 # · ONE THAT WAITS FOR THE MAC KEEPS ITS PLACE and holds up nobody: the rest
 #   goes without it, and it goes by itself as the Mac's answer comes
-#   ([the_mac_answers]), or when `firm` is said again.
+#   ([the_line_is_answered]), or when `firm` is said again.
+# · ONE THAT CHANGED WHAT THE ENGINE'S TESTS READ WAITS FOR THEM THE SAME WAY,
+#   and they run meanwhile, holding no turn ([run_the_engine_ahead]).
 firm_folder() { echo "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-firm"; }
 firm_file() { echo "$(firm_folder)/$(tr '/' '%' <<<"$1")"; }
 
@@ -1931,9 +1940,31 @@ firm_lanes() {
   done
 }
 
+# What the lane $1 is of: what the engine's tests read, or the app alone.
+lane_kind() {
+  if git -C "$ROOT" diff --quiet "$TRUNK...work/$1" -- "${CRATE_INPUTS[@]}"; then echo app; else echo engine; fi
+}
+
 # What goes next: a name a line, passing by those named.
 firm_batch() {
-  local name count all=0 kind= its
+  local batch
+  mapfile -t batch < <(firm_of any "$@")
+  [ "${#batch[@]}" -gt 0 ] || return 0
+  if [ "$(lane_kind "${batch[0]}")" = engine ]; then
+    mapfile -t batch < <(engine_may_go "${batch[@]}")
+    if [ "${#batch[@]}" -eq 0 ]; then
+      mapfile -t batch < <(firm_of app "$@" 2>/dev/null)
+      [ "${#batch[@]}" -gt 0 ] || return 0
+    fi
+  fi
+  printf '%s\n' "${batch[@]}"
+}
+
+# The firm lanes of the kind $1 (`any`: the kind of the one firm longest)
+# that go as one, passing by those named after it.
+firm_of() {
+  local name count all=0 kind="$1" its; shift
+  [ "$kind" != any ] || kind=
   while IFS= read -r name; do
     named_in "$name" "$@" && continue
     let_through "$name" || continue
@@ -1942,7 +1973,7 @@ firm_batch() {
       echo "lane: work/$name waits in the line for the Mac's green" >&2
       continue
     fi
-    its=app; git -C "$ROOT" diff --quiet "$TRUNK...work/$name" -- "${CRATE_INPUTS[@]}" || its=engine
+    its="$(lane_kind "$name")"
     [ -n "$kind" ] || kind="$its"
     [ "$its" = "$kind" ] || continue
     count="$(git -C "$ROOT" rev-list --count --no-merges "$TRUNK..work/$name")"
@@ -1950,6 +1981,124 @@ firm_batch() {
     all=$(( all + count ))
     echo "$name"
   done < <(firm_lanes)
+}
+
+# THE ENGINE'S TESTS ARE RUN BEFORE THE TURN, NOT IN IT (관제 2027-01-02).
+# A lane that changed what they read stands in the line till they were green
+# on the tree it would leave; whoever is firm with the app's own goes past it
+# meanwhile, and its land then finds the green and runs none of them.
+# ↩️That morning a bundle with one fixture of the sheets' asked them all in
+# its turn: thirty-nine minutes, every other lane waiting.
+# ⚖️A machine with no place of the landing's own (landing_place) has nowhere
+# to run them but the turn, and runs them there.
+engine_said() { echo "$(firm_folder).engine-said"; }
+
+# The commit the lanes named would leave the trunk at, one laid on another —
+# or nothing where two of them do not lie together, which their land says.
+# ⚖️The same lanes on the same trunk make the same commit, whenever asked.
+as_it_would_land() {
+  local at tree name when='2027-01-02T00:00:00Z'
+  at="$(git -C "$ROOT" rev-parse "$TRUNK")"
+  for name in "$@"; do
+    tree="$(git -C "$ROOT" merge-tree --write-tree "$at" "work/$name" 2>/dev/null)" || return 0
+    at="$(GIT_AUTHOR_DATE="$when" GIT_COMMITTER_DATE="$when" \
+      git -C "$ROOT" commit-tree "$tree" -p "$at" -m "$name, as it would land")" || return 0
+  done
+  echo "$at"
+}
+
+# What the engine's tests say of the commit $1: `green`, `red`, `unsaid`
+# where they were asked and came to no answer — or nothing yet.
+engine_word() {
+  local input build; input="$(crate_input_at "$1")"
+  [ -n "$input" ] || { echo unsaid; return; }
+  for build in $(gate_builds "$1"); do
+    [ -n "$(crate_green "$input" "$build")" ] && continue
+    grep -aF "$input " "$(engine_said)" 2>/dev/null | tail -n 1 | cut -d' ' -f2
+    return
+  done
+  echo green
+}
+
+# Of the engine's lanes named, those that may go now: all of them green as
+# they would land, or asked to no answer — the land asks those itself, as it
+# did. Red together, the first goes alone: whose the red is, is asked so.
+engine_may_go() {
+  local at
+  [ -n "$(landing_place)" ] && [ -z "${LANE_ENGINE_LATER:-}" ] \
+    && at="$(as_it_would_land "$@")" && [ -n "$at" ] || { printf '%s\n' "$@"; return; }
+  case "$(engine_word "$at")" in
+    green|unsaid) printf '%s\n' "$@"; return ;;
+    red) [ $# -eq 1 ] || { engine_may_go "$1"; return; } ;;
+  esac
+  echo "lane: $(printf 'work/%s ' "$@")waits in the line for the engine's tests" >&2
+}
+
+# The lanes the engine's tests are to be asked for next, as they would land.
+engine_next() {
+  local batch
+  mapfile -t batch < <(firm_of engine 2>/dev/null)
+  while [ "${#batch[@]}" -gt 0 ]; do
+    [ -z "$(engine_may_go "${batch[@]}" 2>/dev/null)" ] || return 0
+    # Two or more red together come back here as the first of them alone.
+    if [ "${#batch[@]}" -gt 1 ] && [ "$(engine_word "$(as_it_would_land "${batch[@]}")")" = red ]; then
+      batch=("${batch[0]}"); continue
+    fi
+    printf '%s\n' "${batch[@]}"; return 0
+  done
+}
+
+# The real memory a build of the engine and its tests begin in, in MB, and
+# what they give way under (관제 2027-01-02): they run beside everything else
+# now, while the user is at the machine too, and a compiler holds one to two
+# GB. Stopped, they begin again as there is room, and each stop is a line of
+# engine_gave_way.tsv — when, the seconds thrown away and why: often, and
+# they are to be cut in parts that are remembered green one by one.
+# ↩️Five GB stopped them early that morning, sixteen minutes thrown away.
+ENGINE_ROOM="${LANE_ENGINE_ROOM:-8000}"
+ENGINE_GIVES_WAY="${LANE_ENGINE_GIVES_WAY:-3000}"
+
+# Asks them, one set after another till none is left to ask, one such run on
+# this machine at a time; what it says goes where the line's words go.
+run_the_engine_ahead() {
+  [ -n "$(landing_place)" ] || return 0
+  bash "$0" engine-ahead &
+}
+cmd_engine_ahead() {
+  local one at log input free word batch gave; one="$(firm_folder).engine"
+  only_one "$one" || return 0
+  # shellcheck disable=SC2064
+  trap "rm -rf '$one'" EXIT
+  at_idle
+  log="$MACHINE_FOLDER/engine_ahead.log"
+  while mapfile -t batch < <(engine_next) && [ "${#batch[@]}" -gt 0 ]; do
+    window_is_open && { echo "lane: the engine's tests wait — $(window_words)"; return 0; }
+    free="$(cd "$ROOT" && bash tool/run.sh test_queue --free-memory 2>/dev/null | tr -d '\r')"
+    [ -z "$free" ] || [ "$free" -ge "$ENGINE_ROOM" ] || {
+      echo "lane: the engine's tests wait for memory — $free MB free, and they begin at $ENGINE_ROOM"; return 0; }
+    at="$(as_it_would_land "${batch[@]}")"
+    input="$(crate_input_at "$at")"
+    echo "lane: the engine's tests, before the turn — ${batch[*]}"
+    CARGO_GIVES_WAY_MB="$ENGINE_GIVES_WAY" \
+      ANICEL_WHOLE="착지할 것의 엔진 시험을 차례 밖에서" bash "$0" engine ahead "$at" >"$log" 2>&1
+    [ "$(engine_word "$at")" != green ] \
+      || { echo "lane: the engine's tests are green as it would land — ${batch[*]}"; continue; }
+    gave="$(grep -ao 'gave way after .*' "$log" | tail -n 1)"
+    [ -z "$gave" ] || {
+      printf '%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "${batch[*]}" "$gave" >>"$MACHINE_FOLDER/engine_gave_way.tsv"
+      echo "lane: the engine's tests $gave — they begin again as there is room"; return 0; }
+    word=unsaid; ! grep -q "crate's tests are red" "$log" || word=red
+    echo "$input $word" >>"$(engine_said)"
+    grep -a '^test .*FAILED' "$log" | sort -u | head -20
+    if [ "$word" = unsaid ]; then
+      echo "lane: ⚠️the engine's tests came to no answer before the turn — the land asks them; their words: $log"
+    elif [ "${#batch[@]}" -eq 1 ]; then
+      rm -f "$(firm_file "${batch[0]}")"
+      echo "lane: ⚠️work/${batch[0]} went down — the engine's tests are red; mend it and say \`firm\` again; its log: $log"
+    else
+      echo "lane: ⚠️the engine's tests are red — asked again of ${batch[0]} alone"
+    fi
+  done
 }
 
 cmd_firm() {
@@ -2012,7 +2161,7 @@ only_one() {
 # again. ↩️That evening a bundle waited an hour for the one before it, and
 # then went red at its own structure tests, eighteen minutes into the turn.
 # ⚠️A red is said, not judged: no lane leaves the line for it, and the land
-# asks again. The engine's tests are left to the land — its GPU is one.
+# asks again. The engine's tests are asked apart ([run_the_engine_ahead]).
 where_the_land_stands() { echo "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-land.turn/tip"; }
 # The land that holds the turn says the end it measures, and its lanes.
 land_stands_on() {
@@ -2082,14 +2231,15 @@ check_what_landed() {
 
 # Lands the line till it is empty, one run on this machine at a time.
 # Waits, holding no turn, while a firm lane stands in the line for the Mac's
-# green alone: till one may go — or 1 where none waits so, or three hours are
-# up. ↩️2027-01-02: a lane firm at 01:59 waited for a person to read the
+# green or the engine's alone: till one may go — or 1 where none waits so, or
+# three hours are up. ↩️2027-01-02: a lane firm at 01:59 waited for a person to read the
 # Mac's answer and say `firm` again.
-the_mac_answers() {
+the_line_is_answered() {
   local round said
   for (( round = 0; round < ${LANE_MAC_ROUNDS:-180}; round++ )); do
     said="$(firm_batch 2>&1 >/dev/null)"
-    grep -q 'waits in the line for the Mac' <<<"$said" || return 1
+    grep -q 'waits in the line for ' <<<"$said" || return 1
+    run_the_engine_ahead
     [ "$round" -gt 0 ] || echo "lane: and is asked for each minute — it goes as the answer comes"
     nap "${LANE_MAC_NAP:-60}"
     [ -z "$(firm_batch 2>/dev/null)" ] || return 0
@@ -2102,6 +2252,7 @@ land_the_firm() {
   local name rc log batch was; was="$(git -C "$ROOT" rev-parse "$TRUNK")"
   mkdir -p "$MACHINE_FOLDER"
   log="$MACHINE_FOLDER/land_firm.log"
+  run_the_engine_ahead
   while :; do
     if ! only_one "$one"; then
       echo "lane: the line is being landed already — it takes this one next"
@@ -2133,7 +2284,7 @@ land_the_firm() {
       check_what_landed
       was="$(git -C "$ROOT" rev-parse "$TRUNK")"
     fi
-    the_mac_answers || return 0
+    the_line_is_answered || return 0
   done
 }
 
@@ -2933,6 +3084,7 @@ carry_wide() {
   unfirm) shift; cmd_unfirm "$@" ;;
   crate) shift; cmd_crate "$@" ;;
   engine) shift; cmd_engine "$@" ;;
+  engine-ahead) cmd_engine_ahead ;;
   furnish) shift; cmd_furnish "$@" ;;
   backup) shift; cmd_backup "$@" ;;
   list) shift; cmd_list "$@" ;;

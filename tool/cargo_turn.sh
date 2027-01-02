@@ -507,14 +507,39 @@ end_the_build_of() {
 stopped=
 trap 'stopped=130' INT
 trap 'stopped=143' TERM
+# 🆕A RUN THAT GIVES WAY (관제 2027-01-02): what nobody waits for in a turn —
+# the engine's tests ahead of a landing (tool/lane.sh) — says so by
+# CARGO_GIVES_WAY_MB, and ends, answering 75, where the machine is wanted:
+# at once as its window opens, which a game of the user's opens too, and
+# after three looks running at less real memory than that.
+LOOK_EVERY="${CARGO_GIVES_WAY_LOOK:-20}"
+low=0
+wanted_elsewhere() {
+  local free
+  window_is_open && { echo "$(window_words)"; return 0; }
+  free="$(cd "$TOOL_DIR/.." && bash tool/run.sh test_queue --free-memory 2>/dev/null | tr -d '\r')"
+  if [ -n "$free" ] && [ "$free" -lt "$CARGO_GIVES_WAY_MB" ]; then low=$((low + 1)); else low=0; fi
+  [ "$low" -ge 3 ] && echo "$free MB of memory left"
+}
+
 # Waits for what was just started, to its end or the ceiling, and answers
 # as it did.
 see_it_out() {
-  local run=$1 started=$SECONDS
+  local run=$1 started=$SECONDS looked=$SECONDS
   while kill -0 "$run" 2>/dev/null; do
     if [ -n "$stopped" ]; then
       end_tree "$run"
       exit "$stopped"
+    fi
+    if [ -n "${CARGO_GIVES_WAY_MB:-}" ] && [ $((SECONDS - looked)) -ge "$LOOK_EVERY" ]; then
+      looked=$SECONDS
+      # Not in a subshell: the looks are counted.
+      if wanted_elsewhere >"$TURN/wanted"; then
+        end_tree "$run"
+        wait "$run" 2>/dev/null
+        echo "cargo_turn: gave way after $((SECONDS - started)) s — $(cat "$TURN/wanted")" >&2
+        exit 75
+      fi
     fi
     if [ $((SECONDS - started)) -ge "$LIMIT" ]; then
       [ -z "$HOLD" ] || end_the_build_of "$CALLER"

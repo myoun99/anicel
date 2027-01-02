@@ -2250,6 +2250,11 @@ String _about(File ticket) {
 Future<void> main(List<String> args) async {
   endWhatThisStartsWithIt();
   final line = queueFolder(Platform.environment);
+  // The real memory free, in MB — or nothing where it cannot be measured.
+  if (args.length == 1 && args.first == '--free-memory') {
+    stdout.writeln(freeMemoryMb() ?? '');
+    return;
+  }
   if (args.length == 1 && args.first == '--list') {
     if (line == null) {
       stdout.writeln('(this machine names no folder for the line)');

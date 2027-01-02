@@ -89,7 +89,7 @@ void main() {
     expect(check, contains("'--wide'"));
     expect(
       read('tool/lane.sh'),
-      contains('case "\$what" in release | android) ;;'),
+      contains('case "\$what" in release | android | ahead) ;;'),
     );
   });
 }

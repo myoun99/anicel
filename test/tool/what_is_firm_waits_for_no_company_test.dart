@@ -30,7 +30,7 @@ void main() {
   }
 
   test('🚨a firm lane is passed by for these reasons, and no other', () {
-    final body = bodyOf('firm_batch');
+    final body = bodyOf('firm_of');
     final reasons = [
       for (final (i, line) in body.indexed)
         if (line.contains('continue'))
@@ -53,6 +53,31 @@ void main() {
       r'[ "$all" -eq 0 ] || [ $(( all + count )) -le "$LUMP_OVER" ] '
           '|| continue',
     ]);
+    // Of those, the engine's wait till its tests are green as they would land
+    // — or came to no answer, or are asked by nobody here — while the app's
+    // go on past them.
+    expect(
+      [
+        for (final line in bodyOf('firm_batch'))
+          if (line.contains('mapfile')) line,
+      ],
+      [
+        r'mapfile -t batch < <(firm_of any "$@")',
+        r'mapfile -t batch < <(engine_may_go "${batch[@]}")',
+        r'mapfile -t batch < <(firm_of app "$@" 2>/dev/null)',
+      ],
+    );
+    expect(
+      [
+        for (final line in bodyOf('engine_may_go'))
+          if (line.contains('return')) line,
+      ],
+      [
+        endsWith(r'''|| { printf '%s\n' "$@"; return; }'''),
+        r'''green|unsaid) printf '%s\n' "$@"; return ;;''',
+        r'red) [ $# -eq 1 ] || { engine_may_go "$1"; return; } ;;',
+      ],
+    );
   });
 
   test('🚨no hour, no age and no least number is asked on the way', () {
@@ -60,7 +85,13 @@ void main() {
       r'\b(sleep|nap|date|SECONDS|EPOCHSECONDS|mmin|newermt|at_idle)\b'
       r'|-(lt|ge)\b|(FIRM|batch)\S* -(gt|ne|eq) [1-9]',
     );
-    for (final name in ['firm_lanes', 'firm_batch', 'land_the_firm']) {
+    for (final name in [
+      'firm_lanes',
+      'firm_of',
+      'firm_batch',
+      'engine_may_go',
+      'land_the_firm',
+    ]) {
       expect(bodyOf(name).where(waits.hasMatch), isEmpty, reason: name);
     }
     // 40 is the most a bundle holds, and no least.

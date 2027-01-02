@@ -194,7 +194,7 @@ trap 'rm -rf "$E"' EXIT
 # and the one before alike). /c/… is the same folder.
 case "$E" in *:*) echo "lane_test: TMPDIR is $TMPDIR — write it /c/…, a colon splits PATH" >&2; exit 2 ;; esac
 mkdir -p "$E/bin"
-export LANE_TEST_LOG="$E/flutter.log"; : > "$LANE_TEST_LOG"
+export LANE_TEST_LOG="$E/flutter.log" LANE_TEST_HOME="$E/home"; : > "$LANE_TEST_LOG"
 # The board is this test's own word alone (LANE_TEST_MAC, `dart` below), and
 # no lane firm here waits for the Mac but the one that is asked to (T5).
 unset ANICEL_BOARD; export LANE_MAC_ROUNDS=0
@@ -278,7 +278,8 @@ if [ "$(basename "$1")" = affected_tests.dart ]; then
 fi
 # The machine's line runs what it is given (`firm`'s analysis).
 if [ "$(basename "$1")" = test_queue.dart ]; then
-  shift; [ "$1" = timeout ] && shift 2
+  shift; [ "$1" = --free-memory ] && { cat "$LANE_TEST_LOG.free" 2>/dev/null || echo "${LANE_TEST_FREE:-}"; exit 0; }
+  [ "$1" = timeout ] && shift 2
   [ "$1" = flutter ] && exec "$@"
   exit 0
 fi
@@ -350,6 +351,10 @@ if [ "${LANE_TEST_CARGO:-ok}" = hang ] && [ "$1" = test ]; then
   wait
   exit 0
 fi
+# Each run of the tests says whether a land held the turn meanwhile.
+[ "$1" = test ] && { [ -d "$LANE_TEST_HOME/.git/lane-land.turn" ] && echo in || echo out; } >> "$LANE_TEST_LOG.turn"
+# red_with: red on an engine that holds breaks.rs, and on no other.
+[ "${LANE_TEST_CARGO:-ok}" = red_with ] && [ "$1" = test ] && [ -f breaks.rs ] && { echo "test grid ... FAILED"; exit 101; }
 [ "${LANE_TEST_CARGO:-ok}" = red ] && { echo "test grid ... FAILED"; exit 101; }
 if [ "${LANE_TEST_CARGO:-ok}" = redgate ] && [ "$1" = test ]; then
   case " $* " in *" --profile=gate "*) echo "test grid ... FAILED"; exit 101 ;; esac
@@ -1170,6 +1175,61 @@ has "a lane that is landing is still in the line for who looks" "$O" "seen1"
 check "and is not said to be written in" "$(grep -c 'written in' <<<"$O") $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "0 1"
 wait "$SEEN"
 check "and lands, and is out of it" "$(went seen1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "gone 0"
+say "T6 THE ENGINE'S TESTS ARE ASKED BEFORE THE TURN: their lane waits for them as for the Mac, and holds up nobody"
+echo "$E/ahead" > "$E/cache/anicel/landing_place"
+went() { [ ! -e "$HW/lane-$1" ] && echo gone || echo stands; }
+rusty() { quiet "$E/home" open "$1"; mkdir -p "$HW/lane-$1/packages/gpu_engine/rust"; commit "$HW/lane-$1" "packages/gpu_engine/rust/$2" "what $1 does"; }
+waiting() { (cd "$E/home" && LANE_MAC_ROUNDS=90 LANE_MAC_NAP=1 bash tool/lane.sh "$@" 2>&1 | tr '\n' ' '); }
+# Till the run that asks the engine's tests ahead has ended.
+asked_ahead() { local _; for _ in $(seq 300); do [ -d "$E/home/.git/lane-firm.engine" ] || return 0; sleep 0.2; done; }
+rusty eng1 e1.rs; : > "$LANE_TEST_LOG"; : > "$LANE_TEST_LOG.turn"
+O=$(waiting firm eng1)
+has "it waits in the line for them" "$O" "work/eng1 waits in the line for the engine's tests"
+has "they are run on what it would leave" "$O" "the engine's tests are green as it would land — eng1"
+has "and it lands by itself, its land finding them green" "$O" "gate green here with the same input ("
+check "asked once, with no land's turn held" \
+  "$(went eng1) $(grep -c 'cargo test' "$LANE_TEST_LOG") $(tr '\n' ' ' < "$LANE_TEST_LOG.turn")" "gone 1 out "
+rusty eng2 e2.rs; quiet "$E/home" open app2; commit "$HW/lane-app2" a2.txt 2
+mkdir -p "$E/home/.git/lane-firm.turn"; echo "$$" > "$E/home/.git/lane-firm.turn/pid"
+for l in eng2 app2; do LANE_TEST_FREE=100 quiet "$E/home" firm "$l"; done; rm -rf "$E/home/.git/lane-firm.turn"
+# No memory for them: the line goes on without them, and keeps the lane.
+asked_ahead; quiet "$E/home" open app3; commit "$HW/lane-app3" a3.txt 3
+O=$(LANE_TEST_FREE=100 out "$E/home" firm app3)
+has "the app's go past the one firm before them" "$O" "firm — app2 app3"
+has "with no memory for the engine's tests they are not begun" "$O" "the engine's tests wait for memory"
+check "and their lane keeps its place" "$(went app2) $(went app3) $(went eng2) $(ls "$E/home/.git/lane-firm")" "gone gone stands eng2"
+rusty eng3 breaks.rs; rusty eng4 e4.rs
+mkdir -p "$E/home/.git/lane-firm.turn"; echo "$$" > "$E/home/.git/lane-firm.turn/pid"
+quiet "$E/home" unfirm eng2
+for l in eng3 eng2; do LANE_TEST_FREE=100 quiet "$E/home" firm "$l"; done; rm -rf "$E/home/.git/lane-firm.turn"
+: > "$LANE_TEST_LOG.turn"
+O=$(LANE_TEST_CARGO=red_with waiting firm eng4)
+has "🚨red together, the first is asked alone" "$O" "asked again of eng3 alone"
+has "and goes down for its own red, named" "$O" "work/eng3 went down — the engine's tests are red"
+check "the others land, and nobody held the turn for any of it" \
+  "$(went eng3) $(went eng2) $(went eng4) $(sort -u "$LANE_TEST_LOG.turn" | tr '\n' ' ')$(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "stands gone gone out 0"
+rusty eng6 e6.rs; asked_ahead; echo 9000 > "$LANE_TEST_LOG.free"
+(CARGO_GIVES_WAY_LOOK=1 LANE_TEST_CARGO=hang waiting firm eng6 > "$E/eng6.out") & ENG6=$!
+for _ in $(seq 900); do [ -s "$LANE_TEST_LOG.hung" ] && break; sleep 0.2; done
+echo 100 > "$LANE_TEST_LOG.free"
+for _ in $(seq 900); do [ -s "$E/cache/anicel/engine_gave_way.tsv" ] && break; sleep 0.2; done
+has "🚨the memory wanted elsewhere, they give way, and it is written down" \
+  "$(cat "$E/cache/anicel/engine_gave_way.tsv" 2>/dev/null)" "100 MB of memory left"
+check "with what they had started" "$(gone "$(tail -n 1 "$LANE_TEST_LOG.hung")" sleep && echo gone)" gone
+quiet "$E/home" unfirm eng6; wait "$ENG6"
+check "the lane keeps its place till then, told of no red" \
+  "$(went eng6) $(grep -c 'went down' "$E/eng6.out")" "stands 0"
+rm -f "$LANE_TEST_LOG.free" "$LANE_TEST_LOG.hung"
+mkdir -p "$E/cache/anicel/test_queue"; printf '%s\ta game\n' "$(( $(date +%s) + 900 ))" > "$E/cache/anicel/test_queue/window"
+asked_ahead; O=$(out "$E/home" firm eng6)
+has "nor do they begin while the machine's window is open" "$O" "the engine's tests wait — "
+rm -f "$E/cache/anicel/test_queue/window"; quiet "$E/home" unfirm eng6; quiet "$E/home" drop eng6
+rusty eng5 e5.rs
+O=$(LANE_TEST_CARGO=empty waiting firm eng5)
+has "come to no answer, they are the land's to ask, as they were" "$O" "came to no answer before the turn"
+has "which refuses it" "$O" "ran no test in gate"
+check "and it is not landed" "$(went eng5)" stands
+for l in eng3 eng5; do quiet "$E/home" drop "$l"; done; rm -f "$E/cache/anicel/landing_place"; git -C "$E/home" worktree prune
 say "T3 A WHOLE RUN HAS A REASON, AND A BUNDLE LEAVES SMALL"
 quiet "$E/home" open whole; mkdir -p "$HW/lane-whole/packages/gpu_engine/rust"
 commit "$HW/lane-whole" packages/gpu_engine/rust/w.rs "a lane that would ask them all"
