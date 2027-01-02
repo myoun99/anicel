@@ -92,6 +92,15 @@ void main() {
     return s.requireActiveCut.id;
   }
 
+  /// A linked copy of [row], in the cut it is in.
+  LayerId linkedCopyOf(EditorSessionManager s, LayerId row) {
+    s.rowSelectionVerbs.rowSelection.value = [LayerRowAddress(row)];
+    s.layerClipboard
+      ..copySelectedRows()
+      ..pasteRowsLinked();
+    return s.activeLayer!.id;
+  }
+
   /// [into] made one with [origin], whose drawings stay.
   void link(EditorSessionManager s, {required CutId origin, required CutId into}) {
     s
@@ -343,13 +352,7 @@ void main() {
 
   test('🎯…and on a linked copy of the row, in the cut it was pasted in', () {
     final (:s, :first, :second) = ridingInTheCopy(
-      onRow: (s, row) {
-        s.rowSelectionVerbs.rowSelection.value = [LayerRowAddress(row)];
-        s.layerClipboard
-          ..copySelectedRows()
-          ..pasteRowsLinked();
-        return s.activeLayer!.id;
-      },
+      onRow: linkedCopyOf,
     );
     List<Layer> drawn(CutId id) => [
       for (final row in cutOf(s, id).layers)
@@ -366,6 +369,96 @@ void main() {
     s.undo();
     expect(redsOf(s, second), (70, 90));
   });
+
+  // Two cels of the one row become one of the origin's: what is drawn on the
+  // second has no cel of its own to hang on.
+  for (final onACopy in [false, true]) {
+    test('🎯two cels under the row become the one: the drawing on the cel '
+        'that stays is on it, in a cut linked with it too, and the window '
+        'names the other${onACopy ? ' — on a linked copy of the row' : ''}',
+        () async {
+      late LayerId row;
+      final s = sessionOf((s) => row = drawingRow(s, const [0]));
+      s
+        ..selectLayer(row)
+        ..selectFrameIndex(0)
+        ..frameVerbs.renameSelectedFrame('1');
+      final first = s.requireActiveCut.id;
+      s.cutClipboard
+        ..copy()
+        ..pasteLinked();
+      final second = s.requireActiveCut.id;
+      s.cutVerbs.unlinkCuts([second]);
+      final drawn = s.requireActiveCut.layers.firstWhere(
+        (row) => row.timeline.isNotEmpty,
+      );
+      // The cel the two cuts both have goes by another name here, and the
+      // one beside it takes the name it had.
+      s
+        ..selectLayer(drawn.id)
+        ..selectFrameIndex(0)
+        ..frameVerbs.renameSelectedFrame('2')
+        ..selectFrameIndex(1)
+        ..createDrawingAtCurrentFrame()
+        ..frameVerbs.renameSelectedFrame('1');
+      final base = onACopy ? linkedCopyOf(s, drawn.id) : drawn.id;
+      // A cut linked with it that shows the second cel alone.
+      s.cutVerbs.createLinkedCutFromActiveCut();
+      final third = s.requireActiveCut.id;
+      s.selectCut(second);
+      final rider = mirrorsOn(s, base, 1).single;
+      FrameId on(CutId cut, int frame) {
+        final (_, rider) = pairOf(cutOf(s, cut));
+        return attachedRowAsShown(
+          rider,
+          cutOf(s, cut).layers,
+        ).timeline[frame]!.frameId!;
+      }
+
+      int redOn(CutId cut) {
+        final (_, rider) = pairOf(cutOf(s, cut));
+        return redOf(
+          s,
+          s.brushFrameKeyForCut(
+            cutOf(s, cut),
+            rider.id,
+            PictureId.first(on(cut, 0)),
+          ),
+        );
+      }
+
+      s
+        ..selectCut(third)
+        ..selectLayer(pairOf(cutOf(s, third)).$1.id)
+        ..selectFrameIndex(0)
+        ..createDrawingAtCurrentFrame()
+        ..frameVerbs.linkSelectedFrame(
+          cutOf(s, second).layers.byId(base)!.timeline[1]!.frameId!,
+        );
+      final quiet = (await said(s, origin: first, into: second)).length;
+      s.selectCut(second);
+      paint(s, rider, on(second, 0), 80);
+      paint(s, rider, on(second, 1), 90);
+      expect(redOn(third), 90, reason: '⛔전제');
+      expect(
+        pairOf(cutOf(s, third)).$2.baseFrameLinks.values,
+        isNot(contains(on(second, 0))),
+        reason: '⛔전제: it has not shown the other',
+      );
+      expect(
+        await said(s, origin: first, into: second),
+        hasLength(quiet + 1),
+      );
+
+      link(s, origin: first, into: second);
+
+      expect(redOn(second), 80);
+      expect(redOn(third), 80);
+      s.undo();
+      expect(redOn(second), 80);
+      expect(redOn(third), 90);
+    });
+  }
 
   // 원본 승리, and the window says so: ↩️the drawing was the origin's from
   // there on and no line had told it, and what it had been stayed in the

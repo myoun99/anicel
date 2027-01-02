@@ -368,10 +368,10 @@ class _LinkCommands {
     final project = _coordinator.repository.requireProject();
     final origin = requireCutPosition(project, originCutId);
     final target = requireCutPosition(project, targetCutId);
-    BrushFrameKey keyIn(CutPosition at, RowsPicture one) => BrushFrameKey(
+    BrushFrameKey keyOf(RowsPicture one) => BrushFrameKey(
       projectId: project.id,
-      trackId: at.track.id,
-      cutId: at.cut.id,
+      trackId: (one.cutId == origin.cut.id ? origin : target).track.id,
+      cutId: one.cutId,
       layerId: one.row.id,
       pictureId: one.picture,
     );
@@ -381,8 +381,8 @@ class _LinkCommands {
       project: project,
       originCut: origin.cut,
       targetCut: target.cut,
-      showOnePicture: (here, there) {
-        final two = (keyIn(origin, here), keyIn(target, there));
+      showOnePicture: (taker, drawn) {
+        final two = (keyOf(taker), keyOf(drawn));
         final one = told[two] ?? store.knownToShowOnePicture(two.$1, two.$2);
         if (one == null) {
           untold.add(two);

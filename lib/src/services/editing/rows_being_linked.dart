@@ -247,24 +247,27 @@ final class RowsBeingLinked {
     }
   }
 
-  /// Has each row riding one joined so far, that joined none itself, go by
-  /// the cels its base shows now ([mirrorsHungOn]): the origin has none for
-  /// it to join, and what is drawn on it is on those cels still.
+  /// Has each row riding one joined so far go by the cels its base shows now
+  /// ([mirrorsHungOn]), one that joined none itself among them: the origin
+  /// has none for it to join, and what is drawn on it is on those cels still
+  /// — but where one of its own is on that cel already, in its cut or in one
+  /// it is linked with.
   void rehangTheRowsLeft() {
-    final joined = {
-      for (final (:row, origin: _) in _joined)
-        (cutId: row.cutId, layerId: row.layerId),
-    };
-    for (final cutId in {for (final row in joined) row.cutId}) {
+    for (final cutId in {for (final (:row, origin: _) in _joined) row.cutId}) {
       final rows = of(cutId);
       for (final (index, row) in rows.indexed) {
         final place = (cutId: cutId, layerId: row.id);
-        if (!joined.contains(place)) {
+        final reaimed = _baseReaimed(place);
+        if (reaimed.isNotEmpty) {
           rows[index] = row.copyWith(
             baseFrameLinks: mirrorsHungOn(
               row.baseFrameLinks,
-              origins: const {},
-              reaimed: _baseReaimed(place),
+              origins: {
+                for (final MapEntry(key: cel, value: mirror)
+                    in _mirrorsOf(place).entries)
+                  if (!reaimed.containsKey(cel)) cel: mirror,
+              },
+              reaimed: reaimed,
             ),
           );
         }

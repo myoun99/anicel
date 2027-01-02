@@ -3,6 +3,7 @@ import '../../models/attached_layer_resolve.dart'
 import '../../models/cel_pictures.dart'
     show picturesOf, rowNamingItsFamilysCels;
 import '../../models/cut.dart';
+import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
@@ -126,11 +127,11 @@ class LayerMergeResolution {
 }
 
 /// A picture on a row of one of the two cuts.
-typedef RowsPicture = ({Layer row, PictureId picture});
+typedef RowsPicture = ({CutId cutId, Layer row, PictureId picture});
 
-/// Whether the picture of the origin's cut and the target's are one
-/// (`BrushFrameStore.knownToShowOnePicture`).
-typedef ShowOnePicture = bool Function(RowsPicture origin, RowsPicture target);
+/// Whether the two pictures are one (`BrushFrameStore.knownToShowOnePicture`):
+/// the one that takes the other's place, and the target's whose place it is.
+typedef ShowOnePicture = bool Function(RowsPicture taker, RowsPicture target);
 
 /// Computes the 겸용 변경 plan. Pure — safe to call for the dialog and
 /// again inside the command.
@@ -224,6 +225,15 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     joining += cels.resolutionOf(origin, target).joiningFrameIds.length;
   }
 
+  for (final alone in targetDrawing) {
+    if (!matchedTargetIds.contains(alone.id)) {
+      for (final (:row, :cel)
+          in cels.hungNowhere(alone, showOnePicture: showOnePicture)) {
+        replaced.putIfAbsent(row, () => {}).add(cel);
+      }
+    }
+  }
+
   return ConvertToLinkedCutPlan(
     layerPairs: pairs,
     // Name-matched but ALREADY-LINKED layers are neither pairs nor
@@ -259,17 +269,16 @@ class _CelsOfThePairs {
     required Map<LayerId, Layer> partners,
   }) : _originCut = originCut,
        _targetCut = targetCut,
-       _originOf = {
+       _joined = [
          for (final MapEntry(key: id, value: target) in partners.entries)
-           target.id: originCut.layers.byId(id)!,
-       };
+           (origin: originCut.layers.byId(id)!, target: target),
+       ];
 
   final Project _project;
   final Cut _originCut;
   final Cut _targetCut;
 
-  /// Each target row's partner.
-  final Map<LayerId, Layer> _originOf;
+  final List<({Layer origin, Layer target})> _joined;
 
   final _resolved = <LayerId, LayerMergeResolution>{};
 
@@ -301,14 +310,58 @@ class _CelsOfThePairs {
     );
   }
 
-  /// The cels of the base [target] rides that are the origin's now.
+  /// The cels of the base [target] rides that are the origin's now: the base
+  /// has a partner, or a row linked with it has.
   Map<FrameId, FrameId> _reaimedUnder(Layer target) {
     final base = attachedBaseOf(target, _targetCut.layers);
-    final partner = _originOf[base?.id];
-    return base == null || partner == null
-        ? const {}
-        : resolutionOf(partner, base).retargetedFrameIds;
+    if (base == null) {
+      return const {};
+    }
+    Object bankOf(Layer row) => _project.linkRegistry.bankOf(
+      cutId: _targetCut.id,
+      layerId: row.id,
+    );
+    final bank = bankOf(base);
+    for (final (:origin, target: joined) in _joined) {
+      if (bankOf(joined) == bank) {
+        return resolutionOf(origin, joined).retargetedFrameIds;
+      }
+    }
+    return const {};
   }
+
+  /// The cels of [alone], a row of the target's that joins none of the
+  /// origin's, that hang nowhere once its base's cels are the origin's
+  /// (`RowsBeingLinked.rehangTheRowsLeft`), each by the row that holds it:
+  /// one of its own is on the cel that takes the place of theirs, and shows
+  /// another picture.
+  Iterable<({LayerId row, FrameId cel})> hungNowhere(
+    Layer alone, {
+    required ShowOnePicture? showOnePicture,
+  }) {
+    final family = _familyOf(_targetCut, alone);
+    final here = rowNamingItsFamilysCels(alone, family);
+    final cutId = _targetCut.id;
+    return [
+      for (final MapEntry(key: gone, value: taker) in mirrorsReplaced(
+        mirrorsHeldBy(family),
+        origins: const {},
+        reaimed: _reaimedUnder(alone),
+      ).entries)
+        if (here.frameById(gone) case final cel?
+            when showOnePicture == null ||
+                _showAnother(
+                  (cutId: cutId, row: here, cel: here.frameById(taker)),
+                  (cutId: cutId, row: here, cel: cel),
+                  showOnePicture,
+                ))
+          (row: _holderOf(gone, family), cel: gone),
+    ];
+  }
+
+  /// The row of [family] that names [cel].
+  LayerId _holderOf(FrameId cel, List<Layer> family) =>
+      family.firstWhere((row) => row.frameById(cel) != null).id;
 
   /// The cels of [target] the cels of [origin] take the place of, each by
   /// the row that holds it — [target], or one linked with it: those the
@@ -339,11 +392,20 @@ class _CelsOfThePairs {
         return taker != null;
       }
       return taker == null
-          ? _changedApart(cel, there, here, showOnePicture)
+          ? _changedApart(
+              cel,
+              (cutId: _originCut.id, row: there),
+              (cutId: _targetCut.id, row: here),
+              showOnePicture,
+            )
           : !isSyncedAttachedLayer(target) ||
                 _showAnother(
-                  (row: there, cel: there.frameById(taker)),
-                  (row: here, cel: cel),
+                  (
+                    cutId: _originCut.id,
+                    row: there,
+                    cel: there.frameById(taker),
+                  ),
+                  (cutId: _targetCut.id, row: here, cel: cel),
                   showOnePicture,
                 );
     }
@@ -351,10 +413,7 @@ class _CelsOfThePairs {
     return [
       for (final cel in here.frames)
         if (isReplaced(cel))
-          (
-            row: family.firstWhere((row) => row.frameById(cel.id) != null).id,
-            cel: cel.id,
-          ),
+          (row: _holderOf(cel.id, family), cel: cel.id),
     ];
   }
 }
@@ -371,35 +430,36 @@ class _CelsOfThePairs {
 /// 1.0.1 does so).
 bool _changedApart(
   Frame cel,
-  Layer origin,
-  Layer target,
+  ({CutId cutId, Layer row}) origin,
+  ({CutId cutId, Layer row}) target,
   ShowOnePicture showOnePicture,
 ) {
-  final there = origin.frameById(cel.id);
+  final there = origin.row.frameById(cel.id);
   if (there == null ||
-      !target.timeline.values.any((block) => block.frameId == cel.id)) {
+      !target.row.timeline.values.any((block) => block.frameId == cel.id)) {
     return false;
   }
   return _showAnother(
-    (row: origin, cel: there),
-    (row: target, cel: cel),
+    (cutId: origin.cutId, row: origin.row, cel: there),
+    (cutId: target.cutId, row: target.row, cel: cel),
     showOnePicture,
   );
 }
 
-/// Whether the cel of the target shows something else than the origin's.
+/// Whether the cel of the target shows something else than the [taker] of
+/// its place.
 bool _showAnother(
-  ({Layer row, Frame? cel}) origin,
-  ({Layer row, Frame cel}) target,
+  ({CutId cutId, Layer row, Frame? cel}) taker,
+  ({CutId cutId, Layer row, Frame cel}) target,
   ShowOnePicture showOnePicture,
 ) {
-  final (:row, :cel) = origin;
+  final (:cutId, :row, :cel) = taker;
   return cel == null ||
       cel.layers != target.cel.layers ||
       picturesOf(target.cel).any(
         (picture) => !showOnePicture(
-          (row: row, picture: picture.of(cel.id)),
-          (row: target.row, picture: picture),
+          (cutId: cutId, row: row, picture: picture.of(cel.id)),
+          (cutId: target.cutId, row: target.row, picture: picture),
         ),
       );
 }
