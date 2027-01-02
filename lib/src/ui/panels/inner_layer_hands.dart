@@ -153,6 +153,7 @@ Widget innerLayerPill(EditorSessionManager session) => ListenableBuilder(
         // 좋다고 생각해」. ↩️It made a layer on the press.
         Builder(
           builder: (button) => PillButton(
+            accent: true,
             PanelFlyoutItem(
               keyValue: 'layers-inner-add',
               label: strings.innerLayerAdd,
@@ -164,7 +165,6 @@ Widget innerLayerPill(EditorSessionManager session) => ListenableBuilder(
               ),
               submenuBuilder: () => innerLayerPresetEntries(context, session),
             ),
-            accent: true,
           ).strap(menuKey: 'layers-inner-add-menu', opensAlone: true),
         ),
         PillButton(

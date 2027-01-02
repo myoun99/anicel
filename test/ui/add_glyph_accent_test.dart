@@ -119,6 +119,10 @@ const List<String> _allowed = [
   // whose labels say what they add, among peers, as the row above.
   "keyValue: 'palette-new'",
   "'brush-preset-save-button'",
+  // The layer panel's ＋ opens the list of what it makes in a cel (F-762),
+  // and its row for a layer stands beside the folder's — a menu row, named,
+  // as the kind rows above are. The ＋ itself wears the accent.
+  "'layers-inner-add-layer'",
   // THE EMPTY GROUP'S PLACEHOLDER. Not a button that adds anything: it is
   // what a rail button shows when its group holds no panels yet, standing
   // in for the icon of the first tab that lands there.

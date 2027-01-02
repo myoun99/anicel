@@ -411,7 +411,15 @@ void main() {
   /// answered in the other languages by id
   /// (`shortcutAction.effects-from-project`). The ceiling stood at the
   /// count (160) when it came.
-  const untranslatedElsewhere = 161;
+  ///
+  /// 158 (F-761, 2027-01-02): the English rows of two new registry actions —
+  /// 「Inner Layer Up」 · 「Inner Layer Down」 — each answered in the other
+  /// languages by id (`shortcutAction.inner-layer-*`), and five fewer that
+  /// were never words: the names popups are told apart by
+  /// ([_aName] — 「brush-tip-picker-popup」), which no screen shows. ⚠️A
+  /// screen reader says them, as the window's way out (`barrierLabel`): one
+  /// word there is owed by `showAnchoredPopup`, and not one by each.
+  const untranslatedElsewhere = 158;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {
     final hasLetter = RegExp('[A-Za-z]');
@@ -443,7 +451,9 @@ void main() {
       for (final pattern in onScreen) {
         for (final match in pattern.allMatches(source)) {
           final text = match.group(1)!;
-          if (!hasLetter.hasMatch(text) || universal.contains(text)) {
+          if (!hasLetter.hasMatch(text) ||
+              universal.contains(text) ||
+              _aName.hasMatch(text)) {
             continue;
           }
           found += 1;
@@ -474,3 +484,7 @@ void main() {
     );
   });
 }
+
+/// A name things are told apart by, as a key is, and no word on a screen: small
+/// letters joined by hyphens, the whole of it.
+final RegExp _aName = RegExp(r'^[a-z]+(?:-[a-z]+)+$');

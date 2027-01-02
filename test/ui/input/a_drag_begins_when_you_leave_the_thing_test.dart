@@ -146,15 +146,15 @@ void main() {
         // 드래그해서 버튼밖으로 나가야 드래그시작」 — a panel's tab and a
         // strip's button, dragged by themselves.
         'lib/src/ui/widgets/lifting_button.dart',
-        // A layer inside a cel (card a-cel-holds-layers-of-its-own) is stood
-        // on by its name — a press picks it — and a drag out of it carries it.
-        'lib/src/ui/panels/inner_layer_carry.dart',
+        // ↩️A layer inside a cel waited here too, by its name. It is a row of
+        // the rail's own now and drags as every one of them does — 🗣️F-760
+        // (유저 2027-01-01): 「어떤때는 레이어 드래그시작하고, 일반적으로는
+        // 패널 스크롤되고 이러니까」 · F-759: 「타임라인꺼 그대로 써서 통일」.
       ]),
       reason:
           '⛔the brush cell, the group tab, the palette place, the matte '
-          'button, a panel\'s button and a layer inside a cel are the '
-          'drag sources you must first STAND on. A seventh name here is '
-          'either a new standing '
+          'button and a panel\'s button are the drag sources you must first '
+          'STAND on. A sixth name here is either a new standing '
           'surface — say so at the site — or F-126 quietly coming undone '
           'somewhere it was never the question',
     );
