@@ -3,7 +3,7 @@ import '../flutter_test_run.dart';
 
 /// The app-support path for [fileName]:
 /// `<base>/anicel/<fileName>`, where base is the app's own folder where the
-/// platform hands one ([platformAppSupportBase] — Android), else
+/// platform hands one ([platformAppSupportBase] — Android, iOS), else
 /// `%APPDATA%` on Windows, `$HOME` or `%USERPROFILE%` elsewhere, and the
 /// temp directory as a last resort.
 ///
@@ -87,6 +87,12 @@ String appSupportFilePath(String fileName) {
 /// with `adb install -r` on the tablet). Android hands its `filesDir`.
 /// ⛔Nothing reads the old `code_cache` address — there are no users' files
 /// to carry over yet (no-production-data-yet).
+///
+/// iOS names none of them either, and the temporary folder it fell to is the
+/// system's to empty while the app is shut (board ios-settings-live-in-the-
+/// temporary-folder, 2027-01-02, seen on an iPad and an iPhone). It hands
+/// Application Support, what 1.0.1 left in the temporary folder moved there
+/// by the runner before it answers (AppDelegate.swift, `AppSupportFolder`).
 String? platformAppSupportBase;
 
 /// [appSupportFilePath], except that a test run gets its own sandbox inside

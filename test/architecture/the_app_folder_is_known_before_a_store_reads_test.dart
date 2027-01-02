@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/source_ledger.dart' show codeOfLines;
 
-/// 🚨THE APP'S OWN FOLDER IS KNOWN BEFORE A STORE READS, AND ON ANDROID IT
-/// IS ONE AN UPDATE KEEPS.
+/// 🚨THE APP'S OWN FOLDER IS KNOWN BEFORE A STORE READS, AND ON ANDROID AND
+/// iOS IT IS ONE THE SYSTEM KEEPS.
 ///
 /// Board android-settings-live-in-the-code-cache (2026-11-16): Android
 /// starts an app with no `APPDATA`, `HOME` or `USERPROFILE`, so
@@ -63,5 +63,27 @@ void main() {
       isTrue,
       reason: 'Android answers with another folder, or none',
     );
+  });
+
+  // Board ios-settings-live-in-the-temporary-folder (2027-01-02): iOS names
+  // no folder in the environment either, and answered no ask of this one, so
+  // the settings stood in its temporary folder.
+  test('iOS answers the same name with Application Support, what stood in '
+      'the temporary folder moved there before', () {
+    final swift = codeOfLines(
+      File('ios/Runner/AppDelegate.swift').readAsStringSync(),
+    );
+
+    expect(
+      RegExp(
+        r'case "appSupportPath":\s*result\(AppSupportFolder\.base\(\)\?\.path\)',
+      ).hasMatch(swift),
+      isTrue,
+      reason: 'iOS answers with another folder, or none',
+    );
+    expect(swift, contains('for: .applicationSupportDirectory'));
+    final moved = swift.indexOf('try files.moveItem(at: before, to: own)');
+    expect(moved, greaterThan(0), reason: "1.0.1's settings are left behind");
+    expect(swift.indexOf('return support'), greaterThan(moved));
   });
 }
