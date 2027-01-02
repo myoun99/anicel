@@ -8,6 +8,8 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
+    show LayerRowSubject;
 
 import '../../helpers/a_session_of_painted_rows.dart';
 
@@ -130,6 +132,45 @@ void main() {
     expect(redsOf(s, target), (70, 90));
     s.redo();
     expect(redsOf(s, target), (70, 90));
+  });
+
+  // ↩️The cel came to its namesake in the other cut, and the row had the one
+  // that was gone on its base's: an empty one was made there instead
+  // (2027-01-02, 1.0.1 too).
+  test('🎯a drawing with a name on a cel that has none: the two cuts made one, '
+      'the drawing of that name shows on it', () {
+    final s = sessionOf((s) {
+      final base = drawingRow(s, const []);
+      final rider = drawingRow(s, const []);
+      s.frameVerbs.renameSelectedFrame('2');
+      final rows = s.layers;
+      s.layerRowDragVerbs
+        ..beginLayerRowDrag(LayerRowSubject(rider))
+        ..updateLayerRowDropOnRow(
+          rows,
+          rows.indexWhere((row) => row.id == base),
+          base,
+        )
+        ..endLayerRowDrag();
+    });
+    final origin = s.requireActiveCut.id;
+    final (base, rider) = pairOf(s.requireActiveCut);
+    final (cel, on) = celsOf(s.requireActiveCut);
+    expect(base.frameById(cel)!.name, isNull, reason: '⛔전제');
+    expect(rider.frameById(on)!.name, '2', reason: '⛔전제');
+    final reds = redsOf(s, origin);
+    expect(reds.$2, isNot(0), reason: '⛔전제');
+    final target = aloneFrom(s, origin);
+    expect(redsOf(s, target), reds, reason: '⛔전제');
+
+    link(s, origin: origin, into: target);
+
+    expect(redsOf(s, target), reds);
+    expect(celsOf(cutOf(s, target)).$2, on, reason: 'the origin\'s');
+    s.undo();
+    expect(redsOf(s, target), reds);
+    s.redo();
+    expect(redsOf(s, target), reds);
   });
 
   test('🎯two cuts that are one duplicated together: each shows the drawing '

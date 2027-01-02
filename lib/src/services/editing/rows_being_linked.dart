@@ -206,11 +206,17 @@ final class RowsBeingLinked {
             bank: mergedBank,
             retargets: resolution.retargetedFrameIds,
           ).copyWith(
-            baseFrameLinks: mirrorsHungOn(
-              row.baseFrameLinks,
-              origins: mirrors,
-              reaimed: _baseReaimed(place),
-            ),
+            baseFrameLinks: {
+              for (final MapEntry(key: cel, value: mirror) in mirrorsHungOn(
+                row.baseFrameLinks,
+                origins: mirrors,
+                reaimed: _baseReaimed(place),
+              ).entries)
+                // ↩️One the origin's namesake took the place of stayed on
+                // the base's cel by the id that was gone, and the row was
+                // given an empty one there (2027-01-02, 1.0.1 too).
+                cel: resolution.retargetedFrameIds[mirror] ?? mirror,
+            },
           ),
           said,
         ),
