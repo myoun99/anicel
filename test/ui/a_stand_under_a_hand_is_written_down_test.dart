@@ -125,20 +125,15 @@ void main() {
       reason: 'a hand that drew nothing',
     );
 
-    // Under the switches tried here, and which of them they were under.
-    addTearDown(() {
-      QaPenPoints.byReports = false;
-      QaPenPoints.cursorAlong = false;
-    });
+    // By the tablet's own reports, and that they were.
+    addTearDown(() => QaPenPoints.byReports = false);
     QaPenPoints.byReports = true;
-    QaPenPoints.cursorAlong = true;
     hears.route(const PointerHoverEvent());
     drawn();
     await tester.pump(StandWatch.rest);
     final under = await written(tester, timesLog());
-    expect(under, hasLength(lines.length + 7));
+    expect(under, hasLength(lines.length + 6));
     expect(under[10], startsWith("by the tablet's own reports: "));
-    expect(under[11], 'the cursor goes along with the pen');
   }, skip: !Platform.isWindows);
 
   /// The hand gone, and the watch with it.

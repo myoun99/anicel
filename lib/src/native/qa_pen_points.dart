@@ -76,9 +76,6 @@ external void _goByReports(int on);
 )
 external void _keepFormsIn(Pointer<Uint8> file, int length);
 
-@Native<Void Function(Int32)>(symbol: 'qa_pen_cursor_along')
-external void _goAlong(int on);
-
 @Native<Size Function(Pointer<Uint64>, Size)>(symbol: 'qa_pen_points_reports')
 external int _reports(Pointer<Uint64> out, int room);
 
@@ -145,17 +142,6 @@ abstract final class QaPenPoints {
     bytes.asTypedList(named.length).setAll(0, named);
     _keepFormsIn(bytes, named.length);
   });
-
-  /// Whether the cursor goes along with a pen from the point it came down at
-  /// from here on (cursor_along.rs): Windows' alone. Set again for nothing.
-  static bool get cursorAlong => _cursorAlong;
-  static bool _cursorAlong = false;
-  static set cursorAlong(bool on) {
-    if (on != _cursorAlong) {
-      _cursorAlong = on;
-      _goAlong(on ? 1 : 0);
-    }
-  }
 
   /// What became of those reports since they were turned to: the strokes
   /// heard of, how many began by them, and the times one went over to the

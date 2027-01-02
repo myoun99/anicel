@@ -165,30 +165,21 @@ void main() {
     expect(AppInputSettings.fromJson(before).fingersDecideAfter, 0.4);
   });
 
-  // 관제 2026-12-26: off as it comes, and thrown in the builds made on this
-  // machine alone, till 유저 has drawn with it: 「이 PC 에서 지은 빌드에만 보이고
-  // 스토어 · 1117 에서는 켤 수 없음」. ⚖️Of a tablet there is no build but a
-  // release's.
-  test("🚨 what is tried of the pen on 유저's own screens is to be had in a "
-      'build made on this machine and on Windows — in none a release stamped, '
-      "nor elsewhere —, and a tablet's on it in any", () {
+  test('what is tried of a pen is to be had on the tablets it is of, and '
+      'nowhere else', () {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     for (final platform in TargetPlatform.values) {
       debugDefaultTargetPlatformOverride = platform;
-      final windows = platform == TargetPlatform.windows;
       final android = platform == TargetPlatform.android;
       final iPad = platform == TargetPlatform.iOS;
-      for (final (trial, unstamped, stamped) in [
-        (PenTrial.cursorAlong, windows, false),
-        (PenTrial.hoverAtOnce, android, android),
-        (PenTrial.pencilWithinTheFrame, iPad, iPad),
-        (PenTrial.pictureSooner, iPad, iPad),
+      for (final (trial, had) in [
+        (PenTrial.hoverAtOnce, android),
+        (PenTrial.pencilWithinTheFrame, iPad),
+        (PenTrial.pictureSooner, iPad),
       ]) {
         final reason = '$trial on $platform';
-        expect(trial.here(build: ''), unstamped, reason: reason);
-        expect(trial.here(build: '1117'), stamped, reason: reason);
-        // The tests are of no release.
-        expect(PenTrials({trial}).goes(trial), unstamped, reason: reason);
+        expect(trial.here, had, reason: reason);
+        expect(PenTrials({trial}).goes(trial), had, reason: reason);
         expect(const PenTrials().goes(trial), isFalse, reason: reason);
       }
     }
@@ -239,15 +230,15 @@ void main() {
         );
       }
     }
-    // As 1117 kept them, edited by hand, and of a build that kept them
-    // otherwise.
+    // As 1117 kept them — one tried then and no more —, edited by hand, and of
+    // a build that kept them otherwise.
     expect(
-      PenTrials.fromJson(const {'cursorAlong': true, 'hoverAtOnce': false}),
-      const PenTrials({PenTrial.cursorAlong}),
+      PenTrials.fromJson(const {'cursorAlong': true, 'pictureSooner': true}),
+      const PenTrials({PenTrial.pictureSooner}),
     );
     expect(PenTrials.fromJson(true), const PenTrials());
     expect(
-      PenTrials.fromJson(const {'cursorAlong': 'yes', 'hoverAtOnce': true}),
+      PenTrials.fromJson(const {'pictureSooner': 'yes', 'hoverAtOnce': true}),
       const PenTrials({PenTrial.hoverAtOnce}),
     );
   });

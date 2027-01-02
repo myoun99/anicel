@@ -94,11 +94,10 @@ void main() {
     signalKind: signal,
   );
 
-  // Cards a-real-pens-line-trails-more-than-a-mouses and
-  // the-brush-cursor-stands-at-a-strokes-first-point. The switches may lie in
-  // a settings file another build wrote, or another platform's.
-  testWidgets("a pen's points are asked of its tablet's own reports, the "
-      'cursor put along with it, and its runner told of what is its to ask, '
+  // Card a-real-pens-line-trails-more-than-a-mouses. The switches may lie in a
+  // settings file another build wrote, or another platform's.
+  testWidgets("a pen's points are asked of its tablet's own reports, "
+      'and its runner told of what is its to ask, '
       'where the switch of each says so and it is to be had, and no longer', (
     tester,
   ) async {
@@ -110,7 +109,6 @@ void main() {
     });
     addTearDown(() {
       QaPenPoints.byReports = false;
-      QaPenPoints.cursorAlong = false;
       RunnersPenTrials.turn(const PenTrials());
       messenger.setMockMethodCallHandler(RunnersPenTrials.channel, null);
     });
@@ -129,8 +127,7 @@ void main() {
       hover();
       hover();
       return {
-        if (QaPenPoints.cursorAlong) PenTrial.cursorAlong,
-        for (final trial in RunnersPenTrials.trials)
+        for (final trial in PenTrial.values)
           if (asked.lastWhere(
                 (one) => one.$1 == trial.name,
                 orElse: () => (trial.name, false),
@@ -154,11 +151,11 @@ void main() {
       );
     }
     for (final trial in PenTrial.values) {
-      expect(goingUnder({trial}), {if (trial.here()) trial});
+      expect(goingUnder({trial}), {if (trial.here) trial});
     }
     expect(goingUnder({...PenTrial.values}), {
       for (final trial in PenTrial.values)
-        if (trial.here()) trial,
+        if (trial.here) trial,
     });
     expect(goingUnder({}), <PenTrial>{});
     // Each told as it turns: on and off, by itself and with the others.

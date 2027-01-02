@@ -410,7 +410,7 @@ class _Head extends StatelessWidget {
             // And what is tried of the pen, each where it is to be had (유저
             // 2026-12-26, 「뭐든 극한으로해서」): kept between runs as well.
             for (final trial in PenTrial.values)
-              if (trial.here()) _PenTrialButton(trial),
+              if (trial.here) _PenTrialButton(trial),
             AppIconButton(
               keyValue: 'debug-window-close',
               tooltip: 'Close',
@@ -434,10 +434,6 @@ class _PenTrialButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (:tooltip, :icon) = switch (_trial) {
-      PenTrial.cursorAlong => (
-        tooltip: 'Cursor Along with the Pen',
-        icon: Icons.near_me,
-      ),
       PenTrial.hoverAtOnce => (
         tooltip: 'Pen over the Glass at Once',
         icon: Icons.bolt,

@@ -63,11 +63,10 @@ fn a_cursor_held_where_the_pen_came_down_is_put_at_each_point_after() {
     assert_eq!(cursor.taken(), along);
 }
 
-// 🚨Till told to, and told no more, none is put whatever the pen does: the
-// switch is off as it comes, and in every build but 유저's own.
+// A view's thread alone has one, for as long as it has the view.
 #[test]
-fn a_cursor_is_put_nowhere_till_told_to_and_told_no_more() {
-    assert!(!std::thread::spawn(watches).join().expect("asked"), "a view's thread, as it comes");
+fn a_cursor_is_put_nowhere_till_there_is_a_view_and_once_it_is_gone() {
+    assert!(!std::thread::spawn(watches).join().expect("asked"), "a thread as it comes");
     let cursor = Stood::at((100, 100));
     let goes = || {
         heard(WM_POINTERDOWN, ON_THE_GLASS, (100, 100));
@@ -75,7 +74,7 @@ fn a_cursor_is_put_nowhere_till_told_to_and_told_no_more() {
         cursor.taken()
     };
     assert_eq!(goes(), [(110, 100)], "premise: this one is put");
-    crate::qa_pen_cursor_along(0);
+    watch_with(None);
     assert!(!watches());
     assert_eq!(goes(), NOWHERE);
     assert!(!put_here((110, 100)), "nor a mouse's word there taken for its own");

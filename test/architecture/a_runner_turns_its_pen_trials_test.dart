@@ -35,12 +35,12 @@ void main() {
     for (final MapEntry(key: platform, value: runner) in runners.entries) {
       debugDefaultTargetPlatformOverride = platform;
       expect(runner, contains(channel), reason: '$platform');
-      for (final trial in RunnersPenTrials.trials.where((one) => one.here())) {
+      for (final trial in PenTrial.values.where((one) => one.here)) {
         expect(runner, contains('"${trial.name}"'), reason: '$platform');
         known.add(trial);
       }
     }
-    expect(known, RunnersPenTrials.trials);
+    expect(known, PenTrial.values);
   });
 
   test("Android's is asked of Flutter's own view, for every pointer, and "

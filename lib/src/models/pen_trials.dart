@@ -1,7 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import '../core/build_stamp.dart';
-
 /// One thing tried of the pen before it is everyone's: off as it comes,
 /// thrown by the debug window's head and kept with the input's settings.
 ///
@@ -9,13 +7,6 @@ import '../core/build_stamp.dart';
 /// 있습니다」. ⏳Measured first; what each is to be then is 유저's to say, and
 /// it leaves here.
 enum PenTrial {
-  /// Whether the cursor goes along with a pen from the point it came down
-  /// at, where Windows holds it for as long as a tap may yet come of it
-  /// (native/pen cursor_along.rs; card
-  /// the-brush-cursor-stands-at-a-strokes-first-point). Not seen yet over
-  /// screens of several scales.
-  cursorAlong,
-
   /// Whether Android hands the app a pen over the glass, or a mouse, as soon
   /// as it has it, and not once a frame.
   ///
@@ -51,13 +42,9 @@ enum PenTrial {
   /// later). ⚠️Apple's own word of it: a frame that takes long is late then.
   pictureSooner;
 
-  /// Whether it is to be had in [build], this one's number, on the platform
-  /// it is of. That of 유저's own screens: in the builds made on this machine
-  /// alone, which no release stamped. A tablet's is had only of a release, so
-  /// its trial is to be had there.
-  bool here({String build = buildNumber}) => switch (this) {
-    cursorAlong =>
-      build.isEmpty && defaultTargetPlatform == TargetPlatform.windows,
+  /// Whether it is to be had on this platform — in every build: a tablet has
+  /// none but a release's.
+  bool get here => switch (this) {
     hoverAtOnce => defaultTargetPlatform == TargetPlatform.android,
     pencilWithinTheFrame ||
     pictureSooner => defaultTargetPlatform == TargetPlatform.iOS,
@@ -82,7 +69,7 @@ class PenTrials {
 
   /// Whether [trial] goes: never where it is not to be had — a settings file
   /// may be another build's, or another machine's.
-  bool goes(PenTrial trial) => trial.here() && thrown.contains(trial);
+  bool goes(PenTrial trial) => trial.here && thrown.contains(trial);
 
   /// These with [trial] thrown the other way.
   PenTrials turned(PenTrial trial) => PenTrials(

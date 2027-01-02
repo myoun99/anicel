@@ -140,6 +140,7 @@ pub(crate) fn start() -> bool {
     if installed {
         mouse_seen::watch(view);
         panning::watch(view);
+        cursor_along::watch();
     }
     STARTED.store(installed, Ordering::Release);
     installed
