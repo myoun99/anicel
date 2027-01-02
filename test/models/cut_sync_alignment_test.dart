@@ -10,6 +10,7 @@ import 'package:anicel/src/models/exposure_memo.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
@@ -154,6 +155,82 @@ void main() {
         [for (final row in copy.layers) row.id.value],
         ['y-a', 'y-fill', 'y-b'],
       );
+    });
+
+    group('🎯a folder of its own that no row comes across as', () {
+      Layer named(String id, {String? folder}) => cel(
+        id,
+      ).copyWith(folderId: folder == null ? null : LayerId(folder));
+      Layer folder(String id, {String? within}) => createFolderLayer(
+        id: LayerId(id),
+        name: 'F',
+        parentId: within == null ? null : LayerId(within),
+      );
+
+      /// [y], holding its a and b in a folder of its own over them and c over
+      /// that, as it takes what [x] holds.
+      List<String> taking(List<Layer> rows) {
+        final source = cut(x, name: '12', layers: rows);
+        final onto = cut(
+          y,
+          name: '7',
+          layers: [
+            named('y-a', folder: 'y-own'),
+            named('y-b', folder: 'y-own'),
+            folder('y-own'),
+            cel('y-c'),
+            folder('y-f'),
+          ],
+        );
+        final copy = syncedCopy(
+          source,
+          onto: onto,
+          rowOf: {
+            for (final row in rows)
+              row.id: LayerId(row.id.value.replaceFirst('x-', 'y-')),
+          },
+        );
+        expect(folderStructureProblem(copy.layers), isNull);
+        return [
+          for (final row in copy.layers)
+            [row.id.value, ?row.folderId?.value].join(' in '),
+        ];
+      }
+
+      test('keeps the rows that are in it, and stands over them, whatever '
+          'comes under', () {
+        expect(
+          taking([cel('x-n'), cel('x-a'), cel('x-b'), cel('x-c')]),
+          [
+            'y-n',
+            'y-a in y-own',
+            'y-b in y-own',
+            'y-own',
+            'y-c',
+            'y-f',
+          ],
+        );
+      });
+
+      test('…and lets go of one that has come to stand in another', () {
+        expect(
+          taking([
+            cel('x-a'),
+            cel('x-c'),
+            named('x-b', folder: 'x-f'),
+            folder('x-f'),
+          ]),
+          ['y-a in y-own', 'y-own', 'y-c', 'y-b in y-f', 'y-f'],
+        );
+      });
+
+      test('…and of them all where another row has come to stand among '
+          'them', () {
+        expect(
+          taking([cel('x-a'), cel('x-c'), cel('x-b')]),
+          ['y-a', 'y-c', 'y-b', 'y-own', 'y-f'],
+        );
+      });
     });
 
     test('what a row points at is pointed at the row it came across as — '

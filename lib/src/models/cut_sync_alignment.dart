@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import '../core/mapped_or_same.dart';
 import 'brush_frame_key.dart';
 import 'conte/conte_ink_keys.dart';
@@ -8,6 +6,7 @@ import 'cut_id.dart';
 import 'cut_sync.dart';
 import 'envelope/cut_envelope_ink_keys.dart' show envelopeInkKeyOfCut;
 import 'layer.dart';
+import 'layer_folder.dart' show folderStructureProblem;
 import 'layer_id.dart';
 import 'layer_kind.dart';
 import 'layer_link_registry.dart';
@@ -30,10 +29,11 @@ import 'track_conte_laying.dart';
 ///
 /// What stays [onto]'s own: a row of a kind that links which no row of
 /// [source] comes across as — the empty rows its own track's conte gave it
-/// (`conteFillId`) — where it stands; and the key a row it already held
-/// rides its own track's conte by ([Layer.conteKey]), which is that track's
-/// structure, not the cut's — one that has none yet takes [source]'s, so a
-/// row both tracks are given in a write is one row of both.
+/// (`conteFillId`) — where it stands, a folder among them with the rows that
+/// are in it ([_filedAsHeld]); and the key a row it already held rides its
+/// own track's conte by ([Layer.conteKey]), which is that track's structure,
+/// not the cut's — one that has none yet takes [source]'s, so a row both
+/// tracks are given in a write is one row of both.
 Cut syncedCopy(
   Cut source, {
   required Cut onto,
@@ -41,7 +41,7 @@ Cut syncedCopy(
 }) {
   final held = {for (final layer in onto.layers) layer.id: layer};
   LayerId? across(LayerId? id) => id == null ? null : rowOf[id];
-  final rows = <Layer>[
+  final cameAcross = <Layer>[
     for (final row in source.layers)
       if (rowOf[row.id] case final id?)
         row.copyWith(
@@ -51,14 +51,19 @@ Cut syncedCopy(
           conteKey: held[id]?.conteKey ?? row.conteKey,
         ).namingRows(across),
   ];
-  final cameAcross = rowOf.values.toSet();
-  for (final (index, layer) in onto.layers.indexed) {
-    if (layer.kind.linksIntoLinkedCut && !cameAcross.contains(layer.id)) {
-      rows.insert(math.min(index, rows.length), layer);
-    }
-  }
+  final crossed = rowOf.values.toSet();
+  final own = {
+    for (final layer in onto.layers)
+      if (layer.kind.linksIntoLinkedCut && !crossed.contains(layer.id))
+        layer.id,
+  };
+  List<Layer> withItsOwn(List<Layer> rows) =>
+      own.isEmpty ? rows : _withRowsAsHeld(rows, onto.layers, own: own);
+  final filed = withItsOwn(_filedAsHeld(cameAcross, held: held, own: own));
   return onto.copyWith(
-    layers: rows,
+    layers: folderStructureProblem(filed) == null
+        ? filed
+        : withItsOwn(cameAcross),
     duration: source.duration,
     canvasSize: source.canvasSize,
     metadata: source.metadata,
@@ -66,6 +71,53 @@ Cut syncedCopy(
     guides: source.guides,
   );
 }
+
+/// [rows] with the ones of [held] that [own] names — its cut's own — among
+/// them, each over what it stood over there; a folder over all that is in it.
+List<Layer> _withRowsAsHeld(
+  List<Layer> rows,
+  List<Layer> held, {
+  required Set<LayerId> own,
+}) {
+  final next = [...rows];
+  for (final (index, layer) in held.indexed) {
+    if (!own.contains(layer.id)) {
+      continue;
+    }
+    final under = {for (final row in held.take(index)) row.id};
+    final inIt = next.lastIndexWhere((row) => row.folderId == layer.id);
+    next.insert(
+      inIt >= 0
+          ? inIt + 1
+          : next.lastIndexWhere((row) => under.contains(row.id)) + 1,
+      layer,
+    );
+  }
+  return next;
+}
+
+/// [rows], come across to a cut, with each that was in a folder of the cut's
+/// [own], as [held] has it, in it still — where that one stands where the row
+/// has come to stand.
+///
+/// ↩️Each took the folder it is in in the other timeline — none, where the
+/// folder is its own track's conte's alone — and the track took that for its
+/// rows moved out: an edit of the cut in one timeline took the other's folder
+/// out of every cut of it, and its undo left one more (2027-01-02, 1.0.1
+/// too).
+List<Layer> _filedAsHeld(
+  List<Layer> rows, {
+  required Map<LayerId, Layer> held,
+  required Set<LayerId> own,
+}) => mappedOrSame(rows, (row) {
+  final folder = held[row.id]?.folderId;
+  for (var at = folder; own.contains(at); at = held[at]!.folderId) {
+    if (held[at]!.folderId == row.folderId) {
+      return row.copyWith(folderId: folder);
+    }
+  }
+  return row;
+});
 
 /// Which row of [onto] each row of [source] is, for [syncedCopy]: a linked
 /// row's counterpart ([LayerLinkRegistry.counterpartIn]) — and, of a kind

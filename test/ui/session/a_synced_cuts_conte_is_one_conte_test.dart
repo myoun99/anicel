@@ -16,6 +16,7 @@ import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import '../../helpers/conte_track_fixture.dart';
+import '../../helpers/a_folder_made_by_hand.dart';
 
 /// 🗣️I-150-Q3 (유저 2026-11-03): 「추가로 타임라인까지 완벽동기화된 실질
 /// 같은컷 취급」 — a 동기컷's conte is ONE conte: its rows stand in one order
@@ -181,6 +182,81 @@ void main() {
       expectOne(s, 'opened');
     });
   }
+
+  /// How each conte of the first timeline is filed: its rows and the folders
+  /// over them, from the bottom up.
+  List<String> filedOf(EditorSessionManager s) => [
+    for (final cut in cutsOf(s, 0))
+      '${cut.id}: ${[
+        for (final row in cut.layers)
+          if (row.kind == LayerKind.storyboard || row.kind.groupsLayers)
+            '${row.id} in ${row.folderId}',
+      ]}',
+  ];
+
+  /// [inTwoTimelines], the first open, with a row of its conte put in a folder
+  /// on the cut beside the synced one — which files the synced one's there,
+  /// and not in the other timeline.
+  ({EditorSessionManager s, CutId synced}) filedInTheFirst() {
+    final (:s, :synced, beside: _) = inTwoTimelines();
+    s.timelineVerbs.openTimeline(projectOf(s).timelines.first.id);
+    standIn(s, cutsOf(s, 0)[1].id);
+    s.selectLayer(conteOf(s.requireActiveCut).last.id);
+    groupTheActiveAttachIntoAFolder(s);
+    Iterable<Layer> foldersOf(Cut cut) =>
+        cut.layers.where((row) => row.kind.groupsLayers);
+    for (final cut in cutsOf(s, 0).take(2)) {
+      expect(
+        conteOf(cut).last.folderId,
+        foldersOf(cut).single.id,
+        reason: '⛔전제',
+      );
+    }
+    expect(
+      foldersOf(cutsOf(s, 1).firstWhere((cut) => cut.id == synced)),
+      isEmpty,
+      reason: '⛔전제',
+    );
+    return (s: s, synced: synced);
+  }
+
+  // ↩️The cut took the other's rows with the folder each is in THERE: none,
+  // so its own timeline's conte took that for a row moved out, and let go of
+  // the folder in every cut it has (2027-01-02, 1.0.1 too).
+  test('🎯a folder of one timeline\'s conte stands as the synced cut is '
+      'worked on in the other', () {
+    final (:s, :synced) = filedInTheFirst();
+    final filed = filedOf(s);
+    s.timelineVerbs.openTimeline(projectOf(s).timelines.last.id);
+    standIn(s, synced);
+    s
+      ..selectLayer(conteOf(s.requireActiveCut).first.id)
+      ..selectFrameIndex(1)
+      ..createDrawingAtCurrentFrame();
+    expect(
+      conteOf(cutsOf(s, 0).first).first.timeline,
+      contains(1),
+      reason: '⛔전제: it is carried',
+    );
+
+    expect(filedOf(s), filed);
+    s.undo();
+    expect(filedOf(s), filed);
+  });
+
+  test('🎯…and as the synced cut is deleted in the one and comes back', () {
+    final (:s, synced: _) = filedInTheFirst();
+    final filed = filedOf(s);
+    final before = contesOf(s);
+    standIn(s, first);
+    s.cutVerbs.deleteActiveCut();
+    expect(cutsOf(s, 0), hasLength(2), reason: '⛔전제');
+
+    s.undo();
+
+    expect(filedOf(s), filed);
+    expect(contesOf(s), before);
+  });
 
   test('🚨a row added to the synced cut\'s conte is in every conte of the '
       'other timeline, and goes from them with its undo', () {
