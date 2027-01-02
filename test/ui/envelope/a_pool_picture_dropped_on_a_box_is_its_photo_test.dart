@@ -294,15 +294,15 @@ void main() {
     expect(target.accepts!(picture, overBox), isTrue);
 
     const outlined = ValueKey<String>('sheet-photo-drop-outline');
-    SheetDropOutline outline() =>
-        tester.widget<CustomPaint>(find.byKey(outlined)).painter!
-            as SheetDropOutline;
-    expect(outline().cell, isNull);
+    SheetDropOutline? outline() =>
+        tester.widget<CustomPaint>(find.byKey(outlined)).painter
+            as SheetDropOutline?;
+    expect(outline(), isNull);
     target.onHover!(picture, overBox);
     await tester.pump();
     final viewport = sheetPhotoEntrance(tester).viewport;
     expect(
-      outline().cell,
+      outline()?.cell,
       Rect.fromLTWH(
         viewport.panX + viewport.zoom * box.documentRect.left,
         viewport.panY + viewport.zoom * box.documentRect.top,
@@ -312,7 +312,7 @@ void main() {
     );
     target.onLeave!();
     await tester.pump();
-    expect(outline().cell, isNull);
+    expect(outline(), isNull);
 
     dropOnSheet(tester, 'C:/sound.wav', overBox);
     dropOnSheet(tester, 'C:/photo.png', offPaper);

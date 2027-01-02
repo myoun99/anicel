@@ -1350,10 +1350,11 @@ abstract final class _StrataPacking {
   /// Where each of [parts] goes in the one image, and the image's size: the
   /// parts tallest first, each where its top ends lowest along the skyline
   /// the ones before it left ([_skyline]), at whichever of a few widths
-  /// leaves the image smallest — the widest part's, and that with the
-  /// tallest of the others beside it, one more at a time — whole, or with
-  /// every part wider than the room beside the widest cut in two where its
-  /// halves fit that room ([_cut]).
+  /// leaves the image smallest — the widest part's, that with the tallest
+  /// of the others beside it, one more at a time, and that with the columns
+  /// alone beside it (a page's scrollbar) — whole, or with every part wider
+  /// than the room beside the widest cut in two where its halves fit that
+  /// room ([_cut]).
   ///
   /// ↩️Each went beside the parts before it or under all of them, whichever
   /// left the image smaller, and a band a sheet lays its row in (card a-
@@ -1363,10 +1364,10 @@ abstract final class _StrataPacking {
   /// for 6.72M of parts, 10.3M in a comma's. ↩️Before 10-27 each went under
   /// the one before, and a narrow stratum stacked under a wide one took the
   /// wide one's whole width.
-  static _Packing packed(List<Rect?> parts) {
+  static _Packing packed(List<List<Rect>> parts) {
     final whole = [
-      for (var i = 0; i < parts.length; i += 1)
-        if (parts[i] case final part?) (stratum: i, from: part),
+      for (final (i, its) in parts.indexed)
+        for (final part in its) (stratum: i, from: part),
     ]..sort((a, b) => _taller(a.from, b.from));
     if (whole.isEmpty) {
       return (
@@ -1375,17 +1376,23 @@ abstract final class _StrataPacking {
       );
     }
     final widest = whole.reduce((a, b) => b.from.width > a.from.width ? b : a);
-    // 🚨BY ITS STRATUM, ONE A PART: a part is a record, and a record has no
-    // identity to ask — compiled ahead of time `identical` told the widest
-    // apart from itself (H108's measure found the shape, 2026-11-30).
+    // 🚨BY WHAT IT IS, NO TWO ALIKE (a stratum's parts share no pixel): a
+    // part is a record, and a record has no identity to ask — compiled ahead
+    // of time `identical` told the widest apart from itself (H108's measure
+    // found the shape, 2026-11-30).
     final widths = <double>{widest.from.width};
     var beside = widest.from.width;
+    var columns = widest.from.width;
     for (final part in whole) {
-      if (part.stratum != widest.stratum) {
+      if (part != widest) {
         beside += part.from.width;
         widths.add(beside);
+        if (part.from.width * 4 < part.from.height) {
+          columns += part.from.width;
+        }
       }
     }
+    widths.add(columns);
     _Packing? best;
     for (final width in widths) {
       final room = width - widest.from.width;
@@ -1414,7 +1421,7 @@ abstract final class _StrataPacking {
     double room,
   ) => [
     for (final part in parts)
-      if (part.stratum == widest.stratum ||
+      if (part == widest ||
           part.from.width <= room ||
           (part.from.width / 2).ceilToDouble() > room)
         part
@@ -1593,13 +1600,13 @@ final class _Skyline {
   }
 }
 
-/// How a still region lays [parts] — a stratum's each, null for one that
+/// How a still region lays [parts] — each stratum's, none for one that
 /// paints nothing — in its one image ([_StrataPacking.packed]): where each
 /// stratum's pieces go, the image's size, and how many skyline steps the
 /// packing read to say so (debug builds only).
 @visibleForTesting
 ({List<List<({Rect from, Offset at})>> pieces, Size size, int stepsRead})
-debugStrataPacking(List<Rect?> parts) {
+debugStrataPacking(List<List<Rect>> parts) {
   _StrataPacking._stepsRead = 0;
   final (:pieces, :size) = _StrataPacking.packed(parts);
   return (pieces: pieces, size: size, stepsRead: _StrataPacking._stepsRead);
@@ -1936,7 +1943,7 @@ class _Strata {
   }) {
     final parts = _partsOf(layout.strata, layout.apart ? null : size, fit);
     final packing = _StrataPacking.packed(parts);
-    final image = _imageOf(layout.strata, parts, packing, fit);
+    final image = _imageOf(layout.strata, packing, fit);
     ui.Picture? putBack(Iterable<_Piece> pieces, Iterable<Rect> reached) {
       if (reached.isEmpty) {
         return null;
@@ -1963,10 +1970,15 @@ class _Strata {
     return _Strata._(
       image: image,
       pictures: layout.apart
-          ? [putBack(packing.pieces.expand((its) => its), parts.nonNulls)]
+          ? [
+              putBack(
+                packing.pieces.expand((its) => its),
+                parts.expand((its) => its),
+              ),
+            ]
           : [
-              for (final (i, part) in parts.indexed)
-                putBack(packing.pieces[i], [?part]),
+              for (final (i, its) in parts.indexed)
+                putBack(packing.pieces[i], its),
             ],
       ticks: layout.ticks,
       live: layout.live,
@@ -1975,9 +1987,16 @@ class _Strata {
   }
 
   /// The device pixels each stratum's pictures reach in a region of [size],
-  /// or wherever they stand where that is null — its part of the image — or
-  /// null for one that reaches none.
-  static List<Rect?> _partsOf(
+  /// or wherever they stand where that is null — its parts of the image,
+  /// none for one that reaches none: one box of them all, but where a box of
+  /// two would hold [_spared] pixels that neither reaches. No two of a
+  /// stratum's share a pixel, so none is put back twice.
+  ///
+  /// ↩️Each stratum's was one box of all its pictures (till 2027-01-02): a
+  /// scrollbar at a page's side, the band under it and the pill at its head,
+  /// three small pictures over a live layer, were a page more in the image.
+  /// 🔬The timesheet's dock at 3 device pixels: 8.0 MB, now 5.3.
+  static List<List<Rect>> _partsOf(
     List<List<_Leaf>> strata,
     Size? size,
     RasterGridFit fit,
@@ -1985,27 +2004,49 @@ class _Strata {
     final whole = size == null
         ? Rect.largest
         : fit.devicePixelsOf(Offset.zero & size);
-    final parts = <Rect?>[];
-    for (final leaves in strata) {
-      Rect? reach;
-      for (final (picture: _, path: _, reach: drawn, within: _) in leaves) {
-        if (!drawn.isEmpty) {
-          reach = reach == null ? drawn : reach.expandToInclude(drawn);
-        }
-      }
-      final device = reach == null
-          ? null
-          : fit.devicePixelsOf(reach).intersect(whole);
-      parts.add(device == null || device.isEmpty ? null : device);
-    }
-    return parts;
+    return [
+      for (final leaves in strata)
+        _apart([
+          for (final leaf in leaves)
+            if (!leaf.reach.isEmpty)
+              if (fit.devicePixelsOf(leaf.reach).intersect(whole)
+                  case final device when !device.isEmpty)
+                device,
+        ]),
+    ];
   }
 
-  /// [strata] drawn into their [parts], each where [packing] puts it in one
-  /// image.
+  /// [reached] in as few boxes as hold it with fewer than [_spared] pixels
+  /// to a box that it does not reach, none sharing a pixel with another.
+  static List<Rect> _apart(List<Rect> reached) {
+    final apart = <Rect>[];
+    for (var box in reached) {
+      for (var i = 0; i < apart.length;) {
+        final both = box.expandToInclude(apart[i]);
+        final more = _area(both) - _area(box) - _area(apart[i]);
+        if (more < _spared || box.overlaps(apart[i])) {
+          apart.removeAt(i);
+          box = both;
+          i = 0;
+        } else {
+          i += 1;
+        }
+      }
+      apart.add(box);
+    }
+    return apart;
+  }
+
+  static double _area(Rect box) => box.width * box.height;
+
+  /// How many pixels a part of its own has to spare the image: what is drawn
+  /// once more for every part, in each frame, is worth a quarter of a
+  /// megabyte.
+  static const double _spared = 65536;
+
+  /// [strata] drawn in one image, each part of them where [packing] puts it.
   static ui.Image _imageOf(
     List<List<_Leaf>> strata,
-    List<Rect?> parts,
     _Packing packing,
     RasterGridFit fit,
   ) {

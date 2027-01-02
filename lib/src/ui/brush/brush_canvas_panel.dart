@@ -2722,57 +2722,39 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
 
   Positioned _idleSelectionAnts(CanvasSelectionRegion? idleSelection) {
     return Positioned.fill(
-      key: const ValueKey<String>(
-        'canvas-idle-selection-ants',
-      ),
+      key: const ValueKey<String>('canvas-idle-selection-ants'),
       child: IgnorePointer(
-        // ★ITS OWN LAYER. The march
-        // goes by the display's frames
-        // where the app draws the ants
-        // ([AntsMarch.inTheApp]), so
-        // this painter is asked to
-        // repaint at DISPLAY RATE for
-        // as long as a selection
-        // exists — with no pointer
-        // input at all.
-        // Without a boundary each tick
-        // escalates out of the canvas
-        // and re-records the whole
-        // panel, which is a 60Hz tax
-        // on anyone who has selected
-        // something and walked away.
-        child: RepaintBoundary(
+        // ★ITS OWN LAYER. The march goes by the display's frames where the
+        // app draws the ants ([AntsMarch.inTheApp]), so this painter is
+        // asked to repaint at DISPLAY RATE for as long as a selection exists
+        // — with no pointer input at all. Without a boundary each tick
+        // escalates out of the canvas and re-records the whole panel, which
+        // is a 60Hz tax on anyone who has selected something and walked
+        // away. One a still region draws live, as the line's ants are
+        // ([TickLayer.alwaysLive]).
+        child: TickLayer.heard(
+          alwaysLive: true,
           child: ListenableBuilder(
-          listenable: _viewShownMoves,
-          builder: (context, _) => CustomPaint(
-            painter:
-                SelectionAntsPainter(
-                  repaint: _march.inTheApp,
-                  antsAreInThePicture: _pictureUp.holdsTheAnts,
-                  viewport:
-                      _selectionStage?.through(_viewShown) ?? _viewShown,
-                  // No box is open over an idle selection.
-                  committed: (
-                    shape: idleSelection == null
-                        ? null
-                        : AntsStanding(idleSelection),
-                    told: _antsTold,
-                  ),
-                  screenOffset:
-                      Offset.zero,
-                  // The IDLE
-                  // ants: no
-                  // tool is
-                  // drawing, so
-                  // there is no
-                  // outline in
-                  // progress.
-                  openTrails:
-                      const [],
+            listenable: _viewShownMoves,
+            builder: (context, _) => CustomPaint(
+              painter: SelectionAntsPainter(
+                repaint: _march.inTheApp,
+                antsAreInThePicture: _pictureUp.holdsTheAnts,
+                viewport: _selectionStage?.through(_viewShown) ?? _viewShown,
+                // No box is open over an idle selection.
+                committed: (
+                  shape: idleSelection == null
+                      ? null
+                      : AntsStanding(idleSelection),
+                  told: _antsTold,
                 ),
-            child:
-                const SizedBox.expand(),
-          ),
+                screenOffset: Offset.zero,
+                // The IDLE ants: no tool is drawing, so there is no outline
+                // in progress.
+                openTrails: const [],
+              ),
+              child: const SizedBox.expand(),
+            ),
           ),
         ),
       ),
@@ -5321,15 +5303,19 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   );
 
   /// A docked panel's strip — a lane, its corner, the transport's band —
-  /// holding [bar].
+  /// holding [bar]: a layer of its own size, for the dock's image to hold
+  /// the strip's pixels and no more (`StillRaster`: a picture says of itself
+  /// the box of the layer it is painted in, and nothing smaller).
   Widget _dockedStrip(
     ColorScheme colorScheme,
     String keyValue, [
     Widget? bar,
-  ]) => ColoredBox(
-    key: ValueKey<String>(keyValue),
-    color: colorScheme.surface,
-    child: bar,
+  ]) => RepaintBoundary(
+    child: ColoredBox(
+      key: ValueKey<String>(keyValue),
+      color: colorScheme.surface,
+      child: bar,
+    ),
   );
 
   /// A docked panel's panbars ([dockedLanesOf]): each bar in a lane of its

@@ -227,16 +227,19 @@ class _SheetPhotoDropState extends State<SheetPhotoDrop> {
           child: IgnorePointer(
             child: CustomPaint(
               key: const ValueKey<String>('sheet-photo-drop-outline'),
-              painter: SheetDropOutline(
-                over == null
-                    ? null
-                    : Rect.fromLTWH(
+              // ⛔No painter while nothing is over a cell: one that paints
+              // nothing leaves a picture all the same, as large as the page,
+              // and the dock's image held a page more for it.
+              painter: over == null
+                  ? null
+                  : SheetDropOutline(
+                      Rect.fromLTWH(
                         viewport.panX + viewport.zoom * over.left,
                         viewport.panY + viewport.zoom * over.top,
                         viewport.zoom * over.width,
                         viewport.zoom * over.height,
                       ),
-              ),
+                    ),
             ),
           ),
         ),
@@ -245,27 +248,20 @@ class _SheetPhotoDropState extends State<SheetPhotoDrop> {
   }
 }
 
-/// The cell a dragged picture will land in, outlined on the screen;
-/// nothing without one.
+/// The cell a dragged picture will land in, outlined on the screen.
 class SheetDropOutline extends CustomPainter {
   const SheetDropOutline(this.cell);
 
-  final Rect? cell;
+  final Rect cell;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final cell = this.cell;
-    if (cell == null) {
-      return;
-    }
-    canvas.drawRect(
-      cell,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = AppColors.accent,
-    );
-  }
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    cell,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = AppColors.accent,
+  );
 
   @override
   bool shouldRepaint(SheetDropOutline oldDelegate) => oldDelegate.cell != cell;

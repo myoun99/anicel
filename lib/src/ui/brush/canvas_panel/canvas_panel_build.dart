@@ -165,7 +165,12 @@ class _PanelBuild {
               ),
             ),
             if (_state.widget.pill)
-              LayoutId(id: _PanelPart.pill, child: _pill(context)),
+              // In a layer of its own size, as a docked panel's strips are
+              // ([_CanvasEditorPanelShell._dockedStrip]).
+              LayoutId(
+                id: _PanelPart.pill,
+                child: RepaintBoundary(child: _pill(context)),
+              ),
           ],
         ),
       ),

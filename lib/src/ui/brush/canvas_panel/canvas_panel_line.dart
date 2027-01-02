@@ -314,9 +314,12 @@ class _CanvasPanelLine implements GradientLine {
 
   /// The line's ants over the deck, where the app draws them ([told]),
   /// nothing while there are none — the painter the shape tool's drag draws
-  /// its line with.
+  /// its line with. On a layer a still region draws live, as a playhead's
+  /// ([TickLayer.alwaysLive]): they move by themselves, and a dock's image
+  /// held their picture, as large as the panel, while there was none.
   Widget ants() => IgnorePointer(
-    child: RepaintBoundary(
+    child: TickLayer.heard(
+      alwaysLive: true,
       child: ListenableBuilder(
         listenable: Listenable.merge([_inTheApp, _state._viewShownMoves]),
         builder: (context, _) {

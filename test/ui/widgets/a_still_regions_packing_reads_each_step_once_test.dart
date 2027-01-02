@@ -15,30 +15,32 @@ import 'package:anicel/src/ui/widgets/still_raster.dart';
 ///
 /// Parts as a stratum's are: anywhere in the region, any size, some
 /// strata painting nothing.
-List<Rect?> _parts(Random random) {
+List<List<Rect>> _parts(Random random) {
   final count = 1 + random.nextInt(40);
   return [
     for (var i = 0; i < count; i += 1)
       if (random.nextInt(6) == 0)
-        null
+        []
       else
-        Rect.fromLTWH(
-          random.nextInt(2000).toDouble(),
-          random.nextInt(1200).toDouble(),
-          (1 + random.nextInt(random.nextBool() ? 2560 : 120)).toDouble(),
-          (1 + random.nextInt(random.nextBool() ? 400 : 30)).toDouble(),
-        ),
+        [
+          Rect.fromLTWH(
+            random.nextInt(2000).toDouble(),
+            random.nextInt(1200).toDouble(),
+            (1 + random.nextInt(random.nextBool() ? 2560 : 120)).toDouble(),
+            (1 + random.nextInt(random.nextBool() ? 400 : 30)).toDouble(),
+          ),
+        ],
   ];
 }
 
 /// A dock's parts as the timeline's lay them: the panel under its rows,
 /// then what it paints over each of [rows] rows — the row's width, and its
 /// section band's.
-List<Rect?> _dock(int rows) => [
-  const Rect.fromLTWH(0, 0, 1600, 420),
+List<List<Rect>> _dock(int rows) => [
+  [const Rect.fromLTWH(0, 0, 1600, 420)],
   for (var row = 0; row < rows; row += 1) ...[
-    Rect.fromLTWH(0, 40.0 + row * 24, 1600, 24),
-    Rect.fromLTWH(0, 40.0 + row * 24, 16, 24),
+    [Rect.fromLTWH(0, 40.0 + row * 24, 1600, 24)],
+    [Rect.fromLTWH(0, 40.0 + row * 24, 16, 24)],
   ],
 ];
 
@@ -46,13 +48,15 @@ void main() {
   test('every piece is laid where the skyline laid it — lowest, then '
       'leftmost', () {
     // The images of 300 packings, each as it was laid before the steps were
-    // read once (measured 12-13: every placement of the 300 the same).
+    // read once (measured 12-13: every placement of the 300 the same) —
+    // 433,893,163 then; a width more is tried since 2027-01-02, the columns
+    // alone beside the widest, and some are smaller for it.
     var area = 0.0;
     for (var seed = 0; seed < 300; seed += 1) {
       final size = debugStrataPacking(_parts(Random(seed))).size;
       area += size.width * size.height;
     }
-    expect(area, 433893163);
+    expect(area, 433522368);
   });
 
   test('🚨a packing reads each skyline step once a piece', () {
@@ -63,8 +67,9 @@ void main() {
     expect(steps, greaterThan(0), reason: 'LIVENESS: the steps are counted');
     // Read again at every place a piece was tried, the 300 packings above
     // read 32,235,787 steps; once a piece, 1,174,480 (12-13); a width that
-    // cannot win given up too, 319,212 (12-19).
-    expect(steps, lessThanOrEqualTo(319212));
+    // cannot win given up too, 319,212 (12-19); with the columns' width
+    // tried, 331,460 (2027-01-02).
+    expect(steps, lessThanOrEqualTo(331460));
   });
 
   /// 🔬Card a-still-layer-gap-capture-takes-a-timer-turn-after-every-cut-
