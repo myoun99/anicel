@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/sheet_memo_side.dart';
 import 'package:anicel/src/native/beneath_the_window.dart' show PlaceBeneath;
@@ -103,6 +104,14 @@ void main() {
     return along.withinRect(
       tester.getRect(shown).intersect(tester.getRect(window.first)),
     );
+  }
+
+  /// Has the sheets print their words in [language]: other paper, and no
+  /// edit, which would land the stroke in hand
+  /// (`HistoryManager.onBeforeAnEdit`).
+  void printsIn(AppOnTheGlass app, AppLanguage language) {
+    final settings = app.session.languageSettings;
+    settings.value = settings.value.copyWith(notationLanguage: language);
   }
 
   for (final (tab, prefix, along) in const [
@@ -250,25 +259,30 @@ void main() {
     }
     expect(there, 4, reason: 'it goes beneath with the line in the hand');
 
-    // Written on meanwhile, the paper is taken again with the pen still down.
-    final cut = app.session.activeCutOrNull!.id;
-    app.session.cutVerbs.updateCutNote(
-      cutId: cut,
-      side: SheetMemoSide.left,
-      note: 'again',
-    );
-    await app.frames(3);
-    final written = app.putBeneath;
-    for (var move = 0; move < 500 && app.putBeneath < written + 4; move += 1) {
-      time += const Duration(milliseconds: 16);
-      await pen.moveBy(Offset(move % 24 < 12 ? 3 : -3, 1), timeStamp: time);
-      await app.inRealTime(1);
+    // Its words in another language meanwhile, and back, the paper is taken
+    // again with the pen still down.
+    final language = app.session.languageSettings.value.notationLanguage;
+    expect(language, isNot(AppLanguage.en), reason: '⛔premise');
+    addTearDown(() => printsIn(app, language));
+    for (final other in [AppLanguage.en, language]) {
+      printsIn(app, other);
+      await app.frames(3);
+      final changed = app.putBeneath;
+      for (
+        var move = 0;
+        move < 500 && app.putBeneath < changed + 4;
+        move += 1
+      ) {
+        time += const Duration(milliseconds: 16);
+        await pen.moveBy(Offset(move % 24 < 12 ? 3 : -3, 0), timeStamp: time);
+        await app.inRealTime(1);
+      }
+      expect(
+        app.putBeneath,
+        greaterThanOrEqualTo(changed + 4),
+        reason: 'with the paper as it is now',
+      );
     }
-    expect(
-      app.putBeneath,
-      greaterThanOrEqualTo(written + 4),
-      reason: 'with the paper as it is now',
-    );
     await pen.up();
     for (var frame = 0; frame < 4; frame += 1) {
       await app.frames(1);
@@ -278,6 +292,101 @@ void main() {
         reason: 'gone ${frame + 1} frames after the pen lifted',
       );
     }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  // 🗣️유저: 「남긴다 — 거둬 간 자리까지 그린 획을 그대로 착지」, 「하나하나가
+  // 소중하니까」 — and 2027-01-02, that the line ends where the other hand
+  // pressed (card a-stroke-is-lost-when-a-layer-or-a-row-is-added-under-it-
+  // Q1, a).
+  testWidgets('🚨an edit under the pen, which changes the paper, takes none of '
+      'the ink a stroke on a sheet has laid, and ends it', (tester) async {
+    final app = await aSheetDrawnOn(
+      tester,
+      tab: EditorWorkspace.timesheetTabId,
+      prefix: 'timesheet',
+      beneath: true,
+    );
+    final cut = app.session.activeCutOrNull!.id;
+    void note(String said) => app.session.cutVerbs.updateCutNote(
+      cutId: cut,
+      side: SheetMemoSide.left,
+      note: said,
+    );
+    const moved = Offset(36, 12);
+    Rect spot(Offset at) => Rect.fromCenter(center: at, width: 3, height: 3);
+    final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+    final beside = onItsInk(tester, 'timesheet', const Alignment(-0.8, 0));
+    await pen.addPointer(location: beside);
+    addTearDown(pen.removePointer);
+    await pen.moveTo(beside);
+    await app.inRealTime(rest);
+    final bare = await app.photo();
+    note('again');
+    await app.inRealTime(rest);
+    final noted = await app.photo();
+    expect(
+      _apart(bare, noted).whole,
+      greaterThan(0),
+      reason: '⛔premise: the paper shows the edit',
+    );
+    // ⛔premise: a line of it somewhere that the edit leaves as it was.
+    final at = [0.0, 0.3, 0.6, -0.3, -0.6]
+        .map((down) => onItsInk(tester, 'timesheet', Alignment(-0.2, down)))
+        .firstWhere(
+          (at) => [0.0, 1.0, 1.9].every(
+            (far) =>
+                _apart(bare, noted, within: spot(at + moved * far)).whole == 0,
+          ),
+        );
+    final laid = {
+      'where it began': spot(at),
+      'where it had gone to': spot(at + moved),
+    };
+    note('');
+    await app.inRealTime(rest);
+
+    var time = const Duration(seconds: 1);
+    await pen.moveTo(at);
+    await pen.down(at, timeStamp: time);
+    Future<void> goesOn() async {
+      for (var move = 0; move < 12; move += 1) {
+        time += const Duration(milliseconds: 16);
+        await pen.moveBy(moved / 12, timeStamp: time);
+        await app.inRealTime(1);
+      }
+    }
+
+    Future<void> standsThere(String when) async {
+      final now = await app.photo();
+      for (final MapEntry(key: where, value: place) in laid.entries) {
+        expect(
+          _apart(bare, now, within: place).whole,
+          greaterThan(0),
+          reason: '$when: $where',
+        );
+      }
+    }
+
+    await goesOn();
+    note('again');
+    await app.frames(3);
+    await goesOn();
+    await standsThere('the pen still down');
+    await pen.up();
+    for (var frame = 0; frame < 4; frame += 1) {
+      await app.frames(1);
+      await standsThere('${frame + 1} frames after the pen lifted');
+    }
+    await pen.moveTo(beside);
+    await app.inRealTime(rest);
+    await standsThere('at rest');
+    expect(
+      _apart(bare, await app.photo(), within: spot(at + moved * 1.9)).whole,
+      0,
+      reason: 'no ink past the edit',
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
