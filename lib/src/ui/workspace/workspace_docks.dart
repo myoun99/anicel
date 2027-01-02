@@ -323,8 +323,12 @@ class _WorkspaceDocks {
       // Through the same ceiling as the open height: collapsed is smaller,
       // but in a window short enough for even that to crowd the drawing out
       // it is still the window that decides.
+      //
+      // ⚠️A clearance, as the floor below is: its row is laid at the height
+      // it asks for. ↩️On the nearest pixel (0673579cea, 2027-01-02) the row
+      // ran over the dock by up to one.
       return math.min(
-        foldedHeight(EditorWorkspace.bottomGroupId),
+        grid.clearance(foldedHeight(EditorWorkspace.bottomGroupId)),
         math.max(0.0, bottomDockCeiling(availableExtent)),
       );
     }

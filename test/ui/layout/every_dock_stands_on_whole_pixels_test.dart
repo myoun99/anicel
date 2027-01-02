@@ -2,6 +2,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/editor_dock_host.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,11 @@ import '../../helpers/rail_group_button.dart';
 /// the window's, as it came. On the Surface (1.5 × 0.8) it stood at device
 /// 958.5: its icons lay across two pixels, and the cut's name went down one
 /// as the region under it was drawn from its image and no longer live.
+///
+/// ⚠️The heights are `lib/src/ui/workspace/workspace_docks.dart`'s, named in
+/// what fails ([_heights]): a change to that file picks this one.
+const _heights = 'lib/src/ui/workspace/workspace_docks.dart';
+
 void main() {
   Finder region() =>
       find.byKey(const ValueKey<String>('floating-bottom-region'));
@@ -112,8 +118,31 @@ void main() {
       expect(
         tester.getSize(region()).height,
         greaterThanOrEqualTo(panelGroupFloorExtent(tabs)),
-        reason: 'the least is what its panels are laid whole in',
+        reason: 'the least is what its panels are laid whole in ($_heights)',
       );
     });
+
+    // Its row is as tall as its words, whatever that comes to. One that the
+    // dock is too short for says so itself: an overflow fails the test.
+    for (final scale in const [1.0, 1.35, 2.0]) {
+      testWidgets('at $ratio with words $scale times as large, folded, it '
+          'holds its row', (tester) async {
+        tester.view.devicePixelRatio = ratio;
+        tester.view.physicalSize = const Size(2400, 1499);
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpWidget(
+          MaterialApp(theme: buildAppTheme(), home: const HomePage()),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey<String>('floating-bottom-collapse')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(CollapsedRowOverlay), findsOneWidget);
+        expect(docksOffTheGrid(ratio).off, isEmpty, reason: _heights);
+      });
+    }
   }
 }
