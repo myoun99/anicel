@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../tool/affected_tests.dart' show gcTagMarker;
 import '../../tool/shared_check.dart';
 
 /// 유저 2027-01-02 「작업을 최대한 분산해 속도를 높이려는데」: what each machine
@@ -19,7 +20,7 @@ void main() {
       'test/native/a_stroke_test.dart': "test('it strokes', f);",
       'test/ui/a_photo_test.dart': 'expect(f, matchesGoldenFile(g));',
       'test/ui/a_layer_test.dart': 'testWidgets; await layer.toImage(1, 1);',
-      'test/ui/a_pin_test.dart': "@Tags(['gc'])\nlibrary; testWidgets",
+      'test/ui/a_pin_test.dart': '$gcTagMarker\nlibrary; testWidgets',
     };
     final mac = shareOf(Share.mac, tests), surface = shareOf(Share.surface, tests);
     expect(mac, ['test/core/a_sum_test.dart']);

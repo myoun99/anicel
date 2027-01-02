@@ -2657,8 +2657,8 @@ cmd_land() {
     FIRM="$(printf '%s\n' "$FIRM" "$(git -C "$ROOT" log -1 --format=%cd \
       --date=format-local:%Y-%m-%dT%H:%M:%S "work/$name")" | sort | tail -n 1)"
   done
-  refuse_the_held "${NAMES[@]}"
   refuse_undecided "${NAMES[@]}"
+  refuse_the_held "${NAMES[@]}"
   land_turn
   refuse_the_held "${NAMES[@]}"
 
