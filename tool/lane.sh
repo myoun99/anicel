@@ -1526,6 +1526,20 @@ analyzed_clean() {
     || { echo "lane: $1 was written in while it was analyzed" >&2; return 1; }
 }
 
+# The whole analysis of the checkout it stands in, asked once more where it
+# ended with no word of what it found. 🔬2027-01-03 00:44: one stopped after
+# 「Analyzing…」 with 127 on the full machine, on a tree it then had nothing
+# to say of, and the bundle of two was halved for it.
+analyzed_to_a_word() {
+  local said rc
+  said="$(flutter analyze --no-pub 2>&1)"; rc=$?
+  printf '%s\n' "$said"
+  [ "$rc" -ne 0 ] && ! grep -qE 'issues? found|[^ ] • ' <<<"$said" || return "$rc"
+  echo "lane: the analysis ended ($rc) and said nothing of what it found — asked once more"
+  step_took analyze_again 1
+  flutter analyze --no-pub
+}
+
 # The same of what the lane in $1 changed and what imports it alone
 # (tool/near_analysis.dart says what that is, and what it misses): what a lane
 # is asked before it is firm (관제 2027-01-02). ⛔The land's own stays of
@@ -1588,7 +1602,7 @@ gates() {
     echo "lane: analyze was clean on this very tree — not run again"
     : > "$out/analyze" &
   else
-    (cd "$p" && step analyze flutter analyze --no-pub) > "$out/analyze" 2>&1 &
+    (cd "$p" && step analyze analyzed_to_a_word) > "$out/analyze" 2>&1 &
   fi
   analyze=$!
   tests_of_the_land "$p" "$out/past" > "$out/tests" \
@@ -1809,7 +1823,8 @@ asked_by_the_land() {
 #   commits · engine=yes|no · firm (its newest commit, before any rebase) ·
 #   waited (for the turn) · analyze · tests · engine (all of it, of
 #   which engine_build and android) · took (from the turn to the merge), in
-#   seconds · asked (how many test files) · readers_alone (files every test
+#   seconds · analyze_again (how often an analysis ended with no word and was
+#   asked anew) · asked (how many test files) · readers_alone (files every test
 #   reads that changed, asked of their own readers alone).
 # The steps are summed: a bundle that was halved asked them again.
 landing_told() {

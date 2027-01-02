@@ -243,7 +243,10 @@ esac
 [ -n "${LANE_TEST_SLOW:-}" ] && [ "$1" = analyze ] && sleep "$LANE_TEST_SLOW"
 case "${LANE_TEST_FLUTTER:-ok}" in
   slow) [ "$1" = analyze ] && sleep 5 ;;
-  red) [ "$1" = analyze ] && exit 1 ;;
+  red) [ "$1" = analyze ] && { echo "1 issue found. (ran in 0.1s)"; exit 1; } ;;
+  # Cut short before it said a word — each time, or the first alone.
+  cut) [ "$1" = analyze ] && exit 127 ;;
+  cut_once) [ "$1" = analyze ] && [ "$(grep -c 'flutter analyze' "$LANE_TEST_LOG")" -lt 2 ] && exit 127 ;;
   edit) [ "$1" = analyze ] && echo edited >> a.txt ;;
   commit) [ "$1" = analyze ] && { echo x >> during.txt; git add during.txt; git commit -q -m "during the gates"; } ;;
   # Till the tests have begun, or a minute: three seconds were over before
@@ -254,7 +257,7 @@ case "${LANE_TEST_FLUTTER:-ok}" in
     echo "[affected] RED test/a_test.dart · it is red — Expected: true"; echo "[affected] RED test/b_test.dart · and this — late"; exit 1; } ;;
   # Every test passed and the run still ended red (the Surface, 12-01).
   red_quiet) [ "$1" = test ] && { echo "00:42 +689: All tests passed!"; exit 79; } ;;
-  red_with) [ "$1" = analyze ] && [ -f breaks.txt ] && exit 1 ;;
+  red_with) [ "$1" = analyze ] && [ -f breaks.txt ] && { echo "1 issue found."; exit 1; } ;;
 esac
 exit 0
 EOF
@@ -860,6 +863,15 @@ O=$(LANE_TEST_FLUTTER=red out "$E/home" land tr)
 has "a red analyze refuses the land" "$O" "analyze is not clean"
 has "and says both gates' exit codes" "$O" "lane: the gates ended analyze=1 · architecture=0"
 check "and analyze ran once" "$(grep -c 'flutter analyze' "$LANE_TEST_LOG")" 1
+quiet "$E/home" open tc; commit "$HW/lane-tc" tc.txt "tc"
+: > "$LANE_TEST_LOG"
+O=$(LANE_TEST_FLUTTER=cut out "$E/home" land tc)
+has "an analysis cut short each time refuses the land" "$O" "analyze is not clean"
+check "asked twice, and no more" "$(grep -c 'flutter analyze' "$LANE_TEST_LOG")" 2
+: > "$LANE_TEST_LOG"
+O=$(LANE_TEST_FLUTTER=cut_once out "$E/home" land tc)
+has "🚨cut short once, before it said a word, it is no red" "$O" "merged work/tc"
+has "and its line says so" "$(tail -n 1 "$E/cache/anicel/landings.tsv")" " analyze_again=1 "
 quiet "$E/home" open ta; commit "$HW/lane-ta" ta.txt "ta"
 : > "$LANE_TEST_LOG"
 O=$(LANE_TEST_FLUTTER=red_arch out "$E/home" land ta)
