@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
+import '../widgets/content_scrollbar.dart';
 import 'app_progress_dialog.dart' show AppWaitWindow;
 import 'behind_the_wait_window.dart';
 
@@ -88,19 +89,22 @@ class LinkWindow extends StatelessWidget {
       width: 320,
       body: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 240),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, line) in targets.indexed)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Text(
-                    line,
-                    key: ValueKey<String>('$name-window-target-$index'),
+        child: ContentScrollbar(
+          builder: (context, controller) => SingleChildScrollView(
+            controller: controller,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, line) in targets.indexed)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Text(
+                      line,
+                      key: ValueKey<String>('$name-window-target-$index'),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -8,6 +8,7 @@ import '../../services/persistence/anicel_project_archive.dart'
     show AnicelFormatRefused, anicelOldestReadFormatVersion;
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
+import '../widgets/content_scrollbar.dart';
 import '../widgets/ellipsis_text.dart';
 import '../input/control_press_claim.dart';
 import 'dialog_verb.dart';
@@ -171,32 +172,38 @@ class DetailsDisclosure extends StatelessWidget {
         ),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 180),
-        // ⛔NO SCROLLBAR BY HAND. `AppScrollBehavior` already gives
-        // every scrollable in the app the same one, so a framework
-        // `Scrollbar` here drew a SECOND bar over it — 유저 answered
-        // ARCH-audit-Q2 「unify」 and this is what unifying means: not
-        // swapping the widget, but deleting the one that was doubled.
-        child: SingleChildScrollView(
-          key: const ValueKey<String>('app-notice-details-list'),
-          primary: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final line in lines)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 1),
-                  child: oneLineEach
-                      ? EllipsisText(
-                          _firstLineOf(line),
-                          whole: line,
-                          style: theme.textTheme.bodySmall,
-                          maxLines: 1,
-                        )
-                      : Text(line, style: theme.textTheme.bodySmall),
-                ),
-            ],
+        // As wide as the window, its bar at the window's side.
+        constraints: const BoxConstraints(
+          minWidth: double.infinity,
+          maxHeight: 180,
+        ),
+        // ⛔NO FRAMEWORK `Scrollbar` HERE (유저, ARCH-audit-Q2 「unify」): the
+        // app's own, in a lane beside the lines. ↩️The bar every scrollable
+        // is given lay over their ends, and a list as wide as its longest
+        // line had the last letters under it: 「2・A'・1」 read 「2・A'・」 in
+        // the window that asks which drawing to link.
+        child: ContentScrollbar(
+          builder: (context, controller) => SingleChildScrollView(
+            key: const ValueKey<String>('app-notice-details-list'),
+            controller: controller,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final line in lines)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 1),
+                    child: oneLineEach
+                        ? EllipsisText(
+                            _firstLineOf(line),
+                            whole: line,
+                            style: theme.textTheme.bodySmall,
+                            maxLines: 1,
+                          )
+                        : Text(line, style: theme.textTheme.bodySmall),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
