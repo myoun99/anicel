@@ -993,7 +993,8 @@ void main() {
 
   group('every timeline a 겸용 cut', () {
     test('🎯one bank per row — the same cels, each cut its own ids and '
-        'timing — linked row by row, camera too, the first cut canonical', () {
+        'timing — linked row by row, its camera and its direction row too, '
+        'the first cut canonical', () {
       final bg = layer('BG');
       final a = animation('A', [
         folder('1', [layer('under'), layer('top')]),
@@ -1051,11 +1052,7 @@ void main() {
         reason: 'a row a timeline does not hold at all is not 「part of it」',
       );
 
-      final rows = [
-        for (final layer in first.layers)
-          if (layer.kind != LayerKind.instruction) layer,
-      ];
-      expect(result.links.groups, hasLength(rows.length));
+      expect(result.links.groups, hasLength(first.layers.length));
       for (final group in result.links.groups) {
         expect(group.canonical.cutId, first.id);
         expect([for (final member in group.members) member.cutId], [
@@ -1064,14 +1061,19 @@ void main() {
         ]);
         expect(group.members.first.trackId, const TrackId('track'));
       }
-      expect(
-        result.links.groupOf(
-          cutId: second.id,
-          layerId: cameraLayerIdForCut(second.id),
-        ),
-        isNotNull,
-        reason: 'a 겸용 cut\'s camera is linked (F-84)',
-      );
+      for (final layer in first.layers) {
+        final there = result.links.counterpartIn(
+          cutId: first.id,
+          layerId: layer.id,
+          targetCutId: second.id,
+        );
+        expect(
+          second.layers.byId(there!)?.kind,
+          layer.kind,
+          reason: '${layer.name} — a 겸용 cut\'s camera (F-84) and its '
+              'direction row (F-744) among them',
+        );
+      }
       expect({for (final bake in result.bakes) bake.cutId}, {first.id});
       for (final cut in result.cuts) {
         expect(folderStructureProblem(cut.layers), isNull);

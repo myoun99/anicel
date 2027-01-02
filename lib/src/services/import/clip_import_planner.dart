@@ -103,6 +103,8 @@ import '../../models/layer_folder.dart' show createFolderLayer;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_link_registry.dart';
+import '../../models/layer_section_defaults.dart'
+    show instructionLayerIdForCut;
 import '../../models/project_background.dart';
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_repeat.dart' show rederiveRunBehaviors;
@@ -390,7 +392,12 @@ int? _fpsOf(ClipDocument document, List<ImportWarning> warnings) {
 }
 
 /// One link group per row across the cuts — and per camera row, as a 겸용
-/// cut's camera is linked (F-84). Nothing to link in a single cut.
+/// cut's camera is linked (F-84), and per direction row, as its is (F-744).
+/// Nothing to link in a single cut.
+///
+/// ↩️The direction rows were left apart: a 겸용 cut made of one of the cuts
+/// linked its own with that one's, and what was added there went to the new
+/// cut and no longer to the others (2027-01-02).
 LayerLinkRegistry _linksOf(
   List<_Row> rows,
   List<CutId> cutIds,
@@ -402,6 +409,7 @@ LayerLinkRegistry _linksOf(
   final memberships = <List<LayerId>>[
     for (final row in rows) row.ids,
     [for (final cutId in cutIds) cameraLayerIdForCut(cutId)],
+    [for (final cutId in cutIds) instructionLayerIdForCut(cutId)],
   ];
   return LayerLinkRegistry(
     groups: [
