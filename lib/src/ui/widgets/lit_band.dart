@@ -45,7 +45,7 @@ class GripLight extends ChangeNotifier {
 /// ↩️A [ColoredBox] its grip built again, clear at rest: 🔬a pointer that
 /// crossed the edge between the timeline's names and its frames took the
 /// whole dock's image twice, and the frames between were drawn without one
-/// (`a_pointer_over_any_control_takes_no_image_test`, 2027-01-02).
+/// (`pointer_sweep.dart`, 2027-01-02).
 class LitBand extends LeafRenderObjectWidget {
   const LitBand({super.key, required this.light});
 

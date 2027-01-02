@@ -42,7 +42,7 @@ Color hoverLiftOf(Color ink) => ink.withValues(alpha: 0.10);
 /// live only where its host stood it on a tick, as the frame area does: on a
 /// sheet of paper nothing did, and 🔬a pointer over the timesheet took its
 /// dock's image again for every cell it came to
-/// (`a_pointer_over_any_control_takes_no_image_test`, 2027-01-02).
+/// (`pointer_sweep.dart`, 2027-01-02).
 class HoverWash<H extends Object> extends StatefulWidget {
   const HoverWash({super.key, required this.hover, required this.washOf});
 

@@ -26,8 +26,7 @@ import 'still_raster.dart'
 /// test). What follows a pointer is not a still region's to hold — the tool
 /// cursor's law (F-428, 「펜으로 호버해서 움직이면 그쪽 칸 라인만 진해졌다
 /// 연해졌다 반복함」) and a hovered panel tab's (`EditorPanelTabs`, 10-24),
-/// said for every light face
-/// (`a_pointer_over_any_control_lights_it_and_takes_no_image_test`).
+/// said for every light face (`pointer_sweep.dart` holds the app to it).
 ///
 /// ⛔Not the region's content on a tick layer, as the panel tabs' strip is:
 /// a tick is drawn live WHOLE, and a tool strip drawn live is what F-533

@@ -12,8 +12,8 @@ import 'face_well.dart';
 /// ⛔[tile] takes no tap of its own and wears no ground: a [ListTile]'s ink
 /// has the [Material] under it paint again, which is the dock's own picture
 /// — 🔬a pointer going down a tool's list took the dock's image again at
-/// every row (`a_pointer_over_any_control_takes_no_image_test`,
-/// 2027-01-02) — and a ground it painted itself would lie over the hover.
+/// every row (`pointer_sweep.dart`, 2027-01-02) — and a ground it painted
+/// itself would lie over the hover.
 class TileWell extends StatelessWidget {
   TileWell({
     super.key,

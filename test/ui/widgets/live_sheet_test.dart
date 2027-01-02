@@ -18,10 +18,11 @@ import '../../helpers/raster_parity.dart';
 
 /// `LiveSheet` — where what a pointer lights is drawn (card
 /// the-left-tool-strip-rebakes-on-every-hover, 11-22). What the sheet buys
-/// is pinned where it is bought (`a_hover_keeps_its_regions_image_test`,
-/// `a_pointer_passing_over_a_strip_takes_no_image_test`); here, that a look
-/// drawn on the sheet is the look its box would have painted: the same
-/// pixels, in the same place, under and over the same things.
+/// is pinned where it is bought
+/// (`pointer_sweep.dart`);
+/// here, that a look drawn on the sheet is the look its box would have
+/// painted: the same pixels, in the same place, under and over the same
+/// things.
 const _red = Color(0xFFE02020);
 const _green = Color(0xFF20C040);
 const _blue = Color(0xFF2040E0);

@@ -262,7 +262,7 @@ void main() {
         expect(content.top, height.top, reason: tab);
         // F-440: what moves them up and down is the thick bar — their
         // floor's lane too, so the grip lying over it leaves its middle
-        // to the thumb (a_pointer_on_a_scrollbar_takes_no_image_test). It
+        // to the thumb. It
         // stands only while the room is short of the floor (floor-lanes-
         // show-only-when-the-panel-overflows, 유저 2026-12-08): a window
         // too short to give it — the shortest the workspace is laid out
