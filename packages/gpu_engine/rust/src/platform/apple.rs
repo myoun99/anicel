@@ -36,7 +36,7 @@ use objc2_io_surface::{
     kIOSurfaceHeight, kIOSurfacePixelFormat, kIOSurfaceWidth,
 };
 use objc2_metal::{
-    MTLDevice, MTLPixelFormat, MTLTexture, MTLTextureDescriptor, MTLTextureType, MTLTextureUsage,
+    MTLCommandBuffer, MTLCommandQueue, MTLDevice, MTLPixelFormat, MTLTexture, MTLTextureDescriptor, MTLTextureType, MTLTextureUsage,
 };
 use wgpu::hal::api::Metal;
 
@@ -66,6 +66,24 @@ pub fn let_go_of_shader_ir(device: &wgpu::Device) {
     if let Some(hal_device) = unsafe { device.as_hal::<Metal>() } {
         hal_device.let_go_of_shader_ir(true);
     }
+}
+
+/// Returns once Metal has all that was submitted to `queue` in the GPU's
+/// turn — not through: the compositor shows an IOSurface handed it from there
+/// on once what is drawn on it is done, as Flutter hands its own over (macOS'
+/// FlutterSurfaceManager.mm, `waitUntilScheduled`; iOS' surface_mtl.mm). False
+/// where nothing says so.
+pub fn in_its_turn(queue: &wgpu::Queue) -> bool {
+    // SAFETY: an empty buffer behind the others of its queue.
+    let Some(hal) = (unsafe { queue.as_hal::<Metal>() }) else {
+        return false;
+    };
+    let Some(last) = hal.as_raw().commandBuffer() else {
+        return false;
+    };
+    last.commit();
+    last.waitUntilScheduled();
+    true
 }
 
 /// How many of `device`'s modules' IR was let go of

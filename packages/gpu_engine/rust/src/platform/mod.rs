@@ -66,6 +66,8 @@ mod windows;
 use self::android as native;
 #[cfg(target_vendor = "apple")]
 use self::apple as native;
+#[cfg(target_vendor = "apple")]
+pub(crate) use self::apple::in_its_turn;
 #[cfg(target_os = "linux")]
 use self::linux as native;
 #[cfg(not(any(

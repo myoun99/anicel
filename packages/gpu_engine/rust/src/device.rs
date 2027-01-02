@@ -2239,6 +2239,10 @@ impl Engine {
     #[cfg(any(test, target_os = "android", target_vendor = "apple"))]
     pub(crate) fn once_through(&self, then: impl FnOnce() + Send + 'static) {
         self.queue.flush_open();
+        #[cfg(target_vendor = "apple")]
+        if platform::in_its_turn(&self.queue.queue) {
+            return then();
+        }
         self.queue.on_submitted_work_done(then);
         // Its word comes with a poll, and none may be asked for behind this.
         drop(Poll::asked_till(&self.polls, &self.device, self.queue.submitted_last()));
