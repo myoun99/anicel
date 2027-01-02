@@ -1968,7 +1968,7 @@ FIRM= STOOD_AT=0 WAITED=0 TOOK_AT=0
 refuse_the_lump() {
   local name count all=0
   for name in "${NAMES[@]}"; do
-    count="$(git -C "$ROOT" rev-list --count --no-merges "$TRUNK..work/$name" 2>/dev/null)"
+    count="$(own_count "$name")"
     all=$(( all + ${count:-0} ))
     [ -n "${LANE_LUMP:-}" ] || LANE_LUMP="$(sed -n 3p "$(firm_file "$name")" 2>/dev/null)"
   done
@@ -2105,7 +2105,7 @@ firm_together() {
     its="$(lane_kind "$name")"
     [ -n "$kind" ] || kind="$its"
     [ "$its" = "$kind" ] || continue
-    count="$(git -C "$ROOT" rev-list --count --no-merges "$TRUNK..work/$name")"
+    count="$(own_count "$name")"
     [ "$all" -eq 0 ] || [ $(( all + count )) -le "$LUMP_OVER" ] || continue
     all=$(( all + count ))
     echo "$name"
@@ -2805,6 +2805,13 @@ own_base() {
     below="$c"
   done < <(git -C "$ROOT" rev-list --reverse "$below..$lane")
   echo "$below"
+}
+
+# How many commits are the lane $1's own. ↩️Counted from the trunk, a lane of
+# seven that a stopped land had left lying on eight others was refused as a
+# lump of 48, and its session took it off them by hand (관제 2027-01-02).
+own_count() {
+  git -C "$ROOT" rev-list --count --no-merges "$(own_base "work/$1")..work/$1" 2>/dev/null
 }
 
 # The ref that says which commit a bundle laid the lane $1 on.

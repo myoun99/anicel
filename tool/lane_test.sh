@@ -1377,6 +1377,12 @@ check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
 O=$(out "$E/home" firm lump)
 has "and is not firm without it" "$O" "41 commits in one land, over 40"
 check "nor in the line" "$(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ') $(( $(gates_run) - N ))" "0 0"
+# What a bundle laid it on and never landed is not its own.
+quiet "$E/home" open over; git -C "$HW/lane-over" reset -q --hard work/lump
+git -C "$E/home" update-ref refs/lane-below/over work/lump; commit "$HW/lane-over" over.txt over
+O=$(out "$E/home" land over)
+has "🚨a lane left lying on 41 others' commits is no lump" "$O" "its own commits alone"
+check "and lands with its own alone" "$(git -C "$E/home" rev-list --count "$BEFORE..master") $(went over)" "1 gone"
 O=$(LANE_LUMP="one change, all of it" out "$E/home" firm lump)
 has "firm with it, its land reads it where it is written" "$O" "41 commits in one land — one change, all of it"
 has "then lands" "$O" "merged work/lump"
