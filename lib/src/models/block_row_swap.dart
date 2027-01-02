@@ -234,8 +234,8 @@ ConteFrames? tiledFramesOf(Layer layer, ConteFrames? conte) {
       : (start: 0, endExclusive: conte.endExclusive - conte.start);
 }
 
-/// [timeline], [row]'s, taking [returned] back ([timelineTakingBack]), and
-/// every block inside the frames the row tiles ([tiledFramesOf],
+/// A row's [timeline] taking [returned] back ([timelineTakingBack]), and
+/// every block inside [tiled], the frames the row tiles ([tiledFramesOf],
 /// [_takingBackBefore]). Null where the blocks are more than the frames
 /// there are.
 ///
@@ -250,13 +250,11 @@ ConteFrames? tiledFramesOf(Layer layer, ConteFrames? conte) {
 /// of several cuts laid end to end: each takes its own back, and pushes
 /// nothing of the next.
 SplayTreeMap<int, TimelineExposure>? rowTakingBack(
-  Layer row,
   Map<int, TimelineExposure> timeline,
   Iterable<TimelineDrawingBlock> returned, {
-  required ConteFrames? conte,
+  required ConteFrames? tiled,
   List<int> cutsAt = const [],
 }) {
-  final tiled = tiledFramesOf(row, conte);
   if (tiled == null) {
     return timelineTakingBack(timeline, returned);
   }

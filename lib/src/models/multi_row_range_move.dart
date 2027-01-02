@@ -492,10 +492,9 @@ class _RowInHand {
     required List<int> cutsAt,
   }) {
     final taken = rowTakingBack(
-      layer,
       timeline,
       blocks,
-      conte: conte,
+      tiled: tiledFramesOf(layer, conte),
       cutsAt: cutsAt,
     );
     timeline = taken ?? timeline;
