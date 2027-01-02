@@ -106,7 +106,7 @@ class _BrushEditShapeShow implements ShapeShow {
   /// rasterizer holds that one now, whatever the screen still shows.
   _StrokeLaying? _rasterHolds;
 
-  bool _frameAsked = false;
+  final LookOnce _frame = LookOnce();
 
   /// Whether the frames that were being drawn when the next share was due are
   /// up ([_waitsForTheFramesDrawn]).
@@ -330,25 +330,13 @@ class _BrushEditShapeShow implements ShapeShow {
 
   /// The next frame's share laid at its start, as a stroke's step is
   /// ([_BrushEditOverlay._stepAtTheNextFrame]): a frame drawn for what it
-  /// puts up, and not for the laying ([askOnlyToLook]).
-  ///
-  /// 🔬F-783 (검증/서피스 2027-01-02, Surface, a box dragged): of the 12 ms a
-  /// picture took of the GPU, the canvas's own was 2.8 — the rest was the
-  /// app's window, drawn again. ↩️Each laying asked for a frame to be drawn.
-  void _askFrame() {
-    if (_frameAsked) {
-      return;
+  /// puts up, and not for the laying ([LookOnce]). ↩️Each laying asked for
+  /// the app's window to be drawn again (till 2027-01-02, card F-783).
+  void _askFrame() => _frame.ask((_) {
+    if (_state.mounted && !_waitsForTheFramesDrawn()) {
+      _layAFrame();
     }
-    _frameAsked = true;
-    askOnlyToLook(
-      () => SchedulerBinding.instance.scheduleFrameCallback((_) {
-        _frameAsked = false;
-        if (_state.mounted && !_waitsForTheFramesDrawn()) {
-          _layAFrame();
-        }
-      }),
-    );
-  }
+  });
 
   /// Whether the next share waits for the frames being drawn now, and for
   /// none begun after them.
@@ -378,16 +366,35 @@ class _BrushEditShapeShow implements ShapeShow {
 
   void _layAreaFrame() {
     final laying = _area.laying;
-    if (laying == null) {
-      return;
+    if (laying != null) {
+      _layOnceTold(
+        _area,
+        laying,
+        of: _itself,
+        goesOn: _putUpTheArea,
+        drop: _dropTheArea,
+      );
     }
-    if (!laying.area.ready()) {
+  }
+
+  /// Lays [area] — what [whole] lays, or the ground of the stroke it lays
+  /// ([of]) — with no wait for the GPU, once it is ready: whole, it [goesOn]
+  /// ([_told]), and where its tiles are not put after all what it is laid
+  /// for is [drop]ped ([_unput]).
+  void _layOnceTold<W extends Object, L extends Object>(
+    LaidWhole<W, L> whole,
+    _ShapeLaying area, {
+    required _ShapeLaying? Function(L laid) of,
+    required VoidCallback goesOn,
+    required VoidCallback drop,
+  }) {
+    if (!area.area.ready()) {
       _askFrame();
       return;
     }
-    laying.layOnceTold(
-      (laid) => _told(_area, laid, of: _itself, goesOn: _putUpTheArea),
-      unput: (laid) => _unput(_area, laid, of: _itself, drop: _dropTheArea),
+    area.layOnceTold(
+      (laid) => _told(whole, laid, of: of, goesOn: goesOn),
+      unput: (laid) => _unput(whole, laid, of: of, drop: drop),
     );
   }
 
@@ -476,7 +483,14 @@ class _BrushEditShapeShow implements ShapeShow {
       return;
     }
     if (!_groundWhole(laying)) {
-      _layTheGround(laying.ground!);
+      // The stroke is begun on it the frame after it is told whole.
+      _layOnceTold(
+        _path,
+        laying.ground!,
+        of: _groundOf,
+        goesOn: _askFrame,
+        drop: _dropTheStroke,
+      );
       return;
     }
     while (_stepStroke(laying)) {
@@ -497,21 +511,6 @@ class _BrushEditShapeShow implements ShapeShow {
     if (_path.layTheNewest()) {
       _askFrame();
     }
-  }
-
-  /// Lays [ground] — the area the stroke being laid goes over — as an area
-  /// is laid ([_layAreaFrame]): with no wait for the GPU, the stroke begun
-  /// on it the frame after it is told whole ([_told]).
-  void _layTheGround(_ShapeLaying ground) {
-    if (!ground.area.ready()) {
-      _askFrame();
-      return;
-    }
-    ground.layOnceTold(
-      (laid) => _told(_path, laid, of: _groundOf, goesOn: _askFrame),
-      unput: (laid) =>
-          _unput(_path, laid, of: _groundOf, drop: _dropTheStroke),
-    );
   }
 
   /// Takes [laying] one step on, and answers whether there is more to do —

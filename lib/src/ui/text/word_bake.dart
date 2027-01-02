@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show CustomPainter, RendererBinding;
-import 'package:flutter/scheduler.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuWord;
 
 import '../../core/bake_once_lru.dart';
@@ -947,7 +946,7 @@ final class BakedWords {
     // landing would wake a painter again in this process. No test ends
     // there — both mutants lived (11-20).
     _toWake.clear();
-    _wakeScheduled = false;
+    _wake = LookOnce();
     _baking.clear();
     // What a screen that stood again counts ([bakedAgain]) is of the bakes
     // let go here: a test that ends leaves the next none to be counted
@@ -976,7 +975,7 @@ final class BakedWords {
 
   /// The waiters the next frame wakes: those whose word's bake finished.
   final Set<WordBakeWaiter> _toWake = {};
-  bool _wakeScheduled = false;
+  LookOnce _wake = LookOnce();
 
   /// How many frames have woken waiters or followed a landing — what a test
   /// waits on.
@@ -1117,30 +1116,19 @@ final class BakedWords {
 
   /// Wakes [_toWake] in one frame — as many bakes as finish before it.
   ///
-  /// 🚨THE FRAME IS ASKED FOR ONLY TO LOOK ([askOnlyToLook]): what it draws
+  /// 🚨THE FRAME IS ASKED FOR ONLY TO LOOK ([LookOnce]): what it draws
   /// is what the waiters it wakes paint again, and a bake nobody waited for
   /// paints nothing. Asked for to draw, every landing drew a frame, and a
   /// playing cut drew them between its film frames (card
   /// playback-draws-frames-the-film-did-not-change-in, 10-24).
-  void _wakeNextFrame() {
-    if (_wakeScheduled) {
-      return;
+  void _wakeNextFrame() => _wake.ask((_) {
+    _landingFrames += 1;
+    final woken = List.of(_toWake);
+    _toWake.clear();
+    for (final waiter in woken) {
+      waiter.wordBakeLanded();
     }
-    _wakeScheduled = true;
-    askOnlyToLook(() {
-      SchedulerBinding.instance
-        ..scheduleFrameCallback((_) {
-          _wakeScheduled = false;
-          _landingFrames += 1;
-          final woken = List.of(_toWake);
-          _toWake.clear();
-          for (final waiter in woken) {
-            waiter.wordBakeLanded();
-          }
-        })
-        ..scheduleFrame();
-    });
-  }
+  });
 
   /// [coverage] as white ink on clear, premultiplied — tinted where it is
   /// drawn.

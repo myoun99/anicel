@@ -90,24 +90,13 @@ class _BrushEditOverlay {
 
   /// The stroke's next step asked for at the next frame's start
   /// ([stepPendingOverlayDabs]) — a frame drawn for the step it lays
-  /// ([askOnlyToLook]), and not where the step is held or its dabs went
+  /// ([LookOnce]), and not where the step is held or its dabs went
   /// with a steadied line's.
-  void _stepAtTheNextFrame() {
-    if (_state._overlayFlushScheduled) {
-      return;
-    }
-    _state._overlayFlushScheduled = true;
-    askOnlyToLook(
-      () => SchedulerBinding.instance.scheduleFrameCallback((_) {
-        _state._overlayFlushScheduled = false;
-        if (_state.mounted) {
-          stepPendingOverlayDabs();
-        } else {
-          letGoOfWhatWaits();
-        }
-      }),
-    );
-  }
+  void _stepAtTheNextFrame() => _nextFrame.ask(
+    (_) => _state.mounted ? stepPendingOverlayDabs() : letGoOfWhatWaits(),
+  );
+
+  final LookOnce _nextFrame = LookOnce();
 
   /// The dabs queued since the stroke's last step, laid as its next — or,
   /// while a frame of the canvas's pictures is being drawn, held, and laid

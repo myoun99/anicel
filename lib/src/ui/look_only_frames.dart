@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// 🚨A FRAME THAT WAS ASKED FOR ONLY TO LOOK IS NOT DRAWN (유저 2026-10-08:
@@ -134,5 +135,37 @@ void askOnlyToLook(VoidCallback asks) {
     binding.askingOnlyToLook(asks);
   } else {
     asks();
+  }
+}
+
+/// Runs one job at the next frame's start — once, however many times it is
+/// asked before that frame — in a frame asked for only to look
+/// ([askOnlyToLook]). Asked by the job itself, it runs again at the frame
+/// after.
+///
+/// 🚨Written once. Four wrote it out by 2027-01-02: a stroke's step
+/// (`_BrushEditOverlay`), a steadied line taken on (`_BrushEditStroke`), a
+/// dragged shape's next share (`_BrushEditShapeShow`) and the words' waiters
+/// woken (`BakedWords`). Each keeps one of its own: 「once」 is per job.
+///
+/// ⛔Not `AfterFrameOnce`: that runs when a frame is over, and has it drawn.
+final class LookOnce {
+  bool _asked = false;
+
+  /// Whether a job waits for the next frame.
+  bool get asked => _asked;
+
+  void ask(FrameCallback job) {
+    if (_asked) {
+      return;
+    }
+    _asked = true;
+    askOnlyToLook(
+      () => SchedulerBinding.instance.scheduleFrameCallback((at) {
+        // Let go of before the job: what it asks for again is the next's.
+        _asked = false;
+        job(at);
+      }),
+    );
   }
 }

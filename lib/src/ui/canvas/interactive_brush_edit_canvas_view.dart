@@ -24,7 +24,7 @@ import '../debug/input_inspector.dart';
 import '../debug/pen_into_the_line.dart';
 import '../debug/stroke_steps.dart';
 import '../brush/brush_tool_state.dart' show CanvasTool;
-import '../look_only_frames.dart' show askOnlyToLook;
+import '../look_only_frames.dart' show LookOnce;
 import '../shortcuts/tool_modifier.dart';
 import '../shortcuts/tool_modifier_held.dart';
 import '../../models/app_input_settings.dart';
@@ -582,7 +582,6 @@ class _InteractiveBrushEditCanvasViewState
   /// lays its whole line again at the pen-up, a queue a point, and that
   /// held this thread 72 ms on the main PC and 144 on the Surface Pro 11.
   final List<BrushDab> _pendingOverlayDabs = <BrushDab>[];
-  bool _overlayFlushScheduled = false;
 
   /// The canvas's pictures, going up together: what a stroke's step waits
   /// for while one is being drawn ([_heldForTheFramesDrawn]) — none where

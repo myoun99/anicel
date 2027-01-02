@@ -354,7 +354,7 @@ class _BrushEditStroke {
   }
 
   /// The app's next frame is asked for, to take the line on.
-  bool _steadyingFrameAsked = false;
+  final LookOnce _steadyingFrame = LookOnce();
 
   /// The screen's beats that take the line on in the frames' place — null
   /// while none do.
@@ -375,7 +375,7 @@ class _BrushEditStroke {
   /// a cut of 63 rows on a busy machine), and the line 2.0 ± 0.5 ms further
   /// behind the pen for the thread they took.
   ///
-  /// 🚨★★NOR IS ONE DRAWN WHERE THE LINE STOOD ([askOnlyToLook]): what the
+  /// 🚨★★NOR IS ONE DRAWN WHERE THE LINE STOOD ([LookOnce]): what the
   /// look moves is drawn in its own frame. 🔬검증/서피스 2026-12-28, filmed
   /// (card a-pen-down-before-the-canvas-rests-waits-for-the-apps-frame): a
   /// pen down before its canvas lay beneath the window had a frame drawn at
@@ -387,7 +387,7 @@ class _BrushEditStroke {
   /// line stands where the last painted one was taken, and the pen has gone
   /// on since — it closes on those as they are painted, by their own times.
   void _keepSteadying([Duration at = Duration.zero]) {
-    if (_steadyingFrameAsked ||
+    if (_steadyingFrame.asked ||
         _state._opening.holdsAny ||
         _steadyingBeats != null ||
         (_state._stabilizer?.settled ?? true)) {
@@ -402,17 +402,13 @@ class _BrushEditStroke {
       );
       return;
     }
-    _steadyingFrameAsked = true;
-    askOnlyToLook(
-      () => SchedulerBinding.instance.scheduleFrameCallback((frameAt) {
-        _steadyingFrameAsked = false;
-        if (_takeTheLineOn(frameAt)) {
-          // On screen THIS frame, in the one step the frame lays.
-          _state._overlay.stepPendingOverlayDabs();
-        }
-        _keepSteadying(frameAt);
-      }),
-    );
+    _steadyingFrame.ask((frameAt) {
+      if (_takeTheLineOn(frameAt)) {
+        // On screen THIS frame, in the one step the frame lays.
+        _state._overlay.stepPendingOverlayDabs();
+      }
+      _keepSteadying(frameAt);
+    });
   }
 
   /// How long the screen shows one picture, in the whole milliseconds a
