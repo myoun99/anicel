@@ -1286,6 +1286,106 @@ void main() {
         expect(celOf(tester, window).texts, isEmpty);
       });
 
+      // 🗣️유저 2027-01-02 (sheets-ink-takes-the-canvas-tools-Q10): 「지금대로
+      // — 칸의 테두리에서 잘린다」. ⛔Not the stroke's law, which goes on into
+      // the next box (F-756). A page of the timesheet is one box.
+      if (sheet.keyPrefix != 'timesheet') {
+        testWidgets('🎯a text typed past the box it is set in is cut at its '
+            'edge: no other box holds any of it, nor shows it', (tester) async {
+          final tool = holding(CanvasTool.text);
+          final (session, _) = await (sheet.keyPrefix == 'conte'
+              ? pumpConte(tester, tool, [
+                  for (final cut in ['38', '39'])
+                    conteCut(cut, [conteRow(cut)]),
+                ], active: '38')
+              : sheet.pump(tester, tool));
+          final windows = sheetPhotoEntrance(tester).windows();
+          SheetWindow? boxAt(Offset at) =>
+              switch (sheetInkOwnerAt(windows, at)) {
+                final box? when box.refusal == null => box,
+                _ => null,
+              };
+          // Just inside a box, and the box beside it on the right or below.
+          final (:at, :box, :beside) = [
+            for (final box in windows.whereType<SheetInkWindow>())
+              for (final along in const [0.5, 0.2, 0.8])
+                for (final (edge, out) in [
+                  (
+                    box.documentRect.topRight +
+                        Offset(0, box.documentRect.height * along),
+                    const Offset(1, 0),
+                  ),
+                  (
+                    box.documentRect.bottomLeft +
+                        Offset(box.documentRect.width * along, 0),
+                    const Offset(0, 1),
+                  ),
+                ])
+                  if (boxAt(edge - out * 6)?.id == box.id)
+                    if (boxAt(edge + out * 8) case final beside?
+                        when beside.id != box.id)
+                      (at: edge - out * 6, box: box, beside: beside),
+          ].first;
+          await tester.tapAt(sheetPaperOnScreen(tester, at));
+          await pumpFrames(tester);
+          await type(tester, 'ABCDEFGH\nABCDEFGH\nABCDEFGH');
+          words.confirm();
+          await pumpFrames(tester);
+
+          final cel = celOf(tester, box);
+          final letters = cel.copyWith(
+            tiles: cel.texts.single.plate,
+            texts: const [],
+          );
+          bool lettered(Offset paper) {
+            final pixel = box.placement.pixelOf(paper);
+            final rgba = surfaceRgbaInPlace(
+              letters,
+              pixel.dx.floor(),
+              pixel.dy.floor(),
+            );
+            return (rgba ?? 0) & 0xFF == 0xFF;
+          }
+
+          Offset aLetterIn(SheetWindow window) {
+            final rect = window.documentRect;
+            return [
+              for (var y = rect.top + 2; y < rect.bottom - 2; y += 0.5)
+                for (var x = rect.left + 2; x < rect.right - 2; x += 0.5)
+                  Offset(x, y),
+            ].firstWhere(
+              (at) => lettered(at) && boxAt(at)?.id == window.id,
+            );
+          }
+
+          final inside = aLetterIn(box);
+          final past = aLetterIn(beside);
+          for (final other in windows) {
+            if (other.id != box.id) {
+              final held = celOf(tester, other);
+              expect(held.texts, isEmpty, reason: other.id);
+              expect(held.showsSomething, isFalse, reason: other.id);
+            }
+          }
+
+          await take(tester, tool, CanvasTool.eyedropper);
+          Future<Set<int>> shownAt(Offset paper) async {
+            taken.clear();
+            await tester.tapAt(sheetPaperOnScreen(tester, paper));
+            await settleAsync(tester, () => taken.isNotEmpty);
+            await frames(tester);
+            return taken.toSet();
+          }
+
+          final withIt = (await shownAt(inside), await shownAt(past));
+          session.undo();
+          await frames(tester);
+          final without = (await shownAt(inside), await shownAt(past));
+          expect(withIt.$1, isNot(without.$1), reason: '⛔liveness');
+          expect(withIt.$2, without.$2);
+        });
+      }
+
       // A letter is ink (R9-rest, 유저 2026-10-06: 「셀의 그림이랑 정확히
       // 동일」), for what reads a sheet as for what reads the canvas.
       testWidgets('🎯a letter on the paper is what the eyedropper takes, in '
