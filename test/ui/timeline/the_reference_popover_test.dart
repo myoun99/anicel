@@ -21,8 +21,10 @@ import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/movie_cel.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/services/commands/update_layer_timeline_command.dart';
 import 'package:anicel/src/services/import/media_import_planner.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -410,6 +412,47 @@ void main() {
     expect(buttonLabel(tester), 'Rasterize Reference · 20 cels');
   });
 
+  /// The movie's cut linked beside itself, stood on: a cut new to the
+  /// group, which shows none of its cels yet.
+  Layer linkedBeside(EditorSessionManager s) {
+    s.cutVerbs.createLinkedCutFromActiveCut();
+    return s.requireActiveCut.layers.firstWhere(isMovieReference);
+  }
+
+  // ↩️It counted the blocks of the cut stood on: none in a linked cut that
+  // shows the row nowhere yet, and the press made every picture its twin
+  // shows (2027-01-02, 검증/서피스).
+  testWidgets('🎯…wherever it is pressed: in a linked cut that shows none of '
+      'them, as in the one that shows them all', (tester) async {
+    final (s, movie) = await movieSession(tester);
+    final twin = linkedBeside(s);
+    expect(twin.id, isNot(movie), reason: '⛔전제');
+    expect(twin.timeline, isEmpty, reason: '⛔전제');
+    await openOn(tester, s, twin.id);
+
+    expect(buttonLabel(tester), 'Rasterize Reference · 20 cels');
+  });
+
+  testWidgets('🎯…and a picture both cuts show, or two blocks of one, is one '
+      'cel', (tester) async {
+    final (s, _) = await movieSession(tester);
+    final twin = linkedBeside(s);
+    final cel = twin.frames.single.id;
+    UpdateLayerTimelineCommand(
+      repository: s.repository,
+      before: twin,
+      after: twin.copyWith(
+        timeline: {
+          0: TimelineExposure.drawing(cel, length: 6),
+          10: TimelineExposure.drawing(cel, length: 8),
+        },
+      ),
+    ).execute();
+    await openOn(tester, s, twin.id);
+
+    expect(buttonLabel(tester), 'Rasterize Reference · 20 cels');
+  });
+
   /// A context under an app, for a verb that puts a window up.
   Future<BuildContext> hostedContext(WidgetTester tester) async {
     late BuildContext hosted;
@@ -565,8 +608,10 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a still its fx MOVES counts what its bake leaves: a cel a '
-      'position of its block, as a movie\'s', (tester) async {
+  // ↩️A cel a position of its block, the ones after the last key with them:
+  // the press made thirteen, as the test under this one has it.
+  testWidgets('a still its fx MOVES counts what its bake leaves: a cel at '
+      'each place it stands', (tester) async {
     final (s, rows) = await sessionWith(tester, ['bg_street.png']);
     final street = rows['bg_street.png']!;
     sheared(
@@ -574,13 +619,10 @@ void main() {
       street,
       PropertyTrack<double>().withKey(0, 30).withKey(12, 60),
     );
-    final positions = drawingBlocks(
-      current(s, street).timeline,
-    ).fold(0, (sum, block) => sum + block.length);
     await openOn(tester, s, street);
 
     expect(current(s, street).frames, hasLength(1), reason: 'the premise');
-    expect(buttonLabel(tester), 'Rasterize Reference · $positions cels');
+    expect(buttonLabel(tester), 'Rasterize Reference · 13 cels');
   });
 
   testWidgets('🎯a still its fx MOVES where its transform cannot carry it '

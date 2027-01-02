@@ -66,7 +66,7 @@ import '../../services/import/psd_expand_import.dart';
 import '../../services/import/image_frames.dart';
 import '../../services/import/raster_cel_import.dart';
 import '../../services/reference_move_carried.dart'
-    show ReferenceMoveCarried, ReferenceUse;
+    show ReferenceMoveCarried, ReferenceUse, ReferenceUseLetGo, celPosesOf;
 import '../../services/media/media_asset_uses.dart' show RowMediaUse;
 import '../../services/project_lookup.dart'
     show cutPositionOf, layerAnywhereOrNull;
@@ -2075,7 +2075,8 @@ class ProjectImportDoors {
     final bakes = <PlannedCelBake>[];
     final standing = <FrameId, TransformPose>{};
     final celAt = <Map<int, FrameId>>[];
-    for (final (:use, track: _, :asShown) in way.uses) {
+    for (final letGo in way.uses) {
+      final use = letGo.use;
       final shows = <int, FrameId>{};
       final file = use.layer.mediaReference?.assetPath;
       for (final block in drawingBlocks(use.layer.timeline)) {
@@ -2084,10 +2085,9 @@ class ProjectImportDoors {
           continue;
         }
         final (:shown, :plan) = _plannedBlock(
-          use,
+          letGo,
           block,
           info: opened[file]!.info,
-          asShown: asShown,
         );
         for (final MapEntry(key: position, value: exposure)
             in plan.layer.timeline.entries) {
@@ -2128,21 +2128,19 @@ class ProjectImportDoors {
     );
   }
 
-  /// What [use] shows at each position of its [block] — the picture of its
-  /// file there, the movie frame the sound's clock of [info] reads or a
-  /// still cel's own, standing where the reference fx it wears stands it
-  /// ([rowAsItWearsItsFile]) at that position where its cels take the
-  /// picture as it shows it ([asShown]), else where its file is laid, the
-  /// move its own transform's now — and the cels that makes: one wherever
-  /// the picture or the move changes (「중복 접기」, the fold the placement
-  /// window's bake uses).
+  /// What [letGo]'s use shows at each position of its [block] — the picture
+  /// of its file there, the movie frame the sound's clock of [info] reads or
+  /// a still cel's own, standing where its cel takes it ([celPosesOf]) — and
+  /// the cels that makes: one wherever the picture or the move changes
+  /// (「중복 접기」, the fold the placement window's bake uses).
   _PlannedBlock _plannedBlock(
-    ReferenceUse use,
+    ReferenceUseLetGo letGo,
     TimelineDrawingBlock block, {
     required QaVideoInfo? info,
-    required bool asShown,
   }) {
+    final use = letGo.use;
     final reference = rowAsItWearsItsFile(use.cut, use.layer).mediaReference!;
+    final poseAt = celPosesOf(letGo);
     final clock = info == null ? null : _movieClock(info);
     final still = use.layer.frameById(block.frameId)?.filePicture;
     final shown = [
@@ -2155,9 +2153,7 @@ class ProjectImportDoors {
             ),
             null => still!,
           },
-          pose: asShown
-              ? reference.poseAt(block.startIndex + position)
-              : reference.laid,
+          pose: poseAt(block.startIndex + position),
         ),
     ];
     return (

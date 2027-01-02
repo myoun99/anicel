@@ -11,6 +11,7 @@ import '../models/position_told_apart.dart' show positionToldApart;
 import '../models/property_track.dart';
 import '../models/property_track_cut.dart' show rowsSaidByKeys;
 import '../models/rows_of_numbers.dart' show transformWithRowsOfNumbers;
+import '../models/timeline_coverage.dart' show drawingBlocks;
 import '../models/transform_track.dart';
 import 'cut_frame_composite_plan.dart'
     show
@@ -225,6 +226,36 @@ final class ReferenceMoveCarried {
   /// Whether a cel takes a picture where a use shows it — the rasterize
   /// that bakes.
   bool get bakes => uses.any((use) => use.asShown);
+
+  /// How many cels the uses' make where each picture is one of its own
+  /// ([framed]): a cel at each place a use stands it, a movie's at each
+  /// position of its block besides — one that two blocks or two uses show
+  /// alike once, the bank being one. ⚠️A movie slower than the project shows
+  /// a frame of it for several positions, and makes fewer: only its file
+  /// says.
+  int get picturesShown => {
+    for (final letGo in uses)
+      if (letGo.use.layer case final layer when layer.mediaReference != null)
+        for (final poseAt in [celPosesOf(letGo)])
+          for (final block in drawingBlocks(layer.timeline))
+            for (var at = 0; at < block.length; at += 1)
+              (
+                file: layer.mediaReference!.assetPath,
+                cel: block.frameId,
+                position: isMovieReference(layer) ? at : 0,
+                pose: poseAt(block.startIndex + at),
+              ),
+  }.length;
+}
+
+/// Where a cel made of what [letGo]'s use shows at a frame stands its
+/// picture: where the reference fx the row wears stands the file there
+/// ([rowAsItWearsItsFile]), or — the move its own transform's now — where
+/// the file is laid.
+TransformPose Function(int frame) celPosesOf(ReferenceUseLetGo letGo) {
+  final (:use, track: _, :asShown) = letGo;
+  final reference = rowAsItWearsItsFile(use.cut, use.layer).mediaReference!;
+  return asShown ? reference.poseAt : (_) => reference.laid;
 }
 
 /// How one use lets go ([ReferenceMoveCarried]): the transform [track] it

@@ -8,7 +8,6 @@ import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
-import '../../models/timeline_coverage.dart' show drawingBlocks;
 import '../../services/editing/fx_bake_plan.dart' show ReferenceRidersTaking;
 import '../../services/reference_move_carried.dart' show ReferenceMoveCarried;
 import '../dialogs/app_confirm_dialog.dart'
@@ -27,26 +26,28 @@ import 'merge_layer_rows.dart' show layBakedPictures;
 /// How many cels rasterizing [targets] would leave behind — the number the
 /// popover's button says before it spends that long (유저 2026-09-11:
 /// 「래스터라이즈 · N장」). A row whose cels are made a position apiece leaves
-/// one for each position of its blocks: a movie, whose one held cel stands
+/// one for each picture its uses show, in whichever cut it is pressed
+/// ([ReferenceMoveCarried.picturesShown]): a movie, whose one held cel stands
 /// for all of them (30 seconds at 24 fps is 720), and a still its fx move
 /// or its uses show apart ([ReferenceMoveCarried.framed]). Any other row
 /// leaves the cels it holds, which take the picture in place.
+///
+/// ↩️It counted the blocks of the cut it was pressed in: none in a linked cut
+/// that shows the row nowhere yet, and the press made every picture the other
+/// shows (2027-01-02).
 int rasterizeCelCount(EditorSessionManager session, List<Layer> targets) {
   final cutId = session.activeCutOrNull?.id;
   var cels = 0;
   for (final layer in targets) {
-    final framed =
-        cutId != null &&
-        session.cutCommandCoordinator
-            .referenceLetGoOf(cutId: cutId, layerId: layer.id)
-            .framed;
-    if (!framed) {
-      cels += layer.frames.length;
-      continue;
-    }
-    for (final block in drawingBlocks(layer.timeline)) {
-      cels += block.length;
-    }
+    final way = cutId == null
+        ? null
+        : session.cutCommandCoordinator.referenceCarriedOf(
+            cutId: cutId,
+            layerId: layer.id,
+          );
+    cels += way != null && way.framed
+        ? way.picturesShown
+        : layer.frames.length;
   }
   return cels;
 }
