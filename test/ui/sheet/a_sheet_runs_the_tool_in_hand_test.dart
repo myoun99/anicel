@@ -2738,6 +2738,35 @@ void main() {
       expect(await pickedOn(2), {0xFF0000FF});
     });
 
+    testWidgets('🎯a box of the fill\'s own shape is taken by the box it was '
+        'pressed in, drawn back over one that takes no pen', (tester) async {
+      makingBlocks(false);
+      final tool = holding(CanvasTool.fillShape);
+      tool.value = tool.value.copyWith(fillShape: CanvasShapeKind.rect);
+      final (session, _) = await pumpConte(tester, tool, [
+        blockless('38'),
+        conteCut('39', [conteRow('39')]),
+      ], active: '39');
+      final refusing = onTheRefusingBand(tester);
+      final slot = pictureOf(tester, '39').slot;
+      final at = Offset(refusing.dx + 20, slot.center.dy);
+      final pressed =
+          sheetInkOwnerAt(sheetPhotoEntrance(tester).windows(), at)!
+              as SheetInkWindow;
+      expect(pressed.refusal, isNull, reason: '⛔premise');
+      expect(refusing.dy, lessThan(at.dy), reason: '⛔premise');
+      final steps = session.historyManager.undoCount;
+
+      await drag(tester, at, refusing);
+      await landed(tester, session, steps);
+
+      expect(
+        inkUnder(tester, pressed, at - const Offset(10, 10)),
+        isTrue,
+      );
+      expect(session.historyManager.undoCount, steps + 1);
+    });
+
     testWidgets('🎯a flood of 「현재 레이어」 in a picture is stopped by the lines '
         'of its own row, whatever row is stood on', (tester) async {
       final tool = holding(CanvasTool.fill);
