@@ -220,6 +220,38 @@ void main() {
     return (s: s, synced: synced);
   }
 
+  // ↩️A cut that had the folder by copy, and not by the structure, kept it —
+  // out of the conte's group, filing nothing (2027-01-02, 1.0.1 too).
+  test('🎯a folder of the conte taken apart in one cut goes from every cut of '
+      'the track, and comes back to each with the undo', () {
+    final s = EditorSessionManager(initialProject: conteTrackProject());
+    addTearDown(s.dispose);
+    attachTo(s, first);
+    s.selectLayer(conteOf(s.requireActiveCut).last.id);
+    final folder = groupTheActiveAttachIntoAFolder(s);
+    copy(s, first);
+    StoryboardToolbarPanelContext(s).pasteIndependentFrame();
+    final filed = filedOf(s);
+    expect(
+      [
+        for (final cut in cutsOf(s, 0).take(2))
+          cut.layers.where((row) => row.kind.groupsLayers).length,
+      ],
+      [1, 1],
+      reason: '⛔전제: each has one of its own',
+    );
+
+    standIn(s, first);
+    s.folders.dissolveFolder(folder);
+
+    for (final cut in cutsOf(s, 0)) {
+      expect(cut.layers.where((row) => row.kind.groupsLayers), isEmpty);
+    }
+    expect(conteOf(cutsOf(s, 0)[1]), hasLength(2));
+    s.undo();
+    expect(filedOf(s), filed);
+  });
+
   // ↩️Next to the conte in the cut it was added in, and past the conte's rows
   // in the one whose conte is in a folder: the structure read two rows of it,
   // and gave each cut the other's (2027-01-02, 1.0.1 too).

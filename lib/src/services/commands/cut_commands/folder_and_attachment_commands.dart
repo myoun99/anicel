@@ -17,7 +17,8 @@ class _FolderAndAttachmentCommands {
   final CutCommandCoordinator _coordinator;
 
   /// 폴더 해산: releases members to the parent and removes the folder row
-  /// (layers stay). Mirrors into 겸용 cuts.
+  /// (layers stay), in every cut the folder stands in
+  /// ([deleteMirrorTargets]).
   ///
   /// An empty folder let out of one that files an attach group's rows rides
   /// the group's base itself (F-139): it stands among them still. ↩️It was of
@@ -26,7 +27,7 @@ class _FolderAndAttachmentCommands {
   void dissolveFolder({required CutId cutId, required LayerId folderId}) {
     final before = _coordinator.repository.requireProject();
     final cuts = {
-      for (final self in selvesInEveryCut(
+      for (final self in deleteMirrorTargets(
         before,
         cutId: cutId,
         layerId: folderId,

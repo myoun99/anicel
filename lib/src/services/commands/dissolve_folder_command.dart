@@ -2,7 +2,7 @@ import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
-import 'link_mirror.dart' show selvesInEveryCut;
+import 'link_mirror.dart' show deleteMirrorTargets;
 import 'link_registry_snapshot_command.dart';
 import '../project_lookup.dart';
 
@@ -10,9 +10,9 @@ import '../project_lookup.dart';
 /// and nested folders alike) to its parent. The members themselves stay
 /// where they are in the stack — but a direction or camera row let out of
 /// a drawing folder stands in its own section, over the pictures (F-596).
-/// Mirrors over 겸용 cuts as a delete does ([selvesInEveryCut]) — another use
-/// of the folder in one cut is not it — and one undo restores the rows,
-/// their memberships and the group.
+/// It goes from every cut a delete of its row takes it from
+/// ([deleteMirrorTargets]) — another use of the folder in one cut is not it —
+/// and one undo restores the rows, their memberships and the group.
 ///
 /// The folder's own COMPOSITING state goes with it — its blend, its
 /// opacity and (R6) its effect chain all belonged to a buffer that no
@@ -47,7 +47,7 @@ class DissolveFolderCommand extends LinkRegistrySnapshotCommand {
     final project = repository.requireProject();
     snapshotRegistry(project);
     // Every counterpart folder row, resolved BEFORE anything moves.
-    final targets = selvesInEveryCut(
+    final targets = deleteMirrorTargets(
       project,
       cutId: cutId,
       layerId: folderId,
