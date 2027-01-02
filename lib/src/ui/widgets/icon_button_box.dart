@@ -588,8 +588,9 @@ class FaceGround extends InheritedWidget {
   /// row stood on, which is nearly its colour, it could not be told.
   static Color lineIn(BuildContext context, Color line) {
     final ground = of(context);
-    if (ground == null) return line;
     final surface = AppColors.surface;
+    // ⛔On its own ground the line is itself: the sum below misses by a bit.
+    if (ground == null || ground == surface) return line;
     double on(double line, double ground, double surface) =>
         (line + ground - surface).clamp(0.0, 1.0);
     return line.withValues(
