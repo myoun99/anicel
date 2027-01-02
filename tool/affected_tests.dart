@@ -540,6 +540,16 @@ Future<void> main(List<String> args) async {
     stderr.writeln('--concurrency takes a whole number of suites, 1 or more.');
     exit(2);
   }
+  final noBase = baseRefusal(
+    _flagValue(args, '--base'),
+    isACommit: (name) =>
+        _gitLines(['rev-parse', '--verify', '--quiet', '$name^{commit}'])
+            .isNotEmpty,
+  );
+  if (noBase != null) {
+    stderr.writeln('$noBase.');
+    exit(2);
+  }
   final useCache = !args.contains('--no-cache');
   final twinAsked = _flagValue(args, '--twin');
   final turn = lineFor(args);
@@ -1079,6 +1089,18 @@ bool _carries(String sha) =>
     Process.runSync('git', ['merge-base', '--is-ancestor', sha, 'HEAD'])
         .exitCode ==
     0;
+
+/// Why nothing is compared with the base [asked] for by name, or null.
+///
+/// ↩️A base that had landed and was gone read as 「nothing has changed」, and
+/// the run ended 0: a lane was called green with none of its tests asked
+/// (2027-01-03, and its land went down on one of them).
+String? baseRefusal(
+  String? asked, {
+  required bool Function(String name) isACommit,
+}) => asked == null || isACommit(asked)
+    ? null
+    : '--base $asked: no such commit here, so nothing is compared with it';
 
 Set<String> _changedFiles(String base) {
   final merged = <String>{};

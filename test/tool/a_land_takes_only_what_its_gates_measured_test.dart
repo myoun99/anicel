@@ -58,10 +58,11 @@ void main() {
       expect(all, contains(r'resolve_offline "$p" 3'));
       expect(
         all,
-        allOf(
-          contains(r'(cd "$p" && step analyze analyzed_to_a_word)'),
-          contains('\n  said="\$(flutter analyze --no-pub 2>&1)"; rc=\$?\n'),
-        ),
+        contains(r'(cd "$p" && step analyze analyzed_to_a_word)'),
+      );
+      expect(
+        codeOf('analyzed_to_a_word').join('\n'),
+        contains(r'said="$(flutter analyze --no-pub 2>&1)"; rc=$?'),
       );
       // ↩️By `flutter test` itself till 2027-01-01: it knew no green, and a
       // tree its owner had just run green was run again (관제).

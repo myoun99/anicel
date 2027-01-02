@@ -29,4 +29,13 @@ void main() {
     expect(said({'work/mine': 'a'}), isNull, reason: 'its own, further back');
     expect(said({'work/theirs': 'end'}, branch: ''), isNull);
   });
+
+  test('🚨a base asked for by name that is no commit here is refused — not '
+      'read as one nothing has changed since', () {
+    String? said(String? asked) =>
+        baseRefusal(asked, isACommit: (name) => name == 'master');
+    expect(said('work/landed-and-gone'), contains('work/landed-and-gone'));
+    expect(said('master'), isNull);
+    expect(said(null), isNull, reason: 'none was asked for');
+  });
 }
