@@ -324,18 +324,26 @@ class _BrushEditShapeShow implements ShapeShow {
     null => true,
   };
 
+  /// The next frame's share laid at its start, as a stroke's step is
+  /// ([_BrushEditOverlay._stepAtTheNextFrame]): a frame drawn for what it
+  /// puts up, and not for the laying ([askOnlyToLook]).
+  ///
+  /// 🔬F-783 (검증/서피스 2027-01-02, Surface, a box dragged): of the 12 ms a
+  /// picture took of the GPU, the canvas's own was 2.8 — the rest was the
+  /// app's window, drawn again. ↩️Each laying asked for a frame to be drawn.
   void _askFrame() {
     if (_frameAsked) {
       return;
     }
     _frameAsked = true;
-    SchedulerBinding.instance.scheduleFrameCallback((_) {
-      _frameAsked = false;
-      if (_state.mounted && !_state._heldForTheFramesDrawn(_askFrame)) {
-        _layAFrame();
-      }
-    });
-    SchedulerBinding.instance.ensureVisualUpdate();
+    askOnlyToLook(
+      () => SchedulerBinding.instance.scheduleFrameCallback((_) {
+        _frameAsked = false;
+        if (_state.mounted && !_state._heldForTheFramesDrawn(_askFrame)) {
+          _layAFrame();
+        }
+      }),
+    );
   }
 
   void _layAFrame() {
