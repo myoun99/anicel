@@ -997,6 +997,8 @@ void main() {
         penOn([shifts]),
       ];
       final standing = await come(tester, _Landings(), nodes);
+      // Held past the case, what comes after it waits for it for good.
+      addTearDown(() => ends.last.isCompleted ? null : ends.last.complete());
       expect(runner.lastTold?.isAhead ?? false, isFalse, reason: 'for it');
       await tester.pump(const Duration(milliseconds: 101));
       await _turnsFor(tester, const Duration(milliseconds: 40));
@@ -1065,6 +1067,8 @@ void main() {
           ]),
         ];
         final standing = await come(tester, _Landings(), nodes);
+        // Held past the case, what comes after it waits for it for good.
+        addTearDown(() => ends.last.isCompleted ? null : ends.last.complete());
         expect(runs, 1, reason: '⛔premise');
         await tester.pump(const Duration(milliseconds: 101));
         await _turnsFor(tester, const Duration(milliseconds: 40));
