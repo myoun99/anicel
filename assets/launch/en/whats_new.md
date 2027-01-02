@@ -36,12 +36,24 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **The buttons under a selection stay with every tool** — They used to show only with the "Select" tool. Now they stay when you change to the brush or the eraser, so you can deselect or invert the selection without changing tools again. With the "Transform" tool, its own buttons take their place.
   ![After changing to the brush](selection-pill.png)
 
+## Layers inside a cel and the "Layers" panel
+
+- **One cel can hold several layers** — This is there only for when you want it. If you do not use it, nothing changes from before. Turn on the "Layers" panel in "Settings" › "Panels", press the panel's ＋ and choose "Add inner layer", and the current cel gets a layer of its own. You can draw lines and colors apart, change their order, and merge a layer with the one below. Opacity, blend mode and clipping are set for each layer, and layers can go into folders too. On the timeline, the cel looks like a single picture as before.
+- **The "Layers" panel shows the layers alone** — Turn it on in "Settings" › "Panels". It is off to begin with. The current cel unfolds under its layer, and the inner layers under the cel; press an inner layer and you draw on it. You can also unfold every cel, and choose the size of the pictures and the order.
+- **Inner layers are handled like the layers of the timeline** — Drag to select several, then move, duplicate or delete them together. Drag up or down over the eye buttons and every layer you pass changes at once. Drop them on another cel and they move to that cel. Each can have a layer color of its own, too.
+- **Move between inner layers with keys and fingers** — Shift+↑ · Shift+↓ (or Shift+W · Shift+S) go to the inner layer above or below. They do not leave the cel. With touch, put down one more finger while you flip, and slide up or down.
+- **Deleting a cel in the "Layers" panel deletes every block of the cut that shows it** — When you delete a block on the timeline, only that block goes, as before.
+- **Keep a cel's set of layers as a preset** — Store the layer names and folders of the current cel in "Inner layer presets", and you can make them in another cel in one go. Layers that are already there are not made twice.
+- **The layers inside a cel go into PSDs as separate layers, too** — This is for when you export cels that have inner layers as PSD from "Cels · Timesheet".
+- **Choose how the layers inside cels come in when you open a .clip** — Under "Layers inside cels" in the "Open CLIP STUDIO file" window, choose "Attach rows" or "Inner layers". At first "Attach rows" is chosen, which is how it has worked until now; after that, your last choice is.
+- When you open a file with inner layers in an earlier version of Anicel, the inner layers show as attached layers. Folders show taken apart, and if a folder had opacity, a blend mode or clipping set, the picture can look different. If you save in the earlier version, they stay turned into attached layers, so please open a copy there.
+
 ## New
 
 - **Glow** — Makes the bright parts of a picture shine and spread into what is around them. Add "Glow" from the "Effects" menu › "Video" › "Stylize". Set how bright a part has to be to shine ("Glow Threshold"), how far it spreads ("Glow Radius") and how strong it is ("Glow Intensity"), or tint it in two colors with "A & B Colors". When you export with the AE script, its values go into After Effects' Glow as they are. How it spreads may look a little different there.
   ![Before](glow-before.png)
   ![With "Glow"](glow.png)
-- **About 70 new effects** — "Minimax", "Simple Choker" and "Matte Choker" thicken or thin lines; "Linear Wipe", "Radial Wipe", "Iris Wipe", "Gradient Wipe" and "Venetian Blinds" wipe a picture away or in, little by little; and "Drop Shadow", "Radial Shadow", "Mosaic", "Emboss" and "Noise" are here too. "Sharpen" and "Unsharp Mask" make a picture crisper, and "Channel Blur", "Compound Blur" and "Median" soften it. "Gradient Ramp", "4-Color Gradient", "Checkerboard", "Grid" and "Circle" draw patterns, "Luma Key" keys by brightness, and "Unmult" lifts a picture off black or white. Correct colors with "Levels", "Exposure", "Color Balance", "Tritone", "Invert", "Black & White" and more, and bend the picture with "Corner Pin", "Bulge", "Ripple", "Wave Warp", "Polar Coordinates", "Optics Compensation", "Displacement Map" and more. "Fractal Noise" makes cloud-like patterns, "Turbulent Displace" stirs the picture along such a pattern, and "Roughen Edges" roughens its edges. "Beam" and "Ellipse" draw a beam of light and a ring, "Selective Color" corrects each family of colors on its own, "Solid Composite" lays one color behind the picture, and "Transform" moves, turns and skews it. The waves of "Ripple" and "Wave Warp" move without any keys. They are in the "Effects" menu › "Video", by category. When you export with the AE script, their values go as they are into the nearest After Effects effect. The app draws them its own way, so they may look a little different there.
+- **Nearly 80 new effects** — "Minimax", "Simple Choker" and "Matte Choker" thicken or thin lines; "Linear Wipe", "Radial Wipe", "Iris Wipe", "Gradient Wipe" and "Venetian Blinds" wipe a picture away or in, little by little; and "Drop Shadow", "Radial Shadow", "Mosaic", "Emboss" and "Noise" are here too. "Sharpen" and "Unsharp Mask" make a picture crisper, and "Channel Blur", "Compound Blur" and "Median" soften it. "Gradient Ramp", "4-Color Gradient", "Checkerboard", "Grid" and "Circle" draw patterns, "Luma Key" keys by brightness, and "Unmult" lifts a picture off black or white. Correct colors with "Levels", "Exposure", "Color Balance", "Tritone", "Invert", "Black & White" and more, and bend the picture with "Corner Pin", "Bulge", "Ripple", "Wave Warp", "Polar Coordinates", "Optics Compensation", "Displacement Map" and more. "Fractal Noise" makes cloud-like patterns, "Turbulent Displace" stirs the picture along such a pattern, and "Roughen Edges" roughens its edges. "Beam" and "Ellipse" draw a beam of light and a ring, "Selective Color" corrects each family of colors on its own, "Solid Composite" lays one color behind the picture, and "Transform" moves, turns and skews it. "Focus Lines", "Speed Lines" and "Halftone" draw the lines and dots of comics, "Warp" bends the picture into fifteen shapes, and "Mesh Warp" bends it as you drag the points of a mesh. "Curves" and "Gradient Map" correct colors, "Vignette" darkens the surroundings, and "Cell Pattern" makes patterns like bubbles or crystals. The waves of "Ripple" and "Wave Warp" move without any keys. They are in the "Effects" menu › "Video", by category. When you export with the AE script, their values go as they are into the nearest After Effects effect. The app draws them its own way, so they may look a little different there.
   ![Before](effect-none.png)
   ![Minimax](effect-minimax.png)
   ![Drop Shadow](effect-drop-shadow.png)
@@ -56,17 +68,44 @@ We heard that it was a bother that the buttons under a selection showed only wit
   ![The three lines at the top right](burn-in.png)
 - **Send what you export straight to another app (iPhone, iPad, Android)** — When an export is done, press "Share" beside "Export" to hand the movie or the pictures to another app. Several pictures all go together.
 - **FX plugins can draw with floats** — Until now a plugin could only work in integers. Now it can use floats and still draw the same picture on every device. A plugin that does little but floats is slower for it. This is for plugins made with the new SDK.
+- **Take the files in Media back out** — Select a file in "Media" and press "Export" to take it out "As it is" or as WAV. Select several and they all go into one folder.
+- **Handle the files selected in "Media" all at once** — Select several and press "Place", "Refresh from file", "Keep inside the project file", "New folder" or "Delete media", and it applies to all of them. The Delete key deletes them too.
+- **Put your company's logo on the timesheet** — Add the logo picture to "Media", choose it under "Company logo" in "Work settings", then turn on "Logo" in the "Sheet format" window, and it is printed on every page.
+- **Flipping has a new look** — Keep your finger down for a moment and a cross appears around the current cel, with the cels running left and right and the layers up and down. Once you start to slide, only the line in that direction stays.
+- **Keep your fingers down for a moment and the gesture is settled by how many there are** — Once it is settled, putting down another finger no longer turns it into a zoom. The wait is 0.4 seconds to begin with; change it or turn it off with "Finger rest time" in "Preferences" › "Input". When you slide right away, it works as before.
+- **Drag a whole panel button to the bottom** — All the panels in that one button go in as tabs at the bottom.
+- **The stopwatch's numbers grow with the panel** — Choose between seconds and frames, frames, or timecode.
+- **Go straight to the cut before or after** — There are now ▲▼ buttons to the right of the timeline's cut button.
+
+## Working with effects
+
+- **Adjust effects right on the canvas** — Select an effect's row and values such as radius, angle and color appear as marks on the canvas. Drag a mark and its value changes.
+- **Group effects into folders and name them** — You can also select several and move them, or turn them on and off, all at once.
+- **Add an effect to every selected layer** — Select several layers and add an effect, paste one or choose a preset, and it goes onto every layer that can take it. One undo takes them all back.
+- **Edit the pictures of all the selected layers at once** — Select several layers and edit colors, erase, paste or transform, and it applies to all their pictures on the current frame. It used to apply only to the one layer you were on.
+- **Choose how a value moves after its last key** — On a value's row, press the word after the last key and choose "Repeat", "Ping-pong", "Continue" or "Wiggle". With "Follow…" it follows the value of another row, and if you know your way around, you can write the expression yourself under "Show expression". Keep the movements you use often in "Motion presets".
+- **Bring effects in from elsewhere** — A copied effect also pastes as text into a messenger or a mail. Whoever gets it can copy that text and paste it into Anicel to have the same effect. Choose "Import from another project" and you bring in only the effects of a project, without opening it.
+- **Effect presets for pictures are included** — Choose "Transmitted light", "Diffusion", "Bokeh", "Evening", "Night", "Underwater", "Flashback", "Film", "Comic", "Focus lines" or "Remove white" under "Presets" in the "Effects" menu.
+- **"Bokeh" turns bright points into round lights** — Like the lamps of a street at night or the light between trees, each bright point in a dark picture becomes a round light out of focus. Set the size of the lights with "Blur Radius", a circle or anything from a triangle to a decagon with "Shape", and the color around their rim with "Edge Color".
+
+## Editing right on the conte sheet
+
+- **Add and move cuts and panels on the conte sheet** — The ＋ in the left margin adds a new cut between cuts, and the ＋ at the end of a cut adds a panel. Drag the handle beside a cut or a panel to move it. The ＋ and the handles are not printed.
+- **Press a cut's name, length or dialogue to edit it right there** — You used to have to go to that cut and edit it in another panel. The window for the dialogue also sets where a line starts and how long it is.
+- **Start right on the conte sheet, even in a cut with no storyboard layer** — Draw in the picture cell, write in the text or drop a photo, and the storyboard layer is made along with it. You used to be told only that there was no storyboard layer, and had to make one on the timeline first. If you leave without writing anything, none is made.
+- **The sheet moves along as you play** — When you play with the conte sheet or the timesheet zoomed in and the current place leaves the window, it is brought back into view. It used to move on only when the page changed.
+- **Press the cut's length on the timesheet to change it** — Press the length at the top of the timesheet, and the same window opens as on the timeline and the conte sheet.
 
 ## Faster
 
 - **Drawing on a layer with a blur is lighter** — Each move of the brush used to blur the layer's whole picture again. Now only the part the brush touches is blurred again. On a rotated layer, too, only the part the brush touches is drawn again.
-- **Drawing in a cut with many rows takes less work** — Every move of the brush used to look through all the rows of the cut several times over. Now the rows that have not changed are checked together, once.
+- **Drawing in a cut with many layers takes less work** — Every move of the brush used to look through all the layers of the cut several times over. Now the layers that have not changed are checked together, once.
 - **The line lags less with the brush-shaped cursor on (Windows)** — The cursor's outline used to be drawn along with the app's screen, so the line fell further behind the pen while other programs kept the machine busy. Now the outline moves on its own. This is for when "Cursor" is set to "Brush" in "Preferences" › "Display".
 - **Blurs are faster** — On a picture drawn on only part of the frame, "Gaussian Blur" and "Directional Blur" are drawn about two to three times as fast. "Directional Blur" is that much faster on a picture that fills the frame, too.
-- **Moving between cuts stalls less in works with a great many cuts** — The later in the work a cut stood, the longer the screen used to stall as you moved to it (Surface Pro 11, late in a work of 1,500 cuts: 0.11 to 0.16 s). Now the last cuts come up as promptly as the first.
+- **Moving between cuts stalls less in works with a great many cuts** — The later in the work a cut stood, the longer the screen used to stall as you chose it in the cut list (Surface Pro 11, late in a work of 1,500 cuts: 0.11 to 0.16 s). Now the last cuts come up as promptly as the first.
 - **Adding or deleting a layer stalls less in works with a great many cuts** — The stalls when you did so, or undid it, are down from 0.05 to 0.14 s to 0.01 to 0.04 s.
-- **The timeline stutters less as you scroll it sideways** — In a cut with many rows and frames, scrolling the timeline sideways used to be jerky. Less is now worked out again at each step, so it moves more smoothly than before.
-- **The Conte panel is lighter in works with many cuts** — With a great many cuts, the screen used to stall for a moment when you deleted cuts, undid that or zoomed. Now only the panels in sight are prepared, so it stalls less. The picture also stops less while the conte of a very long work plays.
+- **The timeline stutters less as you scroll it sideways** — In a cut with many layers and a long run of frames, scrolling the timeline sideways used to be jerky. Less is now worked out again at each step, so it moves more smoothly than before.
+- **The Conte panel is lighter in works with many cuts** — With a great many cuts, the screen used to stall for a moment when you deleted cuts, undid that or zoomed. Now only the panels in sight are prepared, so it stalls less.
 - **Dragging the end of a panel or a cut in the Conte panel follows your hand more smoothly**
 - **Numbered pictures import faster** — Each file used to be read twice. Now it is read once, and TGA files are decoded faster (Surface Pro 11, 83 TGA files of 15 MB each: 7 s to 2 s). PNG files come in about 1.2 to 1.8 times as fast, too.
 - **PSDs with many layers come in faster, on half the memory or less** — When a PSD was opened out into layers, every layer used to be unpacked at once and then cut one by one. Now layers are unpacked only as they are needed, and several are cut side by side. Exporting a PSD takes less memory too.
@@ -74,42 +113,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **The export window stalls the screen less** — The short stalls when you first opened the export window after starting the app, and when you pressed "Image", are shorter. The short freezes during an export while other programs keep the machine busy are reduced too.
 - **Movies export faster** — The export is about a tenth faster (Surface Pro 11), and the screen stutters less while it runs.
 - **Numbered PNGs export faster** — Several of a run are processed at once (Surface Pro 11, 24 pictures of 1920×1080 with large files: 5 to 6 s down to 1.2 to 1.6 s).
-
-## Brush response
-
-The smaller the number, the closer the line follows your pen. (1.0.1 → 1.0.2)
-
-**Surface Pro 11 (Windows · ○Hz)**
-
-- Blank paper: ○ → ○ms
-- A layer with a blur: ○ → ○ms
-- A cut with many layers: ○ → ○ms
-
-**Windows desktop (○Hz)**
-
-- Blank paper: ○ → ○ms
-- A layer with a blur: ○ → ○ms
-- A cut with many layers: ○ → ○ms
-
-**Galaxy Tab ○ (Android · ○Hz)**
-
-- Blank paper: ○ → ○ms
-- A layer with a blur: ○ → ○ms
-- A cut with many layers: ○ → ○ms
-
-**iPad ○ (○Hz)**
-
-- Blank paper: ○ → ○ms
-- A layer with a blur: ○ → ○ms
-- A cut with many layers: ○ → ○ms
-
-**Mac ○ (○Hz)**
-
-- Blank paper: ○ → ○ms
-- A layer with a blur: ○ → ○ms
-- A cut with many layers: ○ → ○ms
-
-On every device, the same line was drawn automatically and timed.
+- **Long lists open at once in works with a great many cuts** — With 1,500 cuts they used to stall for 0.24 to 0.3 s; that is gone (Surface Pro 11).
 
 ## Improved
 
@@ -119,17 +123,11 @@ On every device, the same line was drawn automatically and timed.
 - **The camera's "Scale" is the size of its frame** — The number used to grow as you made the frame smaller. Now a smaller frame has a smaller number, as with the transform of any other layer. Files you made before open looking just as they did.
 - **A camera move that goes on is written once** — When the same move goes on through a key, the fixed text of the timesheet's memo column and of the conte sheet writes it as one, "A~C T.U". With no key between, it is "A-B T.U" as before. A pan that goes and comes back, and a rotation that turns the other way, are written as two.
 - **Quick presses in a row all count** — On a slow screen, pressing + and − or the page buttons quickly could lose a few of the presses. Now each one counts.
-- **"Fill Beyond Canvas" fills what nothing closes, too** — An area that nothing closed outside the canvas used to be refused with a notice. Now it is filled up to the pasteboard's edge.
-- **You are told what a paste had no place for** — When you copy several rows and paste them low down, or paste keys of a row this cut does not have, whatever has nowhere to go is left out. It used to happen without a word. Now you are told how many were not pasted.
 - **"Convert to linked cut" shows everything it changes** — It used to list only the drawings and effects that would change. Now the layer settings, such as blend mode and opacity, and the keys are listed in the window too, before you convert.
 - **You can save even when a picture cannot be read** — A single damaged or unreadable picture used to stop the whole save. Now you are told which picture it is, and choose whether to read it again, save without it, or cancel. A picture left out is tried again at the next save. Autosave leaves it out and tells you afterwards.
-- **You are told when a drawing's data has changed since it was saved** — A failing disk or a copy that went wrong can alter a drawing inside the project file. It used to be shown altered, with nothing said. Now the canvas says "Altered drawing"; press it to keep the drawing as it is, restore it from history or reset it.
-- **Select a range on the conte panel's "ACTION" row** — Delete, copy or cut the words of several cells at once, and paste them on others. Drag the words you selected to swap them with those of other cells. The cells' pictures and lengths stay as they are.
-- **Tap a cut number or a time on the conte sheet to go to that cut** — You used to have to tap its picture.
-- **Drawings of rows that are off are listed too** — In the export window's "Cels · Timesheet" tab, a row that was off showed its drawings only once you had turned it on. They are now there from the start, turned off, so you can see what a row holds before turning it on, or turn on a single drawing.
 - **Drag a panel by its button** — You used to have to catch the thin band above the button. Now drag a button on a side strip, or a panel's tab, just as it is. Let go inside the button and it is pressed, as before.
 - **Projects open with the whole canvas fitted to the screen** — The paper used to open at its real size in the top left corner of the canvas, so only one side of a large one was in sight. Now it opens as though you had pressed "Fit to View". Until you first press on the canvas, it is fitted again as you resize the window or open and close panels; after that, the view stays where you left it.
-- **Groups of buttons stand apart** — Only thin lines used to part the buttons on the left, right and top strips. Now each group sits on a pill-shaped ground of its own.
+- **Groups of buttons stand apart** — Only thin lines used to part the buttons on the left, right and top strips. Now each group sits on a pill-shaped ground of its own. On the top strip, the buttons of the panels you placed at the bottom stand in one group, with a vertical line between the buttons that are always there and the others.
   ![Before](strips-before.png)
   ![Now](strips.png)
 - **The strips lose their ground, and the buttons float over the canvas** — Strips used to take up the left, right and top of the window. Now only the groups of buttons stay over the canvas, so the canvas runs to the window's edges, and you can draw in the gaps between the groups. If you prefer the strips, turn on "Toolbar background" in "Preferences" › "Display".
@@ -137,88 +135,66 @@ On every device, the same line was drawn automatically and timed.
   ![With "Toolbar background" on](strips-ground.png)
 - **Buttons that are on stand out** — Only the icon's color used to change. On the left, right and top strips, a button that is on is now a circle filled with the accent color.
 - **A flatter, cleaner look without outlines** — The lines around the groups of buttons on the canvas, around the bottom panel and around the color circles are gone.
-- **Bars with only a few values are simpler** — Bars with few values to choose from, such as "Expand" and "Gap Close" of "Fill", no longer have the ＋ － buttons and the pencil. Drag the bar or turn the mouse wheel.
 - **The New Layer button asks which kind** — Pressing it used to make an animation layer at once, and the other kinds were behind the arrow beside it. It now opens a list of the layers you can add, and the arrow is gone. The shortcut still makes one at once.
   ![The list it opens](add-layer.png)
 - **The playback buttons stand down the left of the panel** — They used to share the top row of the timeline and the Conte panel, and on a narrow screen only a few of the other buttons were in view. They are now at the left edge, and the top row shows more of the others. The playback speed and "Show X-sheet" are on the tab row at the bottom, to the left of "Collapse".
   ![The left end of the timeline](playback-buttons.png)
-- **Scribble writes only in the box you are typing in (iPad)** — It used to look for handwriting each time Apple Pencil touched the canvas or a button too. Now tap a box to open it, then write in it by hand.
 - **Fast lines are joined with curves** — When the pen moves very fast, the places it is read at lie far apart, and a line could look angular. They are now joined with curves, as in CLIP STUDIO PAINT. This is on from the start, and "Curve fast strokes" in "Preferences" › "Input" turns it off.
 - **The tablet's signals can be read directly (Windows, experimental)** — Turn on "Read the tablet's signals directly" in "Preferences" › "Input", and the signals are read before the tablet's driver evens them out, so the line can follow the pen sooner. When first turned on, some fifteen strokes go as before while the app works out how to read the tablet, and nothing changes on a tablet it cannot read. Turn it off if the line strays or the pressure is wrong. It is off to begin with.
-- **Brush tips made from large pictures stay sharp** — A picture brought in as a "Brush Tip" used to be reduced to 256 pixels on its longer side, and looked blurred when stamped with a large brush. Now it is not reduced up to 1024 pixels. Pictures and brushes you brought in before become sharp when you bring them in again.
-- **Textures of imported brushes are drawn at their own size** — The texture picture of a brush imported from CLIP STUDIO PAINT or Photoshop used to be laid reduced to 256 pixels, so its pattern came out small, and one that was not square left empty bands. It is now laid at its own size, with no bands. Please import brushes you brought in before once more.
+- **Textures of imported brushes are drawn at their own size** — The texture picture of a brush imported from CLIP STUDIO PAINT or Photoshop used to be laid reduced to 256 pixels, so its pattern came out small, and one that was not square left empty bands. It is now laid at its own size, with no bands. Please import Photoshop brushes you brought in before once more.
 - **Imported CLIP STUDIO PAINT brushes draw closer to their original line** — Brushes whose gap was set to wide, normal or narrow used to come in with a different gap, spray brushes stamped one large shape instead of small dots, and a tilted brush tip leaned the other way. Gap, spray, angle, density, paper texture and the start and end of a line are now read the way CLIP STUDIO PAINT uses them. Brushes you imported before stay as they are. To use them as they are read now, import them once more.
-- **Saving very large drawings takes far less memory** — With a very large drawing, such as one filled beyond the edges of the paper, saving the project used to take several times the drawing's own size in extra memory. On a tablet with little memory, the app could close at that moment. Opening such a project takes a little less memory too.
-- **Closing asks with three buttons: "Save", "Don't save" and "Cancel"** — "Save as" used to stand among them, and it was not clear at a glance which button closed without saving.
 - **PSDs numbered in a row come in as the frames of one layer** — PSDs grouped by number, such as A1, A2 and A3, used to come in only with each one opened out into its layers. Now choose "Merge layers" under "Options" in the import window, and they come in as frames 1, 2 and 3 of one layer.
 - **Left open and idle, the app no longer keeps your Mac awake** — The app used to hold the sound device all the time, so a Mac did not go to sleep by itself while the app was merely open. Now it lets go after five minutes without your touch, and takes it again when you come back. It does not let go while sound is playing.
 - **The app now needs a newer operating system** — from this version on it runs on macOS 15, iOS and iPadOS 17, and Android 13 or later. Devices below that cannot get the new version, but the app already installed on them keeps working.
+- **A new cut is always made one second long** — It used to be 24 frames whatever the frame rate. In a 30 fps work it is now 30 frames.
+- **Strokes on the sheets go on into the next cell** — On the conte sheet and the timesheet, a stroke used to break off where it crossed into another cell. Now it goes on.
+- **The stamps of widely spaced brushes land evenly** — The gaps between them used to narrow at times, depending on how fast the pen moved. Now they always land at the gap you set. The gaps of the brushes you have been using were adjusted so that they look the same. The gap number you see in the settings may therefore be smaller than before.
+- **Line width changes more smoothly with pressure**
+- **The first ink shows sooner when you start a line with Apple Pencil (iPad)**
+- **The end of a cut can be pulled further in** — When you pull in the end of a cut in the Conte panel, its panels get shorter one after another from the last, and each keeps at least 1 frame.
+- **The colors of "Tint" change a little** — The way it measures brightness now matches the colors of the screen. In projects made in an earlier version, too, the same values may show in slightly different colors.
+- **The soft edges of masks change a little** — The width they spread over is now measured the same way as in the blur effects. In most cases you will not notice the difference.
+- **Set the scene name on all the selected cuts at once** — Select several cuts, change the scene in the cut editing window, and it changes on all of them. The cut name changes only on that one cut.
+- **Move the whole picture by 1 px** — There are now ▲▼◀▶ buttons to the right of the color edit button in "Edit". You do not have to select anything, and if you select several cels they all move together.
+- **The timeline and the Conte panel fold to a single line wherever you put them** — They used to disappear when you folded them at the side. The "Layers" panel, too, shows the current cel and the inner layer you are on in two lines when folded.
+- **Button icons are simpler, and fill in when they are on** — The icons of the panels, the layer rows and the menus are redrawn to be easier to tell apart. An outline is off and a filled icon is on, so you can tell without looking at the color. The eye of a hidden layer, a muted speaker and an unused track matte show as outlines too. Buttons that open a panel have a window-shaped frame around them, so they stand apart from the tool buttons, and the four attached layer items each have a picture of their own.
+- **The start of a fast finger stroke is joined with a curve (iPhone · iPad)** — Turn it off with "Curve the start of finger strokes" in "Preferences" › "Input". On iPhone and iPad it is on from the start, and while it is on, the first part of a line shows a little later. On other devices it is off.
+- **PSDs open closer to how they were made** — 16-bit and 32-bit PSDs now open with their layers, too. A PSD saved with its layers merged opens as a single picture.
+- **Turning a row into a storyboard extends the cut to the end of that row** — Blocks that run past the end of the cut are not cut off.
 
 ## Fixed
 
 - A drawing you move or copy while a save is running is no longer lost. If that save was writing the whole file anew, the drawing could be lost, and no save after it went through.
 - A stroke drawn right after you move to another frame or cut is no longer left out of a save. If you saved before the screen had caught up, the stroke could be missing from the file, with nothing said.
-- Drawing quickly right after moving to another frame no longer cuts a stroke short.
 - A stroke drawn the moment you step to the next frame no longer disappears. It is drawn on the new frame from its first point.
 - Right after stepping to another frame, a stroke, an undo and another stroke made in quick succession now happen in the order you made them. The undo could be lost, and the first stroke stayed. A stroke drawn while an undo was taking you to another frame could also vanish. It now stays, on the frame you were taken to.
-- In a heavy cut, pressing play the moment you step to the next frame now plays from the frame you stepped to. It sometimes played from the frame before it.
-- On a layer's row, the timesheet cell and the fold button now respond right up to their top and bottom edges. Pressing near an edge used to select the row instead.
-- On a phone held upright, a project can now be closed when two or more are open. Each line of the project list has its own close button.
-- The screen no longer catches when you import a merged PSD. A PSD with pictures hidden by a mask also makes a smaller project file than before.
-- Opening a PSD with many layers out into layers no longer makes the screen stand still for a moment.
 - When a project's file has gone missing and saving on the way out fails, the window stays open. It used to close even though nothing had been saved.
 - On a Mac, clicking the red close button with unsaved work now asks whether to save first. Before, the window vanished without asking, and the app stayed in the Dock, where clicking its icon did not bring the window back.
-- On a Mac, the first window now opens larger, and ⌘M (minimize) and ⌃⌘F (full screen) work. The first window used to be too small for the settings of the export window.
 - Closing the app or a project's tab in the middle of a stroke, or with text you have not confirmed yet, now asks whether to save first. Before, if nothing else was unsaved, it closed without asking and that stroke or text could be lost.
 - In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could as a save began, and a little after one, while the sync app was reading the project file.
-- Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
-- When autosave is due in a project you have never saved, "Never saved" now appears at the bottom of the canvas instead of a window. Tap it to choose where to save. The window used to come up while you were drawing, and the next stroke was not drawn.
 - A picture copied from another project and pasted now stays as it is after you close that project. Once you had closed it and looked through many other pictures, the pasted one could look empty or fail to save.
-- Pictures of different sizes brought in with a timesheet now all go into their own cels on it. Only those of the first size did, and the rest stood on rows of their own.
-- Once a file that had gone missing is back, "Refresh from file" takes it off the media files not found. It used to stay listed there until you opened the project again.
-- On Windows, shortcuts keep working when you switch the keyboard language. One set on a key that changes with the language, such as "=" and "^", could stop working after the switch.
 - On Windows computers with an NVIDIA graphics card, the app no longer closes just after it starts. This could happen on rare occasions.
-- On Windows, when the graphics device stops and you press "Save and restart", the restarted app comes up in front. It hid behind other windows and looked as if it had closed.
-- On Windows, the app's window comes up in front when you start it. As the start screen went away, it dropped behind other windows, such as File Explorer.
 - On Windows, the app no longer stands still while the file window is slow to open. With a network folder that was slow to answer, the whole app could stop for tens of seconds. It also no longer stops when you open or drop a file from a network folder that cannot be reached, or while it looks for missing media.
-- On Windows, a line drawn while the app stands still for a moment stays as you drew it. It could come out straightened or tangled.
 - A project with an effect plug-in that never finishes its work now opens without a long stall. It used to stall about a second for every frame under that effect.
-- When you use "Convert to linked cut" on cuts made apart, the transform, camera and effect keys of the same name now take the same value. Each cut kept its own, and editing one suddenly changed the other.
-- On iPhone and iPad, a stroke drawn with a finger starts rounder, with less of a corner. The straight line it could start as is shorter now.
-- With "Anti-alias" on, "Fill" now paints solid right up to the canvas's edge. The outermost row of pixels used to be slightly see-through.
-- When you export or import a very long film, the numbers of "In" and "Out" stay on one line. They used to break onto two.
-- After you delete every cut that has a conte, a new conte starts with its default name and in sight. It used to take the deleted one's name, and to stay hidden if that one was.
-- On an Android device whose first language is Traditional Chinese and that has a second language, the app now starts in Traditional Chinese. It used to start in the second language.
-- In the import window, you can drag the edge between the list and the picture to change the width of the list. The edge could not be grabbed before.
-- When you drag a panel's tab to the empty part of a tab row, the mark now shows where it will land: at the end. It used to be shown at the front, though the tab landed at the end.
-- With a phone held upright and "Interface scale" at 100%, all the tabs of Preferences are in sight. The last one was past the window's right edge, where a finger could not open it. The result of an export, which showed one letter there, can now be read in full.
-- The about window, the licenses, a text field's right-click menu and "Preferences" › "System" now read in the language you picked. Some of their words stayed in English.
-- The first screen no longer comes up late when you start the app again after it closed unexpectedly, or after you swiped it away on a phone or tablet. The temporary files of the time before are now deleted apart from it.
-- With a phone held upright, the preview now stands above in the import window and in "Fit the paper", and the list and settings below take the full width. They used to sit beside the preview and were too narrow.
-- In a narrow window, the zoom and rotation buttons above the canvas can all be pressed. Their ends used to slip under the panels open on either side.
-- When you copy the camera row together with other rows and paste while on the conte panel's transition row, the camera keys now go to their place in that cut. From the second cut on, they used to land past the cut's end.
-- With a phone or tablet held upright, the export window now has its preview above and its settings below, in sight together. On a phone, only the left of the preview used to show, and you had to scroll sideways to the settings.
 - When the computer is very busy, the app no longer says that the graphics device has stopped and asks you to restart. It took a slow answer for a stopped device.
-- When a narrow screen puts a scrollbar on the button row of the timeline or the Conte panel, the buttons can still be pressed all the way down. The scrollbar used to cover their lower part, and dragging the one on the right moved the row the wrong way.
-- The export window always starts with the whole range and the name of the cut or project. The range you had trimmed with "In" and "Out" and the file name you had typed used to stay for the next export, even in another project.
-- On Android, a movie's length and frame rate are read right. A movie could end on one empty frame too many, and one of 23.976 or 29.97 fps could be read as 24 or 30.
-- On Android, opening a file that cannot be read because the All-Files permission is off now says why at once, with a button to the settings. "Downloading from the cloud" used to go on without end.
 - A movie whose pictures come at uneven intervals, such as a screen recording, now comes in whole. Pictures used to go missing, or its end was cut off.
-- When a movie's sound starts later than its pictures, the sound is now heard when it should be. It used to be heard that much too early.
 - Long sounds are still heard after you save. Very rarely, a sound could go silent in playback and in exported movies after a save, until the project was opened again. If a sound cannot be read, the app now tells you.
 - An export goes on to the end even past a frame that could not be drawn. It used to stop there when the graphics card failed on a single frame. You now choose to draw it again or to go on without it, and the cuts and frames left out are listed at the end.
-- "Queue" and "Presets" in the export window now open when pressed on smaller laptop and tablet screens too. Folded for want of room, they used to stay shut when pressed.
-- When you delete a cut, or duplicate one and undo it, its pictures leave the memory too. Pictures of cuts that were gone used to stay, and memory use grew.
-- When you come back to a cut after making, duplicating or deleting one, you are still on the layer you were working on, also when you come back by undoing. You used to be moved to the top layer.
-- A "Gaussian Blur" exported with the AE script now blurs in After Effects in nearly the same colors as in the app. Where two colors met, they used to mix differently. It arrives in After Effects as "Fast Box Blur".
-- In the import window, press a row's on/off button and drag quickly up or down, and every row you pass now switches, even when the list is long. The list used to scroll, and only the row you pressed first was switched.
-- The import window no longer freezes when you bring in many pictures from a shared folder. With 1,500 of them it stood still for about a second. The stutter with a very long run of numbered pictures is fixed as well.
-- When the camera is wider than the canvas, an "Image" exported with "Camera view" on now keeps the background you chose around the canvas. That margin used to be covered in half-transparent black.
 - Exporting a frame with a picture that cannot be read now always stops and asks you what to do. On rare occasions the picture was left out without asking.
-- "Timeline Zoom to Fit" always brings you back to the first frame of the cut. Depending on the size of the window and how far you had scrolled, only the zoom changed and the start of the cut stayed out of view.
-- In the Conte panel, the pictures of the panels behind stay while you drag the end of a panel. They used to look empty until you let go.
-- On the timeline, the small button that chooses whether to hold or repeat after the frames end now opens its menu as you let go on it. It used to open the moment it was pressed, so a brush of the pen or a drag begun there brought up the menu.
 - Importing a malformed brush file no longer puts a file outside the app's brush folder. Deleting such a brush could also delete a file outside that folder; this is fixed too.
-- A line drawn on a layer with "Camera Lens Blur" or an FX plugin now shows whole. While you drew, a square part of it sometimes looked empty. Saved pictures were not affected.
-- Holding down a shortcut key now turns something on or off only once. It used to switch again and again while held, and a little longer after you let go.
 - When an export over an existing file fails, the original file now stays as it was. The file you meant to replace could be deleted too.
+- Playback goes on when the speaker or earphones you chose are disconnected. The screen used to come to a stop. It now carries on with the system's default device, and goes back when you reconnect yours.
+- If the microphone you chose is disconnected while you record, the recording carries on with the system's default microphone and you are told. The recording used not to carry on.
+- When you save right after filling a large area, the fill is saved with it. It used to be left out if you saved before it was worked out.
+- When drawings you edited apart after unlinking cuts would change as you link them again, the window now shows those drawings. They used to change to the origin's without a word. Undoing after linking again used to leave the drawings empty; that is fixed too.
+- Drawings no longer disappear when you move, paste or delete blocks or change a layer's type on linked layers, on layers you have unlinked or in linked cuts. Synced attached layers in the other cuts also no longer end up empty when you delete the first of the linked cuts or unlink them.
+- When you open a file whose drawings went empty because the source of a linked paste was deleted and the file then saved, you are asked whether to put back the drawings still in the file.
+- Pressing another button or key in the middle of a line no longer makes the line disappear. The line stays up to the moment you pressed, and the button works at once. When you moved to another layer, hid the layer, deleted a block or pressed play, the whole line used to vanish, and undo did not bring it back.
+- A project can be saved even when its copy of a file kept inside it is gone. It used to block every save. If the original file is gone too, it shows as "File missing" in "Media".
+- You can go on working even when the temporary file of a drawing that undo needs is gone. Undo used to stay stuck at that point; now you can clear just the undo history and move on.
+- A cel duplicated after you resized the canvas stays as it was even if you undo past the resize and redo. It used to become an empty cel.
+- Pressing Enter after drawing on the conte sheet or the timesheet no longer changes the picture on the canvas. The stroke you had last drawn on the canvas, not the sheet, used to be drawn again.
+- Cuts you selected by dragging from the empty space between cuts and then deleted come back with undo. They used not to come back.
+- When you drag a panel in the Conte panel to another cut, the handwriting on it goes along. It used to be lost.
+
+To see everything, down to the small fixes, please see the update history on the website.
