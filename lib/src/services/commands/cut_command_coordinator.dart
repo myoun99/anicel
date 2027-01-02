@@ -184,10 +184,16 @@ OneWithACopy asTheirSourcesWere(
   required DuplicatedCut landed,
 }) => (
   cutId: earlier.cutId,
-  rows: RowsKnownAsOne.all({
-    for (final MapEntry(key: there, value: here) in link.rows.entries)
-      earlier.rows[there]!: landed.rows[here]!,
-  }),
+  rows: RowsKnownAsOne.all(
+    {
+      for (final MapEntry(key: there, value: here) in link.rows.entries)
+        earlier.rows[there]!: landed.rows[here]!,
+    },
+    cels: {
+      for (final MapEntry(key: cel, value: minted) in landed.minted.entries)
+        minted: ?earlier.minted[cel],
+    },
+  ),
 );
 
 /// A cut as it stood when it was copied, with the rows of it that were

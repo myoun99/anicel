@@ -101,7 +101,17 @@ class _LinkCommands {
       );
       linkAsItStands(
         landed,
-        source: (cutId: sourceCutId, rows: RowsKnownAsOne(landed.rows)),
+        source: (
+          cutId: sourceCutId,
+          rows: RowsKnownAsOne(
+            landed.rows,
+            cels: {
+              for (final MapEntry(key: cel, value: minted)
+                  in landed.minted.entries)
+                minted: cel,
+            },
+          ),
+        ),
         carry: carry,
       );
     });

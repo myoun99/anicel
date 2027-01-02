@@ -246,6 +246,7 @@ class ConvertToLinkedCutCommand implements Command {
           (cutId: originCutId, layerId: origin.id),
           into: (cutId: targetCutId, layerId: target.id),
         ),
+        copies: known.cels,
       ),
       plannedGroupId: newGroupIdBySource[origin.id],
     );

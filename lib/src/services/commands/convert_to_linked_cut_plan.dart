@@ -137,18 +137,23 @@ typedef ShowOnePicture = bool Function(RowsPicture taker, RowsPicture target);
 /// and wherever they stand: by a row of the origin, the one of the target.
 final class RowsKnownAsOne {
   /// [pairs] are, and any other may be.
-  const RowsKnownAsOne(this.pairs) : isAll = false;
+  const RowsKnownAsOne(this.pairs, {this.cels = const {}}) : isAll = false;
 
   /// [pairs] are, and no other is: two copies, of what their sources were.
   ///
   /// ↩️A row of one name in each, which the sources had let go of each
   /// other, was one again in the copies, and the later cut's showed the
   /// earlier's picture (2027-01-02, 1.0.1 too).
-  const RowsKnownAsOne.all(this.pairs) : isAll = true;
+  const RowsKnownAsOne.all(this.pairs, {this.cels = const {}}) : isAll = true;
 
   static const none = RowsKnownAsOne({});
 
   final Map<LayerId, LayerId> pairs;
+
+  /// By a cel of the target, the origin's it was copied from, or that was
+  /// copied from the one it was: of two in a row that have one name, which
+  /// it is ([resolveLayerMerge]).
+  final Map<FrameId, FrameId> cels;
   final bool isAll;
 
   /// The rows of [cut] that can be one with the other cut's, or go to it.
@@ -211,9 +216,9 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
   var joining = 0;
   final cels = _CelsOfThePairs(
     project,
-    originCut: originCut,
-    targetCut: targetCut,
+    cuts: (origin: originCut, target: targetCut),
     partners: partners,
+    copies: known.rows.cels,
   );
   for (final origin in originDrawing) {
     final target = partners[origin.id];
@@ -297,19 +302,23 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
 class _CelsOfThePairs {
   _CelsOfThePairs(
     this._project, {
-    required Cut originCut,
-    required Cut targetCut,
+    required ({Cut origin, Cut target}) cuts,
     required Map<LayerId, Layer> partners,
-  }) : _originCut = originCut,
-       _targetCut = targetCut,
+    required Map<FrameId, FrameId> copies,
+  }) : _originCut = cuts.origin,
+       _targetCut = cuts.target,
+       _copies = copies,
        _joined = [
          for (final MapEntry(key: id, value: target) in partners.entries)
-           (origin: originCut.layers.byId(id)!, target: target),
+           (origin: cuts.origin.layers.byId(id)!, target: target),
        ];
 
   final Project _project;
   final Cut _originCut;
   final Cut _targetCut;
+
+  /// [RowsKnownAsOne.cels].
+  final Map<FrameId, FrameId> _copies;
 
   final List<({Layer origin, Layer target})> _joined;
 
@@ -355,6 +364,7 @@ class _CelsOfThePairs {
         origins: mirrorsHeldBy(origins),
         reaimed: reaimed,
       ),
+      copies: _copies,
     );
   }
 
@@ -802,11 +812,14 @@ LayerMergeResolution resolveLayerMerge({
   required Layer origin,
   required Layer target,
   Map<FrameId, FrameId> mirrors = const {},
+  Map<FrameId, FrameId> copies = const {},
 }) {
   final originByName = <String?, FrameId>{
     for (final frame in origin.frames) frame.name: frame.id,
   };
-  final originIds = {for (final frame in origin.frames) frame.id};
+  final originNames = {
+    for (final frame in origin.frames) frame.id: frame.name,
+  };
 
   final retargeted = <FrameId, FrameId>{};
   final joiningIds = <FrameId>[];
@@ -819,7 +832,7 @@ LayerMergeResolution resolveLayerMerge({
   // 독립적인 그림이니까 링크 안되는게 맞음」. One rule for every drawing
   // row: the name is the picture's identity, and no name is no identity.
   for (final frame in target.frames) {
-    if (originIds.contains(frame.id)) {
+    if (originNames.containsKey(frame.id)) {
       continue; // Already the same physical cel.
     }
     final mirror = mirrors[frame.id];
@@ -827,7 +840,12 @@ LayerMergeResolution resolveLayerMerge({
       retargeted[frame.id] = mirror;
       continue;
     }
-    final originId = originByName[frame.name];
+    // ↩️By its name alone, and of two of one name every block showed the one
+    // that stood last (2027-01-02, 1.0.1 too).
+    final copied = copies[frame.id];
+    final originId = copied != null && originNames[copied] == frame.name
+        ? copied
+        : originByName[frame.name];
     // UNNAMED frames never conflict (no identity to match on) — they
     // join the bank as the target's own cels.
     if (frame.name != null && originId != null) {

@@ -20,7 +20,7 @@ import 'package:anicel/src/ui/session/app_clipboard.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart'
-    show paint, redOf, standUpTheCanvasOn;
+    show mirrorsOn, paint, redOf, standUpTheCanvasOn;
 import '../../helpers/draw_on_current_frame.dart' show inkCel;
 
 /// 🗣️F-720 (유저 2026-12-16): 「겸용컷을 다른 프로젝트에 붙여넣기시,
@@ -341,6 +341,189 @@ void main() {
       expect(redsOfA(s, '11 Copy'), [30, 10]);
     });
   }
+
+  /// Cuts 10 and 11, 겸용 of each other, of one row with two cels called 1,
+  /// red 10 and 20: 10 shows the first, and 11 the first and the other.
+  EditorSessionManager twoOfOneName() {
+    const cels = [FrameId('one'), FrameId('other')];
+    Cut of(String name, List<FrameId> shown) => cut(name).copyWith(
+      layers: [
+        Layer(
+          id: LayerId('$name-a'),
+          name: 'A',
+          frames: [
+            for (final cel in cels) Frame(id: cel, duration: 1, name: '1'),
+          ],
+          timeline: {
+            for (final (at, cel) in shown.indexed)
+              2 * at: TimelineExposure.drawing(cel, length: 2),
+          },
+        ),
+      ],
+    );
+    final s = EditorSessionManager(
+      initialProject: twoCuts().copyWith(
+        tracks: [
+          Track(
+            id: v,
+            name: 'V',
+            cuts: [of('10', [cels.first]), of('11', cels)],
+          ),
+        ],
+        linkRegistry: LayerLinkRegistry(
+          groups: [
+            LayerLinkGroup(
+              id: 'link-a',
+              members: [
+                for (final name in ['10', '11'])
+                  LayerLinkMember(
+                    trackId: v,
+                    cutId: CutId('cut-$name'),
+                    layerId: LayerId('$name-a'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    addTearDown(s.dispose);
+    s.selectCut(const CutId('cut-11'));
+    standUpTheCanvasOn(
+      s,
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        const LayerId('11-a'),
+        PictureId.first(cels.first),
+      ),
+    );
+    for (final (at, cel) in cels.indexed) {
+      paint(s, const LayerId('11-a'), cel, 10 * (at + 1));
+    }
+    return s;
+  }
+
+  /// What each block of the row A of [cut] shows.
+  List<int> redsAlong(EditorSessionManager s, Cut cut) {
+    final row = cut.layers.singleWhere((row) => row.name == 'A');
+    return [
+      for (final block in row.timeline.values)
+        redOf(
+          s,
+          s.brushFrameKeyForCut(cut, row.id, PictureId.first(block.frameId!)),
+        ),
+    ];
+  }
+
+  // ↩️The cels were paired by their names alone, and of two of one name
+  // every block of the copy showed the one that stood last (2027-01-02,
+  // 1.0.1 too).
+  for (final (verb, putDown, shown)
+      in <(String, void Function(EditorSessionManager), List<List<int>>)>[
+    (
+      'the two pasted together',
+      (s) {
+        bandOverAll(s);
+        StoryboardToolbarPanelContext(s)
+          ..copyFrame()
+          ..pasteIndependentFrame();
+      },
+      [[10], [10, 20]],
+    ),
+    (
+      'the two duplicated together',
+      (s) {
+        bandOverAll(s);
+        s.cutVerbs.duplicateActiveCut();
+      },
+      [[10], [10, 20]],
+    ),
+    (
+      'one pasted linked',
+      (s) => s.cutClipboard
+        ..copy()
+        ..pasteLinked(),
+      [[10, 20]],
+    ),
+  ]) {
+    test('🎯a row with two cels of one name, $verb: each copy shows the one '
+        'its source did', () {
+      final s = twoOfOneName();
+      List<Cut> cuts() => s.repository.requireProject().tracks.single.cuts;
+      final had = {for (final cut in cuts()) cut.id};
+      expect(
+        [for (final cut in cuts()) redsAlong(s, cut)],
+        [[10], [10, 20]],
+        reason: '⛔전제',
+      );
+
+      putDown(s);
+
+      expect([
+        for (final cut in cuts())
+          if (!had.contains(cut.id)) redsAlong(s, cut),
+      ], shown);
+      expect(
+        [
+          for (final cut in cuts())
+            if (had.contains(cut.id)) redsAlong(s, cut),
+        ],
+        [[10], [10, 20]],
+      );
+    });
+  }
+
+  // A row the source has no more is told what becomes of its pictures by the
+  // cels it rides: by their name alone, the one's was let go of.
+  test('🎯a synced row on two cels of one name, pasted linked where the source '
+      'has let go of it: both its pictures are there', () {
+    final s = twoOfOneName();
+    final [rider] = mirrorsOn(s, const LayerId('11-a'), 1);
+    Layer riding(Cut cut) =>
+        cut.layers.singleWhere((row) => row.attachedToLayerId != null);
+    final mirrors = riding(s.requireActiveCut).baseFrameLinks;
+    paint(s, rider, mirrors[const FrameId('one')]!, 30);
+    paint(s, rider, mirrors[const FrameId('other')]!, 40);
+    s.cutClipboard.copy();
+    s.selectLayer(rider);
+    s.layerVerbs.deleteActiveLayer();
+    expect(
+      s.requireActiveCut.layers.where((row) => row.attachedToLayerId != null),
+      isEmpty,
+      reason: '⛔전제',
+    );
+
+    s.cutClipboard.pasteLinked();
+
+    final copy = s.requireActiveCut;
+    final base = copy.layers.singleWhere((row) => row.name == 'A');
+    expect(redsAlong(s, copy), [10, 20]);
+    expect([
+      for (final block in base.timeline.values)
+        redOf(
+          s,
+          s.brushFrameKeyForCut(
+            copy,
+            riding(copy).id,
+            PictureId.first(riding(copy).baseFrameLinks[block.frameId]!),
+          ),
+        ),
+    ], [30, 40]);
+  });
+
+  test('a cel named otherwise since it was copied is not the one a linked '
+      'paste shows by the name it had', () {
+    final s = session();
+    s.selectCut(const CutId('cut-10'));
+    s.selectLayer(const LayerId('cut-10-a'));
+    s.cutClipboard.copy();
+    expect(s.frameVerbs.renameSelectedFrame('2'), isNull);
+
+    s.cutClipboard.pasteLinked();
+
+    final row = s.requireActiveCut.layers.singleWhere((row) => row.name == 'A');
+    expect(row.frameById(row.timeline.values.first.frameId!)?.name, '1');
+  });
 
   for (final (verb, putDown) in <(String, void Function(EditorSessionManager))>[
     ('paste', (s) {
