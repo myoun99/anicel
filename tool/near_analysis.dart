@@ -1,0 +1,51 @@
+// The Dart files an analysis of a change is asked of before its lane is
+// firm: what changed, and what imports it.
+//
+//   dart tool/near_analysis.dart [<base>]    one file a line, or `whole`
+//
+// 관제 2027-01-02, for 유저's 「가장 빠르게 착지하는걸 최우선으로」. The whole
+// tree takes seven to eight minutes beside other runs and two gigabytes, one
+// at a time on the machine, and six lanes stood for it that noon.
+//
+// 📏What changed alone, over the last 30 commits with a file changed beside
+// another: 40 s in the middle, and the error of two of them lay past it — in
+// a file that reads the change through another. ⚖️So a land's own analysis
+// stays of everything, and is what says a lane is clean.
+import 'dart:io';
+
+import 'import_graph.dart';
+
+/// More files than this are asked as the whole: a command on Windows holds
+/// no more, and their analysis is as long.
+const kNearAnalysisMost = 300;
+
+/// What to analyze of [changed] in a tree whose imports are [graph], or null
+/// for the whole of it: where a file changed that says how everything is
+/// read ([_readsEverything]), or where they are too many.
+List<String>? nearAnalysis(
+  Set<String> changed,
+  Map<String, Set<String>> graph,
+) {
+  if (changed.any(_readsEverything.hasMatch)) return null;
+  final near = {
+    for (final MapEntry(key: file, value: imports) in graph.entries)
+      if (changed.contains(file) || imports.any(changed.contains)) file,
+  };
+  return near.length > kNearAnalysisMost ? null : (near.toList()..sort());
+}
+
+final _readsEverything = RegExp(
+  r'(^|/)(pubspec\.(yaml|lock)|analysis_options\.yaml)$',
+);
+
+void main(List<String> args) {
+  final base = args.firstOrNull ?? 'master';
+  String git(List<String> args) => '${Process.runSync('git', args).stdout}';
+  final changed = {
+    for (final path
+        in git(['diff', '--name-only', '$base...HEAD']).split('\n'))
+      if (path.trim().isNotEmpty) path.trim(),
+  };
+  final near = nearAnalysis(changed, buildImportGraph(roots: kGraphRoots));
+  stdout.writeln(near == null ? 'whole' : near.join('\n'));
+}

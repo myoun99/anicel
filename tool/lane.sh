@@ -6,7 +6,7 @@
 #   bash tool/lane.sh land  <name> <name>…   a bundle: stacked, the gates once (A BUNDLE)
 #   bash tool/lane.sh firm  <name> ["<what was run>"]   the lane is done: it lands by itself (A FIRM LANE); alone, the line
 #   bash tool/lane.sh unfirm <name>    take it out of that line
-#   bash tool/lane.sh analyze          analyze this checkout in the machine's line, and keep its green: `firm` and the land find it
+#   bash tool/lane.sh analyze [whole]  analyze what this checkout's commits changed and what imports it, in the machine's line, and keep its green for `firm`; `whole`: everything, and a land finds it
 #   bash tool/lane.sh gate  <name>     run the land's gates on a lane as it stands, and stamp it
 #   bash tool/lane.sh hold "<why>" [<name>…]   nothing lands but the lanes named, till `unhold`; alone, what stands
 #   bash tool/lane.sh unhold           lands go on
@@ -1480,6 +1480,25 @@ analyzed_clean() {
   analyze_was_clean "$(analyze_key "$1")" \
     || { echo "lane: $1 was written in while it was analyzed" >&2; return 1; }
 }
+
+# The same of what the lane in $1 changed and what imports it alone
+# (tool/near_analysis.dart says what that is, and what it misses): what a lane
+# is asked before it is firm (관제 2027-01-02). ⛔The land's own stays of
+# everything ([gates]), and this green is none of it.
+analyzed_near() {
+  local tree near; tree="$(analyze_key "$1")"
+  [ -n "$tree" ] || { echo "lane: $1 holds an edit nobody committed — an analysis of it is nobody's green" >&2; return 1; }
+  analyze_was_clean "$tree" || analyze_was_clean "near $tree" \
+    && { echo "lane: analyze was clean on this very tree — not run again"; return 0; }
+  mapfile -t near < <(cd "$1" && bash "$ROOT/tool/run.sh" near_analysis "$TRUNK" 2>/dev/null | tr -d '\r' | grep .)
+  [ "${near[0]:-}" != whole ] || { analyzed_clean "$1"; return; }
+  if [ "${#near[@]}" -gt 0 ]; then
+    echo "lane: dart analyze of ${#near[@]} files — what changed, and what imports it"
+    (cd "$1" && bash "$ROOT/tool/run.sh" test_queue timeout 1200 dart analyze --fatal-infos "${near[@]}") || return 1
+  fi
+  [ "$(analyze_key "$1")" = "$tree" ] || { echo "lane: $1 was written in while it was analyzed" >&2; return 1; }
+  mkdir -p "$MACHINE_FOLDER" && echo "near $tree" >>"$MACHINE_FOLDER/analyze_greens"
+}
 # Tells 관제, once a commit, that the lane in $1 needs a Mac's green before it
 # lands: a Mac takes only what stands on origin, and what goes there is a
 # person's to send. ↩️관제 2027-01-02: a lane's need of the Mac was first
@@ -1506,7 +1525,7 @@ the_mac_is_asked_for() {
 cmd_analyze() {
   local at; at="$(git rev-parse --show-toplevel 2>/dev/null)" || die "stand in the checkout to analyze"
   the_mac_is_asked_for "$at"
-  analyzed_clean "$at" || die "analyze is not clean in $at"
+  if [ "${1:-}" = whole ]; then analyzed_clean "$at"; else analyzed_near "$at"; fi || die "analyze is not clean in $at"
 }
 
 gates() {
@@ -2222,7 +2241,7 @@ cmd_firm() {
   # 🚨NOT FIRM WHERE THE ANALYZER SAID A WORD, OR WAS NOT ASKED (관제
   # 2027-01-01): a bundle was put in the line while its analysis still ran,
   # the analysis found three, and the lane it stood with came down too.
-  analyzed_clean "$p" || die "work/$name is not firm: analyze is not clean — mend it and say \`firm\` again"
+  analyzed_near "$p" || die "work/$name is not firm: analyze is not clean — mend it and say \`firm\` again"
   file="$(firm_file "$name")"
   mkdir -p "$(firm_folder)"
   printf '%s\n%s\n%s\n%s\n%s\n' "$(git -C "$ROOT" rev-parse "work/$name")" \
@@ -3228,7 +3247,7 @@ carry_wide() {
   land) shift; cmd_land "$@" ;;
   hold) shift; cmd_hold "$@" ;;
   unhold) shift; cmd_unhold "$@" ;;
-  analyze) cmd_analyze ;;
+  analyze) shift; cmd_analyze "$@" ;;
   firm) shift; cmd_firm "$@" ;;
   unfirm) shift; cmd_unfirm "$@" ;;
   crate) shift; cmd_crate "$@" ;;

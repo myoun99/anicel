@@ -296,8 +296,12 @@ if [ "$(basename "$1")" = test_queue.dart ]; then
   shift; [ "$1" = --free-memory ] && { cat "$LANE_TEST_LOG.free" 2>/dev/null || echo "${LANE_TEST_FREE:-}"; exit 0; }
   [ "$1" = timeout ] && shift 2
   [ "$1" = flutter ] && exec "$@"
+  # A near analysis: what it was asked of, red as the whole one is.
+  [ "$1" = dart ] && { echo "$(basename "$PWD") $*" >> "$LANE_TEST_LOG"; [ "${LANE_TEST_FLUTTER:-ok}" = red ] && exit 1; }
   exit 0
 fi
+# What a near analysis is asked of: LANE_TEST_READERS, or one file.
+[ "$(basename "$1")" = near_analysis.dart ] && { printf '%b\n' "${LANE_TEST_READERS:-lib/near.dart}"; exit 0; }
 # What a tool tells the board.
 [ "$(basename "$1")" = board_say.dart ] && { cat "$3" >> "$LANE_TEST_LOG.board"; exit 0; }
 # The commits a Mac told the board it is green on.
@@ -1099,12 +1103,12 @@ has "🚨one the analyzer has a word on is not firm" "$O" "work/held1 is not fir
 check "and never stands in the line" "$(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ') $(went held1)" "0 stands"
 : > "$LANE_TEST_LOG"
 O=$(cd "$HW/lane-held1" && bash "$E/home/tool/lane.sh" analyze 2>&1)
-check "its owner asks it where it stands, and its green is kept" \
-  "$(grep -c 'lane-held1 flutter analyze' "$LANE_TEST_LOG")" 1
+check "its owner asks it where it stands, near what changed alone, and its green is kept" \
+  "$(grep -c 'lane-held1 dart analyze --fatal-infos lib/near.dart' "$LANE_TEST_LOG") $(grep -c 'lane-held1 flutter analyze' "$LANE_TEST_LOG")" "1 0"
 mkdir -p "$E/home/.git/lane-firm.turn"; echo "$$" > "$E/home/.git/lane-firm.turn/pid"
 O=$(out "$E/home" firm held1)
 has "so firm asks no more" "$O" "analyze was clean on this very tree — not run again"
-check "and it ran once" "$(grep -c 'lane-held1 flutter analyze' "$LANE_TEST_LOG")" 1
+check "and it ran once" "$(grep -c 'lane-held1 dart analyze' "$LANE_TEST_LOG")" 1
 has "where the line is being landed it is taken next, and this ends" "$O" "it takes this one next"
 check "nothing landed of it" "$(went held1)" stands
 check "and nothing is run wide for it" "$(grep -c "run wide" <<<"$O")" 0
@@ -1121,6 +1125,15 @@ has "the engine's apart, after them" "$O" "firm — rust1"
 check "and every one landed, by two lands" \
   "$(went held1) $(went held2) $(went last1) $(went rust1) $(grep -o 'lane: firm — ' <<<"$O" | wc -l | tr -d ' ')" "gone gone gone gone 2"
 check "the engine's tests were asked once" "$(grep -c 'cargo test' "$LANE_TEST_LOG")" 1
+quiet "$E/home" open every1; commit "$HW/lane-every1" e1.txt 1
+: > "$LANE_TEST_LOG"
+O=$(cd "$HW/lane-every1" && LANE_TEST_READERS=whole bash "$E/home/tool/lane.sh" analyze 2>&1)
+check "where everything is to be read, the whole is asked" \
+  "$(grep -c 'lane-every1 flutter analyze' "$LANE_TEST_LOG") $(grep -c 'lane-every1 dart analyze' "$LANE_TEST_LOG")" "1 0"
+commit "$HW/lane-every1" e1.txt 2; : > "$LANE_TEST_LOG"
+quiet "$E/home" firm every1
+check "🚨a near green is none for the land: it asks the whole" \
+  "$(grep -c 'lane-every1 dart analyze' "$LANE_TEST_LOG") $(grep -c 'lane-every1 flutter analyze' "$LANE_TEST_LOG") $(went every1)" "1 1 gone"
 quiet "$E/home" open big1; commit "$HW/lane-big1" g1.txt 1
 quiet "$E/home" open little1; commit "$HW/lane-little1" g2.txt 1
 quiet "$E/home" open little2; commit "$HW/lane-little2" g3.txt 1
@@ -1176,8 +1189,8 @@ printf '%s\n' "$(git -C "$E/home" rev-parse master)" on-its-way > "$E/home/.git/
 : > "$LANE_TEST_LOG"; : > "$LANE_TEST_LOG.affected"
 O=$(out "$E/home" firm next1)
 has "while another lands, what goes next is measured as it would land" "$O" "what goes next is green as it would land"
-check "analyzed once, as it was called firm, and tested in a checkout of its own" \
-  "$(grep -c '^lane-next1 flutter analyze' "$LANE_TEST_LOG") $(grep -c '^next-in-line .*flutter analyze' "$LANE_TEST_LOG") $(grep -c '^next-in-line .*--files-from' "$LANE_TEST_LOG.affected")" "1 0 1"
+check "near what changed as it was called firm, whole and tested in a checkout of its own" \
+  "$(grep -c '^lane-next1 dart analyze' "$LANE_TEST_LOG") $(grep -c '^next-in-line .*flutter analyze' "$LANE_TEST_LOG") $(grep -c '^next-in-line .*--files-from' "$LANE_TEST_LOG.affected")" "1 1 1"
 check "and nothing of it landed" "$(went next1)" stands
 rm -rf "$E/home/.git/lane-firm.turn" "$E/home/.git/lane-land.turn"
 : > "$LANE_TEST_LOG"
@@ -1597,7 +1610,9 @@ has "the lane that wrote the red test goes down, and is named with it" "$O" \
   "work/w2 wrote what is red — test/t_test.dart — and goes down alone"
 has "the others land as one" "$O" "merged w1 w3"
 has "and the land says both" "$O" "refused, red — w2"
-check "two runs of the gates in all" "$(( $(gates_run) - G0 ))" 4
+# The red one is counted by its analysis alone: a stand-in red in words ends
+# before it says it was asked.
+check "two runs of the gates in all" "$(( $(gates_run) - G0 ))" 3
 check "it is as it was, off the lanes before it" \
   "$(git -C "$HW/lane-w2" rev-parse HEAD) $(git -C "$E/home" rev-parse -q --verify refs/lane-below/w2)" "$W2 "
 check "with the red's logs by it" "$(cut -f1 "$HW/lane-w2/build/lane-red-words")" "test/t_test.dart"

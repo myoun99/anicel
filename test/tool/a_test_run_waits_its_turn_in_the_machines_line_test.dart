@@ -1040,6 +1040,38 @@ void main() {
       expect(kAnalysisWork, lessThan(kUnknownWork));
     });
 
+    test('🆕an analysis of the files it names is a minute\'s, and stands beside '
+        'any other', () {
+      // 관제 2027-01-02: what a lane changed, before it is firm.
+      for (final command in [
+        ['dart', 'analyze', '--fatal-infos', 'lib/a.dart'],
+        ['timeout', '9', 'dart', 'analyze', 'lib/a.dart', 'test/a_test.dart'],
+      ]) {
+        expect(filesAsked(command), 1, reason: '$command');
+        expect(workAsked(command, const {}), kNearAnalysisWork);
+        expect(placed(command, 1), command);
+        expect(sizeRefusal(command, null), isNull);
+      }
+      final line = Directory.systemTemp.createTempSync('queue_near');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      Standing said(String what) {
+        final ticket = Ticket.take(line, what, lands: true);
+        addTearDown(ticket.giveBack);
+        return standingOf(line, ticket.name);
+      }
+
+      expect(said('dart analyze').analyzes, isTrue);
+      expect(said('dart analyze').lands, isTrue);
+      expect(said('dart analyze lib/a.dart').analyzes, isFalse);
+      final many = 'dart analyze ${'lib/a_file.dart ' * 300}';
+      expect(said(many).analyzes, isFalse);
+      expect(
+        line.listSync().whereType<File>().map((file) => file.lengthSync()),
+        everyElement(lessThan(1000)),
+        reason: 'read at every look',
+      );
+    });
+
     test('its turn runs it at the suites the line gave, whatever it said', () {
       expect(placed(['flutter', 'test', 'a_test.dart'], 10), [
         'flutter', 'test', '--concurrency=10', 'a_test.dart', //

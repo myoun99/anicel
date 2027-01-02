@@ -58,6 +58,7 @@ import 'bash_executable.dart';
 import 'flutter_room.dart';
 import 'measure_window.dart';
 import 'process_tree.dart';
+import 'stuck_stacks.dart' show sdkDart;
 import 'test_seconds.dart';
 
 /// The suites every run in the line holds between them, when the line names
@@ -228,6 +229,9 @@ const kUnknownWork = 3600;
 /// gates' own that lay on the main PC on 2026-12-27 (248 to 1,643 s, each
 /// beside other runs).
 const kAnalysisWork = 450;
+
+/// And one of the files it names ([_analyzesFiles]).
+const kNearAnalysisWork = 60;
 
 /// One held ticket as the line reads it: the suites its run holds, or null
 /// while it waits; the test files its `flutter test` names — null when it
@@ -703,7 +707,7 @@ bool runsFlutterTest(List<String> command) => _flutterTestAt(command) != null;
 /// Why [command] is not taken into the line, or null where it is: it says
 /// nothing of the places it fills, and the line cannot read them off it.
 String? sizeRefusal(List<String> command, int? suites) =>
-    suites != null || runsFlutterTest(command) || _analyzes(command)
+    suites != null || runsFlutterTest(command) || _analyzed(command) != null
     ? null
     : 'the line cannot read how many suites this runs at once. Say it — '
           '`test_queue [timeout N] suites <how many> <command…>`, the most it '
@@ -729,16 +733,26 @@ int? askedSuites(List<String> command) {
   return asked;
 }
 
-/// Whether [command] is an analysis: `dart analyze` or `flutter analyze`.
-/// A session hands every one to the line
-/// (tool/session_hooks/guard_commands.sh).
-bool _analyzes(List<String> command) {
+/// Whether [command] is an analysis of the whole tree: `dart analyze` or
+/// `flutter analyze`, and no file named. A session hands every one to the
+/// line (tool/session_hooks/guard_commands.sh).
+bool _analyzes(List<String> command) =>
+    _analyzed(command)?.every((word) => !word.endsWith('.dart')) ?? false;
+
+/// Whether [command] is an analysis of the files it names: one place, and
+/// beside any other — 📏of what changed it held 1.0 GB in the middle and 1.4
+/// at its most, as a suite does ([kMemoryOfASuite]), for 40 s.
+bool _analyzesFiles(List<String> command) =>
+    _analyzed(command)?.any((word) => word.endsWith('.dart')) ?? false;
+
+/// What [command] hands its `analyze`; null where it is none.
+List<String>? _analyzed(List<String> command) {
   for (var i = 0; i + 1 < command.length; i++) {
     if (_anAnalyzer.hasMatch(command[i]) && command[i + 1] == 'analyze') {
-      return true;
+      return command.sublist(i + 2);
     }
   }
-  return false;
+  return null;
 }
 
 final _anAnalyzer = RegExp(r'(^|[/\\])(dart|flutter)(\.bat|\.exe)?$');
@@ -749,7 +763,9 @@ final _anAnalyzer = RegExp(r'(^|[/\\])(dart|flutter)(\.bat|\.exe)?$');
 int? filesAsked(
   List<String> command, {
   List<String>? Function(String word) testsIn = testFilesIn,
-}) => _analyzes(command) ? 1 : _filesNamedIn(command, testsIn)?.length;
+}) => _analyzed(command) != null
+    ? 1
+    : _filesNamedIn(command, testsIn)?.length;
 
 /// The test files the `flutter test` [arguments] name, as this machine's
 /// times name them — a folder's by what lies in it ([testsIn]) —, or null
@@ -912,6 +928,7 @@ int? workAsked(
   Map<String, int> known, {
   List<String>? Function(String word) testsIn = testFilesIn,
 }) {
+  if (_analyzesFiles(command)) return kNearAnalysisWork;
   if (_analyzes(command)) return kAnalysisWork;
   final files = _filesNamedIn(command, testsIn);
   return files == null ? null : workOf(files, known);
@@ -925,7 +942,9 @@ int? longestAsked(
   Map<String, int> known, {
   List<String>? Function(String word) testsIn = testFilesIn,
 }) {
-  final files = _analyzes(command) ? null : _filesNamedIn(command, testsIn);
+  final files = _analyzed(command) != null
+      ? null
+      : _filesNamedIn(command, testsIn);
   return files == null ? null : longestOf(files, known);
 }
 
@@ -1469,7 +1488,9 @@ class Ticket {
     lock.writeStringSync('$pid\n');
     final about = <String, Object>{
       'pid': pid,
-      'what': what,
+      // Every look reads it: of a command that names hundreds of files, its
+      // beginning.
+      'what': what.length > 400 ? what.substring(0, 400) : what,
       'where': Directory.current.path,
       'asked': DateTime.now().toIso8601String(),
       'takesWhatIsLeft': true,
@@ -1962,7 +1983,8 @@ Future<T> outsideTheLine<T>(
 
 /// Runs [run] — one `flutter test` naming [files] test files, or any one
 /// command — in its turn in the machine's line, at its head when [first],
-/// handing it the suites it may hold ([Turn.take]).
+/// handing it the suites it may hold ([Turn.take]); before the rest when a
+/// lane waits for it to land ([lands]).
 Future<T> inTurn<T>(
   String what,
   Future<T> Function(int suites) run, {
@@ -1971,6 +1993,7 @@ Future<T> inTurn<T>(
   int? work,
   int? longest,
   bool first = false,
+  bool lands = false,
   Directory? line,
   Future<bool> Function()? room,
   bool Function(File ticket) ended = runHasEnded,
@@ -1983,6 +2006,7 @@ Future<T> inTurn<T>(
       run(await turn.take(files: files, work: work, longest: longest)),
   asked: asked,
   first: first,
+  lands: lands,
   line: line,
   room: room,
   ended: ended,
@@ -2416,16 +2440,23 @@ Future<void> main(List<String> args) async {
     work: workAsked(asks, timesOnThisMachine()),
     longest: longestAsked(asks, timesOnThisMachine()),
     first: aReleaseBuildRunsIn(Directory.current.path, DateTime.now()),
+    lands: _analyzesFiles(asks),
     (given) async {
       final (:command, :limit) = timeLimitOf(placed(asks, given));
       final temp = RunTemp.take();
       try {
+        // ⚠️Windows' shell takes 8,191 letters, and the files of a near
+        // analysis are more: the program itself is started, which takes four
+        // times as many.
+        final dart = command.first == 'dart'
+            ? sdkDart(Platform.environment)
+            : null;
         final started = await Process.start(
-          command.first,
+          dart ?? command.first,
           command.skip(1).toList(),
           environment: temp.environment,
           mode: ProcessStartMode.inheritStdio,
-          runInShell: Platform.isWindows,
+          runInShell: Platform.isWindows && dart == null,
         );
         final exit = limit == null
             ? started.exitCode
