@@ -5,56 +5,34 @@ import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/selection_shape_history_command.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
-import 'package:anicel/src/ui/widgets/grip_ink.dart';
+import 'package:anicel/src/ui/widgets/lit_band.dart';
 
 /// Two small laws with nothing naming them (the audit's untested-file
 /// pass, 2026-09-05): the grips' colour ladder, and selecting as an
 /// undoable step.
 void main() {
   group('the grip ladder', () {
-    test('the ladder has three rungs, on the three things a hand does', () {
-      expect(
-        GripInk.of(nearby: true, hovered: false, active: false),
-        AppColors.hairlineStrong,
-        reason: 'nearby',
-      );
-      expect(
-        GripInk.of(nearby: true, hovered: true, active: false),
+    test('nothing at rest, the hover under a pointer, the accent while a '
+        'hand drags it — 🚨the drag wins over the pointer, which is always '
+        'still over it — and each is told once', () {
+      final light = GripLight();
+      addTearDown(light.dispose);
+      final told = <Color?>[];
+      light.addListener(() => told.add(light.ink));
+      expect(light.ink, isNull);
+      light
+        ..hovered = true
+        ..hovered = true
+        ..dragging = true
+        ..dragging = true
+        ..dragging = false
+        ..hovered = false;
+      expect(told, [
         AppColors.gripHover,
-        reason: 'under the pointer',
-      );
-      expect(
-        GripInk.of(nearby: true, hovered: true, active: true),
         AppColors.accent,
-        reason: 'being used',
-      );
-    });
-
-    test('🚨ACTIVE wins over hovered — a grip being dragged reads as used '
-        'even while the pointer is still over it, which it always is', () {
-      expect(
-        GripInk.of(nearby: false, hovered: true, active: true),
-        AppColors.accent,
-      );
-    });
-
-    test('idle is the caller\'s — a menu nobody can see is a menu nobody '
-        'opens', () {
-      expect(
-        GripInk.of(nearby: false, hovered: false, active: false),
-        Colors.transparent,
-        reason: 'the default',
-      );
-      expect(
-        GripInk.of(
-          nearby: false,
-          hovered: false,
-          active: false,
-          idle: AppColors.hairlineStrong,
-        ),
-        AppColors.hairlineStrong,
-        reason: "the pill's ＋, which a tablet has no pointer to hover",
-      );
+        AppColors.gripHover,
+        null,
+      ]);
     });
   });
 

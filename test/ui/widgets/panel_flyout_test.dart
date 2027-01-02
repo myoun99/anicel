@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/text/vertical_writing_text.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
@@ -662,6 +663,47 @@ void main() {
     // the whole point of moving the menu off the horizontal axis.
     expect(band.top, moreOrLessEquals(pill.top, epsilon: 0.01));
     expect(band.bottom, greaterThan(body.top));
+  });
+
+  testWidgets('a dead button\'s caret is shut, to a press and to a key — and '
+      'opens where it may open alone', (tester) async {
+    for (final alone in [false, true]) {
+      await tester.pumpWidget(
+        harness(
+          StrapIconButton(
+            buttonKey: 'strap-main',
+            menuKey: 'strap-menu',
+            opensAlone: alone,
+            icon: Icons.add,
+            tooltip: 'Add',
+            onPressed: null,
+            entriesBuilder: () => [
+              const PanelFlyoutItem(
+                keyValue: 'strap-variant',
+                label: 'Variant',
+              ),
+            ],
+          ),
+        ),
+      );
+      final opened = find.byKey(const ValueKey<String>('strap-variant'));
+      final shown = alone ? findsOneWidget : findsNothing;
+
+      await tester.tap(find.byKey(const ValueKey<String>('strap-menu')));
+      await tester.pumpAndSettle();
+      expect(opened, shown, reason: 'a press, alone: $alone');
+      if (alone) {
+        await tester.tapAt(const Offset(1, 1));
+        await tester.pumpAndSettle();
+        expect(opened, findsNothing);
+      }
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(opened, shown, reason: 'a key, alone: $alone');
+    }
   });
 
   testWidgets('StrapIconButton without entries wears no band at all', (

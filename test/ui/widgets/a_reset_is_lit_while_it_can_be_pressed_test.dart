@@ -4,6 +4,7 @@ import 'package:anicel/src/ui/brush/tool_setting_rows.dart';
 import 'package:anicel/src/ui/export/export_settings_modules.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/face_well.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
@@ -147,10 +148,7 @@ void main() {
       ),
     );
     Color? groundOf(String key) =>
-        (tester.widget<DecoratedBox>(find.byKey(ValueKey<String>(key)))
-                    .decoration
-                as SuperellipseFace)
-            .color;
+        tester.widget<FaceWell>(find.byKey(ValueKey<String>(key))).fill;
 
     expect(groundOf('lit'), AppColors.accent);
     expect(groundOf('out'), isNot(AppColors.accent));

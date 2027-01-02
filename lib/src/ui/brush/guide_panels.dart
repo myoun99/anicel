@@ -26,6 +26,7 @@ import '../widgets/field_slider.dart';
 import '../widgets/empty_state_text.dart';
 import '../widgets/pill_strip.dart';
 import '../widgets/quiet_line.dart';
+import '../widgets/tile_well.dart';
 import '../widgets/warning_glyph.dart';
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
@@ -413,9 +414,10 @@ class _GuideRow extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final strings = AppText.strings;
     final unread = guide.kind == GuideKind.unread;
-    return Material(
-      type: MaterialType.transparency,
-      child: ListTile(
+    return TileWell(
+      selected: selected,
+      onPressed: onSelected,
+      tile: ListTile(
         key: ValueKey<String>('guide-row-${guide.id.value}'),
         dense: true,
         // The header's 12 at the left; a tile's own gutters left a name a
@@ -425,8 +427,6 @@ class _GuideRow extends StatelessWidget {
         minLeadingWidth: 0,
         // Selection reads from colour alone — no trailing check glyph.
         selected: selected,
-        selectedTileColor: colorScheme.surfaceContainerHigh,
-        onTap: onSelected,
         // 🚨THE BUTTON 유저 made the app's boolean from (guide-sym ⑥⑧,
         // 2026-08-31: 「적용시 안에 동그라미 추가」) — [BooleanDot] carries
         // the ring, the dot and the user's two off colours.

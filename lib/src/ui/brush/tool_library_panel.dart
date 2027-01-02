@@ -12,6 +12,7 @@ import 'transform_tool_options.dart';
 import '../widgets/content_scrollbar.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/empty_state_text.dart';
+import '../widgets/tile_well.dart';
 import '../text/app_strings.dart';
 
 /// The sub-tool tiles the tool library lists for a rail [group], in order,
@@ -225,8 +226,8 @@ class _SubToolTile extends StatelessWidget {
   final bool held;
   final bool selected;
 
-  /// Null disables the tile (ListTile greys itself out) — the host does
-  /// not own this setting, or has no tool state to write it back to.
+  /// Null disables the tile — the host does not own this setting, or has no
+  /// tool state to write it back to.
   final ValueChanged<ToolPress>? onPress;
 
   @override
@@ -235,11 +236,10 @@ class _SubToolTile extends StatelessWidget {
     final actionId = toolActionIdFor(press);
     final face = editorActionGlyph(actionId)!;
     final pressed = onPress;
-    // Own Material: the dock body paints a background color, and ListTile
-    // ink/selection tints render on the nearest Material ancestor.
-    return Material(
-      type: MaterialType.transparency,
-      child: ListTile(
+    return TileWell(
+      selected: selected,
+      onPressed: pressed == null ? null : () => pressed(press),
+      tile: ListTile(
         // The action id IS the tile's address: 'sub-tool-select-lasso'.
         key: ValueKey<String>('sub-$actionId'),
         dense: true,
@@ -266,8 +266,6 @@ class _SubToolTile extends StatelessWidget {
         // Selection reads from the color alone (no check glyph — the strip
         // must not jump, per the selection-style rule).
         selected: selected,
-        selectedTileColor: colorScheme.surfaceContainerHigh,
-        onTap: pressed == null ? null : () => pressed(press),
       ),
     );
   }

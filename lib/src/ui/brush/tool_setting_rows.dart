@@ -2,13 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../input/control_press_claim.dart' show ControlPressClaim;
+import '../input/control_press_claim.dart'
+    show ControlPressClaim, silentPress;
 import '../shortcuts/editor_shortcut_scope.dart' show ShortcutTooltip;
 import '../text/app_strings.dart' show AppText;
-import '../theme/app_theme.dart' show AppColors, AppCursors, SuperellipseFace;
+import '../theme/app_theme.dart' show AppColors;
 import '../theme/disabled_ink.dart';
 import '../theme/text_on_ground.dart';
 import '../widgets/ellipsis_text.dart';
+import '../widgets/face_well.dart';
 import '../widgets/field_slider.dart' show FieldSlider;
 import '../widgets/flip_glyph.dart';
 import '../widgets/icon_button_box.dart' show resetWearsAccent;
@@ -461,7 +463,7 @@ class ToolSettingActions extends StatelessWidget {
 /// it never scrolls the panel. ↩️They were Material buttons — outlined and
 /// filled, 34px against the boxes' 24 — the transform tool's firing from
 /// the tap a scroll could take.
-class ToolSettingAction extends StatefulWidget {
+class ToolSettingAction extends StatelessWidget {
   const ToolSettingAction({
     super.key,
     required this.keyValue,
@@ -527,75 +529,58 @@ class ToolSettingAction extends StatefulWidget {
   final List<String> shortcuts;
 
   @override
-  State<ToolSettingAction> createState() => _ToolSettingActionState();
-}
-
-class _ToolSettingActionState extends State<ToolSettingAction> {
-  bool _hovering = false;
-
-  @override
   Widget build(BuildContext context) {
-    final live = widget.onPressed != null;
+    final live = onPressed != null;
     final ground =
-        widget.decides ||
-            widget.isSelected ||
-            resetWearsAccent(resets: widget.resets, live: live)
+        decides || isSelected || resetWearsAccent(resets: resets, live: live)
         ? AppColors.accent
         : AppColors.surface;
-    final hovered = live && _hovering;
-    final shown = hovered ? Color.lerp(ground, Colors.white, 0.08)! : ground;
     final frame = FieldSlider.frameOf(
       FieldSlider.defaultHeight,
       enabled: live,
     );
     final ink = dimmedIfDisabled(textOnColor(ground), enabled: live);
-    final glyph = widget.glyph;
+    final glyph = this.glyph;
     final face = glyph != null
         ? IconTheme.merge(
             data: IconThemeData(color: ink, size: _glyphSize),
             child: glyph,
           )
         : EllipsisText(
-            widget.label,
+            label,
             maxLines: 1,
             style: Theme.of(
               context,
             ).textTheme.labelSmall?.copyWith(color: ink),
           );
-    final button = ControlPressClaim(
-      onPressed: widget.onPressed,
-      child: MouseRegion(
-        cursor: AppCursors.pressWhen(live: live),
-        onEnter: (_) => setState(() => _hovering = true),
-        onExit: (_) => setState(() => _hovering = false),
-        child: Semantics(
-          button: true,
-          enabled: live,
-          child: DecoratedBox(
-            key: ValueKey<String>(widget.keyValue),
-            // The frame's hairline, on the button's own ground.
-            decoration: SuperellipseFace(
-              color: dimmedIfDisabled(shown, enabled: live),
-              edge: frame.edge,
-            ),
-            child: SizedBox(
-              height: FieldSlider.defaultHeight,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: FieldSlider.inset,
-                ),
-                child: Center(child: face),
+    final button = Semantics(
+      button: true,
+      enabled: live,
+      child: ControlPressClaim(
+        onPressed: onPressed,
+        child: FaceWell(
+          key: ValueKey<String>(keyValue),
+          // The frame's hairline, on the button's own ground.
+          edge: frame.edge,
+          fill: dimmedIfDisabled(ground, enabled: live),
+          onTap: silentPress(onPressed),
+          child: SizedBox(
+            height: FieldSlider.defaultHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: FieldSlider.inset,
               ),
+              child: Center(child: face),
             ),
           ),
         ),
       ),
     );
-    return glyph == null && widget.shortcuts.isEmpty
+    return glyph == null && shortcuts.isEmpty
         ? button
         : ShortcutTooltip(
-            label: widget.label,
-            shortcuts: widget.shortcuts,
+            label: label,
+            shortcuts: shortcuts,
             child: button,
           );
   }

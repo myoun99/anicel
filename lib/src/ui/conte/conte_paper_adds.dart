@@ -9,12 +9,14 @@ import '../../models/conte/conte_page_tabs.dart' show conteTabWidth;
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/cut_id.dart';
 import '../input/control_press_claim.dart';
+import '../sheet/sheet_hover.dart' show SheetHoverSpot;
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_tooltip.dart';
+import '../widgets/hover_wash.dart' show HoverWash, Wash;
 
 /// The ＋ of one page of the conte's paper: a cut's in the left margin, on
 /// the line between two cuts, and a panel's at the foot of the box its cut
@@ -23,7 +25,7 @@ import '../widgets/app_tooltip.dart';
 /// 🗣️유저 2026-12-29: 「브러시허용켜도 +는 존재하고 조작가능」 — they lie over
 /// the pen's layer, and a press begun on one is its own. They are the
 /// panel's, on no print: 「물론 인쇄에는 +같은거 안나오게」.
-class ContePaperAdds extends StatelessWidget {
+class ContePaperAdds extends StatefulWidget {
   const ContePaperAdds({
     super.key,
     required this.page,
@@ -51,37 +53,31 @@ class ContePaperAdds extends StatelessWidget {
   /// ([conteTabWidth]), so no ＋ lies over one.
   double get _marginEnd => page.metrics.marginX - conteTabWidth;
 
-  @override
-  Widget build(BuildContext context) {
+  /// Every ＋ of the page, by its name.
+  Map<String, _Add> _standing() {
     final m = page.metrics;
     final zoom = view.zoom;
     final tall = m.rowHeight * conteEndShare * zoom;
-    return Stack(
-      children: [
-        for (final (:after, :y) in adds.cuts)
-          _Plus(
-            key: ValueKey<String>('conte-add-cut-after-${after ?? ''}'),
-            label: editorActionLabel(EditorActionIds.cutNew),
-            place: _across(0, _marginEnd, y).inflateDown(tall),
-            circle: _circle * zoom,
-            // The line the cut goes in on, shown under the pointer.
-            reach: (m.bodyRight - _marginEnd / 2) * zoom,
-            onPressed: () => onAddCut(after == null ? null : CutId(after)),
-          ),
-        for (final band in adds.panels)
-          _Plus(
-            key: ValueKey<String>('conte-add-panel-${band.cutId}'),
-            label: AppText.strings.conteAddPanel,
-            place: _across(
-              m.cutColumnLeft,
-              math.min(m.cutColumnRight, m.pictureLeft - conteTabWidth),
-              band.cutRect.bottom,
-            ).above(tall),
-            circle: _circle * zoom,
-            onPressed: () => onAddPanel(CutId(band.cutId)),
-          ),
-      ],
-    );
+    return {
+      for (final (:after, :y) in adds.cuts)
+        'conte-add-cut-after-${after ?? ''}': (
+          label: editorActionLabel(EditorActionIds.cutNew),
+          place: _across(0, _marginEnd, y).inflateDown(tall),
+          reach: (m.bodyRight - _marginEnd / 2) * zoom,
+          onPressed: () => onAddCut(after == null ? null : CutId(after)),
+        ),
+      for (final band in adds.panels)
+        'conte-add-panel-${band.cutId}': (
+          label: AppText.strings.conteAddPanel,
+          place: _across(
+            m.cutColumnLeft,
+            math.min(m.cutColumnRight, m.pictureLeft - conteTabWidth),
+            band.cutRect.bottom,
+          ).above(tall),
+          reach: null,
+          onPressed: () => onAddPanel(CutId(band.cutId)),
+        ),
+    };
   }
 
   /// The line at [y] of the page from [left] to [right], on screen.
@@ -89,6 +85,89 @@ class ContePaperAdds extends StatelessWidget {
     final from = view.canvasToViewport(CanvasPoint(x: left, y: y));
     final to = view.canvasToViewport(CanvasPoint(x: right, y: y));
     return _Line(from.x, to.x, from.y);
+  }
+
+  @override
+  State<ContePaperAdds> createState() => _ContePaperAddsState();
+}
+
+/// One ＋ as it stands on screen, what it puts in, and — a cut's — how far
+/// from its middle the line the cut goes in on runs, shown under the
+/// pointer.
+typedef _Add = ({
+  String label,
+  Rect place,
+  double? reach,
+  VoidCallback onPressed,
+});
+
+class _ContePaperAddsState extends State<ContePaperAdds> {
+  /// The ＋ under the pointer, by its name.
+  final ValueNotifier<String?> _hover = ValueNotifier(null);
+
+  @override
+  void dispose() {
+    _hover.dispose();
+    super.dispose();
+  }
+
+  /// What a hovered ＋ wears, on a layer of its own over them all
+  /// ([HoverWash]): a page has many, and the pointer is on one. ↩️Each was
+  /// built again for it, in the paper's own picture.
+  Widget _washed(Wash? Function(_Add add) washOf) => Positioned.fill(
+    child: HoverWash<String>(
+      hover: _hover,
+      washOf: (name) {
+        final add = widget._standing()[name];
+        return add == null ? null : washOf(add);
+      },
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = AppColors.addGlyph(enabled: true);
+    final circle = ContePaperAdds._circle * widget.view.zoom;
+    return Stack(
+      children: [
+        for (final MapEntry(key: name, value: add)
+            in widget._standing().entries)
+          Positioned.fromRect(
+            key: ValueKey<String>(name),
+            rect: add.place,
+            child: SheetHoverSpot(
+              name: name,
+              hover: _hover,
+              cursor: AppCursors.press,
+              child: _Plus(add: add, circle: circle, ink: ink),
+            ),
+          ),
+        // The line from the circle on, and the circle's lift.
+        _washed(
+          (add) => switch (add.reach) {
+            null => null,
+            final reach => (
+              rect:
+                  add.place.center.translate(circle / 2, -1) &
+                  Size(reach - circle / 2, 2),
+              decoration: BoxDecoration(color: ink),
+            ),
+          },
+        ),
+        _washed(
+          (add) => (
+            rect: Rect.fromCircle(
+              center: add.place.center,
+              radius: circle / 2,
+            ),
+            decoration: ShapeDecoration(
+              shape: AppShapes.iconButton,
+              color: ink.withValues(alpha: _Plus.lift),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -111,48 +190,34 @@ class _Line {
 /// One ＋: a circle, as every icon button of the app is
 /// ([AppShapes.iconButton]), in the accent every ＋ wears
 /// ([AppColors.addGlyph]).
-class _Plus extends StatefulWidget {
-  const _Plus({
-    super.key,
-    required this.label,
-    required this.place,
-    required this.circle,
-    required this.onPressed,
-    this.reach,
-  });
+class _Plus extends StatelessWidget {
+  const _Plus({required this.add, required this.circle, required this.ink});
 
-  final String label;
-  final Rect place;
+  final _Add add;
   final double circle;
-  final VoidCallback onPressed;
+  final Color ink;
 
-  /// How far from its middle the line under it runs, or null for none.
-  final double? reach;
+  /// How much of [ink] the circle holds over the paper, and how much under a
+  /// pointer.
+  static const double _rest = 0.16;
+  static const double _hovered = 0.36;
 
-  @override
-  State<_Plus> createState() => _PlusState();
-}
-
-class _PlusState extends State<_Plus> {
-  bool _hovered = false;
-
-  void _hover(bool on) => setState(() => _hovered = on);
+  /// The ink a wash lays over the circle at [_rest] for it to hold
+  /// [_hovered] — over the glyph, which is that ink, none is seen.
+  static const double lift = (_hovered - _rest) / (1 - _rest);
 
   /// The circle and the glyph in it.
-  Widget _face(Color ink) => Center(
+  Widget _face() => Center(
     child: SizedBox.square(
-      dimension: widget.circle,
+      dimension: circle,
       child: DecoratedBox(
         decoration: ShapeDecoration(
           shape: AppShapes.iconButton,
-          color: Color.alphaBlend(
-            ink.withValues(alpha: _hovered ? 0.36 : 0.16),
-            Colors.white,
-          ),
+          color: Color.alphaBlend(ink.withValues(alpha: _rest), Colors.white),
         ),
         child: Icon(
           editorActionIcon(EditorActionIds.cutNew),
-          size: widget.circle * 0.8,
+          size: circle * 0.8,
           color: ink,
         ),
       ),
@@ -160,50 +225,17 @@ class _PlusState extends State<_Plus> {
   );
 
   @override
-  Widget build(BuildContext context) {
-    final ink = AppColors.addGlyph(enabled: true);
-    final _Plus(:place, :reach) = widget;
-    return Positioned.fromRect(
-      rect: place,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          if (reach != null)
-            Positioned(
-              left: place.width / 2,
-              top: place.height / 2 - 1,
-              width: reach,
-              height: 2,
-              child: IgnorePointer(
-                child: ColoredBox(color: _hovered ? ink : Colors.transparent),
-              ),
-            ),
-          Positioned.fill(
-            child: AppTooltip(
-              message: widget.label,
-              child: MouseRegion(
-                cursor: AppCursors.press,
-                onEnter: (_) => _hover(true),
-                onExit: (_) => _hover(false),
-                child: ControlPressClaim(
-                  onPressed: widget.onPressed,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: silentPress(widget.onPressed),
-                    child: DragHeldClaim(
-                      child: Semantics(
-                        button: true,
-                        label: widget.label,
-                        child: _face(ink),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) => AppTooltip(
+    message: add.label,
+    child: ControlPressClaim(
+      onPressed: add.onPressed,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: silentPress(add.onPressed),
+        child: DragHeldClaim(
+          child: Semantics(button: true, label: add.label, child: _face()),
+        ),
       ),
-    );
-  }
+    ),
+  );
 }

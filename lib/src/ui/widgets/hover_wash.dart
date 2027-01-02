@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'live_sheet.dart';
+
 /// A wash: where it stands and what it wears — a box's, or the shape of
 /// what it lies over (a V row's cut, `storyboardCutWashOn`).
 typedef Wash = ({Rect rect, Decoration decoration});
@@ -34,6 +36,13 @@ Color hoverLiftOf(Color ink) => ink.withValues(alpha: 0.10);
 /// hover is all that moves it (`HeldHover`). 🔬The rulers' hover, the same
 /// way: a frame crossed built nothing and painted its writing alone (I-211
 /// census).
+///
+/// 🚨AND TAKES NO IMAGE: that layer is one a still region draws live
+/// ([LiveSheet.inPlace]), whichever panel it lies in. ↩️A plain boundary,
+/// live only where its host stood it on a tick, as the frame area does: on a
+/// sheet of paper nothing did, and 🔬a pointer over the timesheet took its
+/// dock's image again for every cell it came to
+/// (`a_pointer_over_any_control_takes_no_image_test`, 2027-01-02).
 class HoverWash<H extends Object> extends StatefulWidget {
   const HoverWash({super.key, required this.hover, required this.washOf});
 
@@ -53,7 +62,7 @@ class _HoverWashState<H extends Object> extends State<HoverWash<H>> {
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
-    child: RepaintBoundary(
+    child: LiveSheet.inPlace(
       child: CustomPaint(
         painter: _HoverWashPainter<H>(
           hover: widget.hover,

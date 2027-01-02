@@ -10,7 +10,10 @@ import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_layer_policy.dart'
     show storyboardLayerForCut;
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_conte_paper.dart';
@@ -98,6 +101,74 @@ void main() {
       expect(lengthsOf(s), added);
     });
   }
+
+  testWidgets('a ＋ under the pointer is lifted, a cut\'s with the line its '
+      'cut goes in on from its circle on', (tester) async {
+    await pumpContePaper(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+
+    Future<Color Function(Offset at)> shown() async {
+      await tester.pump();
+      // The root's layer stands on the view's own pixels.
+      final ratio = tester.view.devicePixelRatio;
+      final view = tester.binding.renderViews.first;
+      final image = (await tester.runAsync(
+        () => (view.debugLayer! as OffsetLayer).toImage(
+          Offset.zero & view.size * ratio,
+        ),
+      ))!;
+      final bytes = (await tester.runAsync(image.toByteData))!;
+      final width = image.width;
+      image.dispose();
+      return (Offset at) {
+        final i =
+            ((at.dy * ratio).floor() * width + (at.dx * ratio).floor()) * 4;
+        return Color.fromARGB(
+          255,
+          bytes.getUint8(i),
+          bytes.getUint8(i + 1),
+          bytes.getUint8(i + 2),
+        );
+      };
+    }
+
+    final ink = AppColors.addGlyph(enabled: true);
+    Color over(Color ground, double share) =>
+        Color.alphaBlend(ink.withValues(alpha: share), ground);
+    Matcher near(Color color) => isA<Color>().having(
+      (shown) => [
+        for (final (a, b) in [
+          (shown.r, color.r),
+          (shown.g, color.g),
+          (shown.b, color.b),
+        ])
+          ((a - b) * 255).abs() <= 2,
+      ],
+      'is near $color',
+      everyElement(isTrue),
+    );
+    for (final (key, line) in const [
+      ('conte-add-cut-after-a', true),
+      ('conte-add-panel-a', false),
+    ]) {
+      final middle = tester.getCenter(keyed(key));
+      // Over the glyph, inside the circle, and on past the circle.
+      final inCircle = middle + const Offset(0, -8);
+      final beside = middle + const Offset(14, 0);
+      final rest = await shown();
+      expect(rest(inCircle), near(over(Colors.white, 0.16)), reason: key);
+      await mouse.moveTo(middle);
+      final lit = await shown();
+      expect(lit(inCircle), near(over(Colors.white, 0.36)), reason: key);
+      expect(lit(beside), near(line ? ink : rest(beside)), reason: key);
+      await mouse.moveTo(Offset.zero);
+      final after = await shown();
+      expect(after(inCircle), rest(inCircle), reason: key);
+      expect(after(beside), rest(beside), reason: key);
+    }
+  });
 
   testWidgets('the first ＋ puts a cut before the film\'s first, the last '
       'after its last', (tester) async {

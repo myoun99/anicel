@@ -153,12 +153,8 @@ void main() {
   /// fails wherever it is. Files are counted rather than lines because a
   /// line number drifts the first time anything above it is edited.
   ///
-  /// ⚠️Four of these files close with other sessions' rounds:
-  /// `tool_settings_panel`, `brush_settings_panel` and `guide_panels`
-  /// (brush and rendering), and `import_dialog` (import, export and
-  /// saving). `export_dialog` closed with 「끝나면 고르기」
-  /// (drive-folder-windows-Q1): its destination buttons are one claimed
-  /// builder.
+  /// `export_dialog` closed with 「끝나면 고르기」 (drive-folder-windows-Q1):
+  /// its destination buttons are one claimed builder.
   const bareMaterialControls = <String, int>{
     // ↓2026-09-23, the app's one boolean (guide-sym ⑥⑧): every
     // `SwitchListTile`, radio and filter chip below became a claimed
@@ -171,7 +167,8 @@ void main() {
     // claimed box (`ToolSettingAction`) — tool settings 8 → gone. (16 → 15
     // on 2026-09-22: the scale anchor's SegmentedButton went with the
     // setting itself.)
-    'lib/src/ui/brush/guide_panels.dart': 1,
+    // ↓2027-01-02, a list's row that is a button (`TileWell`), claimed: the
+    // guides' rows — guide panels 1 → gone.
     // ↓2026-09-30, F-230: the nine framework dropdowns became the shared
     // flyout's button, which claims — audio settings 3, input settings 3,
     // the linked cut, the instruction and the language dialogs → gone.

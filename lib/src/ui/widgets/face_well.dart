@@ -31,7 +31,7 @@ import 'superellipse_clip.dart' show SuperellipseCut;
 /// 2027-01-02 the well painted it in its own picture, and the region's image
 /// was taken again for each of the two, its frames drawn whole in between —
 /// 🔬every well on the workspace's docks
-/// (`a_pointer_over_a_dock_panel_takes_no_image_test`).
+/// (`a_pointer_over_any_control_takes_no_image_test`).
 ///
 /// ⛔NOT AN [InkWell] ANY MORE, as no button of a dock is one: its highlight
 /// has the [Material] under it paint again for a hover it lays no ink for,

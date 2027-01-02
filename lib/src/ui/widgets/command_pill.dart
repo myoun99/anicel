@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../input/control_press_claim.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
+import '../theme/disabled_ink.dart';
 import '../timeline/axis_turn.dart' show sizeAlong;
 import 'app_icon_button.dart';
-import 'grip_ink.dart';
 import 'keyboard_press.dart';
 import 'live_sheet.dart';
 import 'panel_flyout.dart';
@@ -439,15 +438,15 @@ class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
 
 /// A verb with a caret that opens its VARIANTS.
 ///
-/// The body is the primary action; the caret beside it ([_ExpandButton])
-/// opens [entriesBuilder]. Null [entriesBuilder] draws none at all — and that
+/// The body is the primary action; the caret beside it opens
+/// [entriesBuilder]. Null [entriesBuilder] draws none at all — and that
 /// absence is itself the signal: **a caret means there is something to choose
 /// beside the press.** The frame pill's `＋` makes one thing in the place you
 /// are standing, so it wears none.
 ///
 /// Both halves keep their own key strings, so a test that pressed the retired
 /// `SplitIconButton`'s body or its `▾` zone still finds them.
-class StrapIconButton extends StatefulWidget {
+class StrapIconButton extends StatelessWidget {
   const StrapIconButton({
     super.key,
     required this.buttonKey,
@@ -490,34 +489,31 @@ class StrapIconButton extends StatefulWidget {
   /// glyph law's colour. Disabled, it greys as its peers do.
   final Color? ink;
 
-  @override
-  State<StrapIconButton> createState() => _StrapIconButtonState();
-}
-
-class _StrapIconButtonState extends State<StrapIconButton> {
-  bool _bandHovered = false;
-  bool _bandPressed = false;
-
-  bool get _hasBand => widget.entriesBuilder != null;
+  /// How wide the caret is: wide enough to aim at, narrow enough to read as
+  /// part of its neighbour — a second door onto the button next to it, not
+  /// a verb of its own, and a full-width target would read as two buttons.
+  static const double _caretWidth = 16;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onPressed != null;
+    final enabled = onPressed != null;
     final button = AppIconButton(
-      keyValue: widget.buttonKey,
-      tooltip: widget.tooltip,
-      shortcuts: widget.shortcuts,
-      onPressed: widget.onPressed,
+      keyValue: buttonKey,
+      tooltip: tooltip,
+      shortcuts: shortcuts,
+      onPressed: onPressed,
       icon: Icon(
-        widget.icon,
-        color: widget.accent
+        icon,
+        color: accent
             ? AppColors.addGlyph(enabled: enabled)
-            : (enabled ? widget.ink : null),
+            : (enabled ? ink : null),
       ),
     );
-    if (!_hasBand) {
+    final entriesBuilder = this.entriesBuilder;
+    if (entriesBuilder == null) {
       return button;
     }
+    final opens = enabled || opensAlone;
     // 🚨★ 유저 확정 2026-08-14: 「**옛날처럼 +버튼 오른쪽에
     // 펼치기아이콘으로 버튼** 했었잖아. 그거 그대로하자.」 — where a button
     // has variants, its caret stands so. ↩️The layer ＋ itself has none left
@@ -538,108 +534,35 @@ class _StrapIconButtonState extends State<StrapIconButton> {
       mainAxisSize: MainAxisSize.min,
       children: [
         button,
-        _ExpandButton(
-          menuKey: widget.menuKey!,
-          enabled: enabled || widget.opensAlone,
-          hovered: _bandHovered,
-          pressed: _bandPressed,
-          onHoverChanged: (value) => setState(() => _bandHovered = value),
-          onPressedChanged: (value) {
-            // A press is let go of wherever its down was, the caret gone or
-            // not.
-            if (mounted) {
-              setState(() => _bandPressed = value);
-            }
-          },
-          onOpen: (context) =>
-              showPanelFlyout(context, entries: widget.entriesBuilder!()),
-        ),
-      ],
-    );
-  }
-}
-
-/// The slim caret beside a [StrapIconButton] that opens its variants.
-///
-/// Narrow on purpose: it is a second door onto the button next to it, not a
-/// verb of its own, and a full-width target would read as two buttons.
-///
-/// ⛔The accent never lands here. [StrapIconButton.accent] puts it on the
-/// `＋` GLYPH and only there (유저 확정) — an accented caret would claim the
-/// menu is the thing that adds. The ink climbs [GripInk]'s ladder instead.
-class _ExpandButton extends StatelessWidget {
-  const _ExpandButton({
-    required this.menuKey,
-    required this.enabled,
-    required this.hovered,
-    required this.pressed,
-    required this.onHoverChanged,
-    required this.onPressedChanged,
-    required this.onOpen,
-  });
-
-  final String menuKey;
-  final bool enabled;
-  final bool hovered;
-  final bool pressed;
-  final ValueChanged<bool> onHoverChanged;
-  final ValueChanged<bool> onPressedChanged;
-  final void Function(BuildContext context) onOpen;
-
-  /// Wide enough to aim at, narrow enough to read as part of its neighbour.
-  static const double width = 16;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: AppCursors.pressWhen(live: enabled),
-      onEnter: (_) => onHoverChanged(true),
-      onExit: (_) => onHoverChanged(false),
-      // 🚨The caret is a control like the button beside it — the pill bar
-      // scrolls, and a press that lands here must not become that scroll.
-      //
-      // 🚨★F-120 (유저 2026-09-13): 「펜으로 레이어나 컷이나 +버튼 옆의 생성할
-      // 레이어 여는 버튼같은게 작동안함. 마우스로는 작동함 … 그런 커서
-      // 위치따라 판정하는거 없도록. 애초에 공용버튼아닌가?」. The claim was
-      // mounted here and said nothing: the menu opened from the
-      // `GestureDetector`'s TAP, and the claim takes the arena on the first
-      // movement — which rejects that very tap. A pen always moves a little
-      // while it is down, so the menu opened for a still mouse and never for
-      // a pen. ⇒ The claim fires the caret, exactly as it fires
-      // [AppIconButton]; the tap is silent and stays only to hold the arena.
-      child: ControlPressClaim(
-        onPressed: enabled ? () => onOpen(context) : null,
-        child: GestureDetector(
-          key: ValueKey<String>(menuKey),
-          behavior: HitTestBehavior.opaque,
-          onTap: silentPress(enabled ? () => onOpen(context) : null),
-          // The pressed shade rides the POINTER for the same reason: a tap's
-          // down/cancel pair went back to looking unpressed on the first
-          // wobble. Every light face (`PressFace`) draws its own layer so.
-          child: Listener(
-            behavior: HitTestBehavior.opaque,
-            onPointerDown: enabled ? (_) => onPressedChanged(true) : null,
-            onPointerUp: (_) => onPressedChanged(false),
-            onPointerCancel: (_) => onPressedChanged(false),
-            child: SizedBox(
-              width: width,
-              height: CommandPill.heightIn(context),
-              child: Center(
-                child: Icon(
-                  Icons.arrow_drop_down,
-                  size: 16,
-                  color: GripInk.of(
-                    nearby: enabled,
-                    hovered: hovered,
-                    active: pressed,
-                    idle: AppColors.hairlineStrong,
-                  ),
+        // The app's door onto a list ([PanelFlyoutTrigger]) — its hover, its
+        // press, its keys. ↩️Its ink climbed a grip's three colours, painted
+        // in the bar's own picture: 🔬a pointer onto the caret took the
+        // bar's image again (2027-01-02).
+        //
+        // ⛔The accent never lands here. [accent] puts it on the `＋` GLYPH
+        // and only there (유저 확정) — an accented caret would claim the menu
+        // is the thing that adds.
+        PanelFlyoutTrigger(
+          key: ValueKey<String>(menuKey!),
+          enabled: opens,
+          entriesBuilder: entriesBuilder,
+          padding: EdgeInsets.zero,
+          child: SizedBox(
+            width: _caretWidth,
+            height: CommandPill.heightIn(context),
+            child: Center(
+              child: Icon(
+                Icons.arrow_drop_down,
+                size: 16,
+                color: dimmedIfDisabled(
+                  AppColors.hairlineStrong,
+                  enabled: opens,
                 ),
               ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

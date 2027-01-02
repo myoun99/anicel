@@ -9,6 +9,7 @@ import '../layout/device_grid.dart';
 import '../theme/app_theme.dart';
 import '../timeline/axis_turn.dart' show acrossBox, partAlong;
 import '../timeline/timeline_edge_auto_pan.dart' show edgeAutoPanApply;
+import 'lit_band.dart';
 import 'owning_axis_grip.dart';
 import 'travel_debt.dart';
 
@@ -113,8 +114,7 @@ class DockEdgeSplitter extends StatefulWidget {
 }
 
 class _DockEdgeSplitterState extends State<DockEdgeSplitter> {
-  bool _hovered = false;
-  bool _dragging = false;
+  final GripLight _light = GripLight();
 
   final TravelDebt _debt = TravelDebt();
 
@@ -153,7 +153,7 @@ class _DockEdgeSplitterState extends State<DockEdgeSplitter> {
   void _handleDragDown(DragDownDetails details) => _setDragging(true);
 
   void _handleDragUpdate(DragUpdateDetails details) {
-    if (!_dragging) {
+    if (!_light.dragging) {
       return;
     }
     _applyDelta(partAlong(_dragAxis, details.delta));
@@ -191,21 +191,11 @@ class _DockEdgeSplitterState extends State<DockEdgeSplitter> {
       };
   }
 
-  Color get _lineColor {
-    if (_dragging) {
-      return AppColors.accent;
-    }
-    if (_hovered) {
-      return AppColors.gripHover;
-    }
-    return Colors.transparent;
-  }
-
   void _setDragging(bool value) {
-    if (_dragging == value) {
+    if (_light.dragging == value) {
       return;
     }
-    setState(() => _dragging = value);
+    _light.dragging = value;
     // The debt belongs to ONE drag. Carrying it into the next one would
     // make a fresh grab start dead — the hand would have to pay off travel
     // it never made.
@@ -247,6 +237,7 @@ class _DockEdgeSplitterState extends State<DockEdgeSplitter> {
   @override
   void dispose() {
     _secondClick.dispose();
+    _light.dispose();
     super.dispose();
   }
 
@@ -257,8 +248,8 @@ class _DockEdgeSplitterState extends State<DockEdgeSplitter> {
       cursor: vertical
           ? SystemMouseCursors.resizeLeftRight
           : SystemMouseCursors.resizeUpDown,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onEnter: (_) => _light.hovered = true,
+      onExit: (_) => _light.hovered = false,
       // The grip is a drag verb like a slider's — [OwningAxisGrip], the pair
       // this splitter wrote by hand first and the comma grips and the cut end
       // now share. ⛔The hand copy stayed here after the pair was lifted out
@@ -274,7 +265,7 @@ class _DockEdgeSplitterState extends State<DockEdgeSplitter> {
           child: acrossBox(
             widget.axis,
             DockEdgeSplitter.thickness,
-            child: ColoredBox(color: _lineColor),
+            child: LitBand(light: _light),
           ),
         ),
       ),
@@ -383,16 +374,21 @@ class DockCornerGrip extends StatefulWidget {
 }
 
 class _DockCornerGripState extends State<DockCornerGrip> {
-  bool _hovered = false;
-  bool _dragging = false;
+  final GripLight _light = GripLight();
   final TravelDebt _x = TravelDebt();
   final TravelDebt _y = TravelDebt();
 
+  @override
+  void dispose() {
+    _light.dispose();
+    super.dispose();
+  }
+
   void _setDragging(bool value) {
-    if (_dragging == value) {
+    if (_light.dragging == value) {
       return;
     }
-    setState(() => _dragging = value);
+    _light.dragging = value;
     _x.clear();
     _y.clear();
     if (value) {
@@ -403,7 +399,7 @@ class _DockCornerGripState extends State<DockCornerGrip> {
   }
 
   void _handleDragUpdate(DragUpdateDetails details) {
-    if (!_dragging) {
+    if (!_light.dragging) {
       return;
     }
     // An edge the hand did not move along is not written: a resize handed
@@ -433,19 +429,10 @@ class _DockCornerGripState extends State<DockCornerGrip> {
       };
   }
 
-  Color get _lineColor {
-    if (_dragging) {
-      return AppColors.accent;
-    }
-    if (_hovered) {
-      return AppColors.gripHover;
-    }
-    return Colors.transparent;
-  }
-
   @override
   Widget build(BuildContext context) {
     final corner = widget.corner;
+    final lit = LitBand(light: _light);
     // ↖↘ for the corners on that diagonal, ↗↙ for the other.
     final falling = (corner.x < 0) == (corner.y < 0);
     const band = DockEdgeSplitter.thickness;
@@ -453,8 +440,8 @@ class _DockCornerGripState extends State<DockCornerGrip> {
       cursor: falling
           ? SystemMouseCursors.resizeUpLeftDownRight
           : SystemMouseCursors.resizeUpRightDownLeft,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onEnter: (_) => _light.hovered = true,
+      onExit: (_) => _light.hovered = false,
       child: OwningAxisGrip(
         axis: null,
         configure: _configureDrag,
@@ -469,7 +456,7 @@ class _DockCornerGripState extends State<DockCornerGrip> {
                 top: 0,
                 bottom: 0,
                 width: band,
-                child: ColoredBox(color: _lineColor),
+                child: lit,
               ),
               Positioned(
                 top: corner.y < 0 ? 0 : null,
@@ -477,7 +464,7 @@ class _DockCornerGripState extends State<DockCornerGrip> {
                 left: 0,
                 right: 0,
                 height: band,
-                child: ColoredBox(color: _lineColor),
+                child: lit,
               ),
             ],
           ),

@@ -2286,13 +2286,10 @@ Color _inkFor(PanelFlyoutItem entry) {
 /// It carries no border and no padding of its own beyond [padding], because
 /// the things it wraps already look like themselves.
 ///
-/// ⛔And for the same reason there is deliberately no `enabled`.
-/// [PanelFlyoutButton] has one because it draws its own label and border and
-/// can therefore DIM itself; this widget draws nothing, so all it could do
-/// is swallow the tap while the host's child went on looking live — a
-/// control that is shut without saying so, which is the exact thing 유저
-/// R4 #12 rejected (잠궜는데 바꿀 수 있으면 잠금이 아니잖아). A host that
-/// needs a shut state owns the appearance of one.
+/// ⛔And for the same reason it never looks shut of itself: this widget draws
+/// nothing, so a host that hands it [enabled] false draws [child] shut too —
+/// a control that is shut without saying so is the exact thing 유저 R4 #12
+/// rejected (잠궜는데 바꿀 수 있으면 잠금이 아니잖아).
 ///
 /// 🚨A CLEAR PLATE, the list's door every [PanelFlyoutButton] is
 /// ([RailFlyoutTrigger]): its hover fills its shape under [child], laid on
@@ -2308,10 +2305,14 @@ class PanelFlyoutTrigger extends StatefulWidget {
     required this.entriesBuilder,
     this.tooltip,
     this.padding = const EdgeInsets.all(8),
+    this.enabled = true,
   });
 
   /// What the host draws — an `Icon`, a `Row`, a `Chip`.
   final Widget child;
+
+  /// False = it opens nothing, and the host draws [child] shut.
+  final bool enabled;
 
   final List<PanelFlyoutEntry> Function() entriesBuilder;
 
@@ -2332,13 +2333,15 @@ class PanelFlyoutTrigger extends StatefulWidget {
 class _PanelFlyoutTriggerState extends State<PanelFlyoutTrigger>
     with KeyboardPress {
   @override
-  VoidCallback? get keyboardPress =>
-      () => showPanelFlyout(context, entries: widget.entriesBuilder());
+  VoidCallback? get keyboardPress => widget.enabled
+      ? () => showPanelFlyout(context, entries: widget.entriesBuilder())
+      : null;
 
   @override
   Widget build(BuildContext context) => keyboardReaches(
     RailFlyoutTrigger(
       tooltip: widget.tooltip ?? '',
+      enabled: widget.enabled,
       entriesBuilder: widget.entriesBuilder,
       focus: keyboardFocus,
       // The app's superellipse, the corner the ink took (no circular
