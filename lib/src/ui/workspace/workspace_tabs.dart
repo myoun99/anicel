@@ -874,12 +874,12 @@ class _WorkspaceTabs {
                                             context,
                                           ),
                                           onRegisterCutPieceAsTip: _state
-                                              ._brushPresets
+                                              ._brushTips
                                               ._registerCutPieceAsTip,
                                           onRenameTip:
-                                              _state._brushPresets._renameTip,
+                                              _state._brushTips._renameTip,
                                           onDeleteTip:
-                                              _state._brushPresets._deleteTip,
+                                              _state._brushTips._deleteTip,
                                           language: cut.language,
                                         ),
                                       ),

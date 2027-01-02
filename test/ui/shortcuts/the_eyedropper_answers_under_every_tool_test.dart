@@ -374,7 +374,7 @@ void main() {
       CanvasTool.text,
     };
     // Where the drag leaves the tool, Alt or none: a fresh cut arms its
-    // stamp ([WorkspaceBrushPresets.armStampOnFreshCut]).
+    // stamp ([_WorkspaceBrushTips.armStampOnFreshCut]).
     const endsAt = {CanvasTool.cut: CanvasTool.cutStamp};
     final brush = await pumpShell(tester);
     final at = visibleCanvasPoint(tester);

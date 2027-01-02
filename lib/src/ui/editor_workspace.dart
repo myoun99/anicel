@@ -297,6 +297,7 @@ part 'workspace/workspace_rail.dart';
 part 'workspace/workspace_strip_buttons.dart';
 part 'workspace/workspace_flip_hud.dart';
 part 'workspace/workspace_brush_presets.dart';
+part 'workspace/workspace_brush_tips.dart';
 part 'workspace/workspace_brush_groups.dart';
 part 'workspace/workspace_brush_keys.dart';
 part 'workspace/workspace_document_views.dart';
@@ -1111,13 +1112,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// project it was taken from. Only quitting loses it.
   final CutPieceSlot _cutPieceSlot = CutPieceSlot();
 
-  // ── the brush presets and tips: their own object ────────────────────
+  // ── the brush presets: their own object ─────────────────────────────
   //
   // A collaborator (workspace/workspace_brush_presets.dart, a part of this library). The
   // State keeps the entry points its build tree calls as forwarders.
   late final _WorkspaceBrushPresets _brushPresets = _WorkspaceBrushPresets(
     this,
   );
+
+  // The tips beside them (workspace/workspace_brush_tips.dart).
+  late final _WorkspaceBrushTips _brushTips = _WorkspaceBrushTips(this);
 
   // The group each paint tool opens on (F-250, workspace/workspace_brush_
   // groups.dart) — beside the presets, which take the brush up.
@@ -1519,7 +1523,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
             ? null
             : WorkspaceLayoutStore());
     unawaited(_layoutPersistence.restoreLayout());
-    _cutPieceSlot.addListener(_brushPresets.armStampOnFreshCut);
+    _cutPieceSlot.addListener(_brushTips.armStampOnFreshCut);
     _layout.addListener(_layoutPersistence.scheduleLayoutSave);
     // Sizes no longer come through the model's own notifier, but they are
     // still persisted — the save has to hear them separately or a resized
@@ -2208,7 +2212,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
     _fonts.dispose();
     _cutPieceSlot
-      ..removeListener(_brushPresets.armStampOnFreshCut)
+      ..removeListener(_brushTips.armStampOnFreshCut)
       // Its bytes are counted while it lives (CutPieceSlot.allPieceBytes),
       // so it has to stop living with the window.
       ..dispose();
