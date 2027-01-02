@@ -90,42 +90,52 @@ void main() {
   /// the true clock then skipped one, and the pin went red for a beat the
   /// product kept (board
   /// `the-cloud-wait-clock-pin-skips-a-second-under-load`).
-  test('🚨the window is shown a CLOCK, not the probe spacing — no second '
-      'is skipped', () async {
-    final path = at('never.anicel');
-    File(path).writeAsBytesSync(const <int>[]);
-    FolderPicker.debugDownloadRequester = (_) async {};
-    var now = Duration.zero;
-    FolderPicker.debugWaitClock = () => (
-      elapsed: () => now,
-      sleep: (slice, _) async {
-        now += slice;
-      },
-    );
-    final seen = <Duration>[];
-    final real = Stopwatch()..start();
+  ///
+  /// Of both kinds of machine: one with a coordinator asks it first, and its
+  /// seconds are told that much later. ↩️It asked the machine it ran on, and
+  /// was red on a Mac (2027-01-02).
+  for (final (machine, seconds) in [
+    ('windows', [0, 0, 1, 2, 3, 4]),
+    ('macos', [0, 1, 2, 3, 4, 5]),
+  ]) {
+    test('🚨the window is shown a CLOCK, not the probe spacing — no second '
+        'is skipped ($machine)', () async {
+      FolderPicker.debugOperatingSystem = machine;
+      final path = at('never.anicel');
+      File(path).writeAsBytesSync(const <int>[]);
+      FolderPicker.debugDownloadRequester = (_) async {};
+      var now = Duration.zero;
+      FolderPicker.debugWaitClock = () => (
+        elapsed: () => now,
+        sleep: (slice, _) async {
+          now += slice;
+        },
+      );
+      final seen = <Duration>[];
+      final real = Stopwatch()..start();
 
-    await expectLater(
-      FolderPicker.materializeOpenedFile(
-        path,
-        within: const Duration(milliseconds: 4200),
-        onWaiting: (waited, {required fromTheCloud}) => seen.add(waited),
-      ),
-      throwsA(isA<FileSystemException>()),
-    );
+      await expectLater(
+        FolderPicker.materializeOpenedFile(
+          path,
+          within: const Duration(milliseconds: 4200),
+          onWaiting: (waited, {required fromTheCloud}) => seen.add(waited),
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
 
-    expect(
-      [for (final waited in seen) waited.inSeconds],
-      [0, 0, 1, 2, 3, 4],
-      reason: 'every second, none skipped, all the way to the deadline — '
-          'while the probes backed off to two seconds apart',
-    );
-    expect(
-      real.elapsed,
-      lessThan(const Duration(seconds: 2)),
-      reason: 'counted on the clock held here, not four real seconds',
-    );
-  });
+      expect(
+        [for (final waited in seen) waited.inSeconds],
+        seconds,
+        reason: 'every second, none skipped, all the way to the deadline — '
+            'while the probes backed off to two seconds apart',
+      );
+      expect(
+        real.elapsed,
+        lessThan(const Duration(seconds: 2)),
+        reason: 'counted on the clock held here, not four real seconds',
+      );
+    });
+  }
 
   test('the real clock sleeps its slices — a short wait is told the time a '
       'handful of times, not on every turn of the loop', () async {
