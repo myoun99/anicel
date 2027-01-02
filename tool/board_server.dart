@@ -657,7 +657,7 @@ Future<void> _handle(HttpRequest req) async {
 
   // 🆕A CARD FOR A SESSION THAT WAITS ON TESTS ALONE, OR ON NOTHING (유저
   // 2027-01-01, sessions-pull-their-own-next-work-Q2): `to` its 담당, `shown`
-  // the ids it was shown before, a comma between them, `rest` a word where
+  // the ids it was shown and when ([shownFrom]), `rest` a word where
   // nothing runs for it. The server keeps nothing of it —
   // which cards a session saw is that session's machine's to know — so this
   // is a reading, and a GET.
@@ -669,7 +669,7 @@ Future<void> _handle(HttpRequest req) async {
       ..write(nextCardText(
         readBoard(File(_recordsPath)),
         asked['to'] ?? '',
-        shown: {...(asked['shown'] ?? '').split(',')},
+        shown: shownFrom(asked['shown'] ?? ''),
         atRest: (asked['rest'] ?? '').isNotEmpty,
       ));
     await req.response.close();

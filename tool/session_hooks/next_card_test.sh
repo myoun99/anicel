@@ -58,13 +58,17 @@ chk "보드에 한 번 물었다"                                 "$(calls)" 1
 chk "제 담당의 이름으로 묻는다"                           "$(grep -c '^data-urlencode = "to=보드/통합"$' "$STUB/stdin")" 1
 chk "읽는 길이다"                                         "$(grep -c -x -e 'request = "GET"' -e 'url = "http://board.test:4321/next-card"' "$STUB/stdin")" 2
 chk "🚨명령줄에는 옵션뿐이다"                             "$(cat "$STUB/argv")" "-s -f -m 5 -K -"
-chk "보인 때와 카드를 남긴다"                             "$(sed -n 2p "$MEM/.session-names/.next-card.s")" "card-a"
+chk "보인 때와 카드를 남긴다"                             "$(sed -n 2p "$MEM/.session-names/.next-card.s" | sed 's/ [0-9][0-9]*$/ T/')" "card-a T"
 chk "15분 안에는 다시 묻지 않는다"                     "$(hook s "$RUN")$(calls)" 1
-printf '%s\ncard-0\ncard-a\n' "$(($(date +%s) - 901))" > "$MEM/.session-names/.next-card.s"
-printf 'card-b\n둘째' > "$STUB/answer"
+long=$(($(date +%s) - 901))
+printf '%s\ncard-of-before\ncard-y %s\ncard-0 %s\ncard-a %s\n' "$long" "$((long - 90000))" "$long" "$long" \
+  > "$MEM/.session-names/.next-card.s"
+printf 'card-b,card-c\n둘째' > "$STUB/answer"
 chk "15분이 지나면 다음 것을 보인다"                   "$(hook s "$RUN")" '{"decision":"block","reason":"둘째"}'
-chk "앞에 보인 것을 모두 대고 묻는다"                     "$(grep -c '^data-urlencode = "shown=card-0,card-a,"$' "$STUB/stdin")" 1
-chk "보인 것이 쌓인다"                                    "$(tail -n +2 "$MEM/.session-names/.next-card.s" | tr '\n' ' ')" "card-0 card-a card-b "
+chk "앞에 보인 것을 그때와 함께 대고 묻는다 — 때 없는 것과 하루 지난 것은 빼고" \
+  "$(grep -c "^data-urlencode = \"shown=card-0@$long,card-a@$long,\"\$" "$STUB/stdin")" 1
+chk "🚨보인 것이 그때와 함께 쌓인다: 첫 줄이 든 카드 모두" \
+  "$(tail -n +2 "$MEM/.session-names/.next-card.s" | sed "s/ $long\$/ L/; s/ [0-9][0-9]*$/ T/" | tr '\n' ',')" "card-0 L,card-a L,card-b T,card-c T,"
 for run in 'bash mine/go_bank.sh' 'until grep -q exit run.log; do sleep 15; done' \
   'bash tool/run.sh test_queue timeout 900 flutter test a_test.dart' \
   'bash tool/lane.sh crate x' 'bash tool/run.sh named_mutants s.json' \

@@ -57,15 +57,21 @@ void main() {
     return readBoard(records);
   }
 
+  /// The card shown, of the ids the first line names; [shown] were a moment
+  /// ago.
   String shownOf(List<String> lines, {Set<String> shown = const {}}) =>
-      nextCardText(board(lines), mine, shown: shown).split('\n').first;
+      nextCardText(
+        board(lines),
+        mine,
+        shown: {for (final id in shown) id: DateTime.now()},
+      ).split('\n').first.split(',').first;
 
   test('what is in the making goes before what is yet to begin, and the one '
       'nobody wrote on for the longest before the rest', () {
     final lines = [
       card('todo', '할 일', hour: 10),
-      card('late', '진행 중', hour: 13),
-      card('early', '진행 중', hour: 11),
+      card('late', '진행 중', hour: 19),
+      card('early', '진행 중', hour: 18),
     ];
     expect(shownOf(lines), 'early');
     expect(shownOf(lines, shown: {'early'}), 'late');
@@ -76,7 +82,7 @@ void main() {
   test('🚨with three in the making none that is yet to begin is shown, and '
       'the words say to finish', () {
     final making = [
-      for (final id in ['a', 'b', 'c']) card(id, '진행 중'),
+      for (final id in ['a', 'b', 'c']) card(id, '진행 중', hour: 19),
     ];
     final lines = [card('todo', '할 일'), ...making];
     expect(
@@ -89,6 +95,43 @@ void main() {
       nextCardText(board(lines.take(3).toList()), mine),
       isNot(contains('새 카드를 시작하지 말고')),
     );
+  });
+
+  test('🚨a card in 진행 중 nobody wrote on for four hours is not in the '
+      'making: it keeps nothing back, and is named to be closed or moved', () {
+    // 관제 2027-01-02: one session had 21 of them and was shown no new card
+    // all night, though it had written on none.
+    final old = [
+      for (var i = 0; i < 7; i++) card('old$i', '진행 중', hour: 5 + i),
+    ];
+    final lines = [card('todo', '할 일'), ...old];
+    final told = nextCardText(board(lines), mine).split('\n');
+    expect(told.first, 'todo,old0,old1,old2,old3,old4');
+    expect(told.join('\n'), isNot(contains('새 카드를 시작하지 말고')));
+    expect(told.join('\n'), contains('옮기세요:\n  「카드 old0」 old0'));
+    expect(shownOf(lines, shown: {'todo'}), 'old0');
+    expect(
+      nextCardText(board([card('todo', '할 일')]), mine),
+      isNot(contains('옮기세요')),
+    );
+    // One written on a moment ago beside them is what is made.
+    final made = [...lines, card('made', '진행 중', hour: 19)];
+    expect(shownOf(made), 'made');
+  });
+
+  test('🚨what was shown is shown again after four hours, and not before — '
+      'nor ever to a hook that keeps no times', () {
+    final cards = board([card('a', '할 일')]);
+    final now = DateTime.now();
+    bool again(Duration ago) =>
+        nextCardText(cards, mine, shown: {'a': now.subtract(ago)}).isNotEmpty;
+    expect(again(const Duration(hours: 3, minutes: 50)), isFalse);
+    expect(again(const Duration(hours: 4, minutes: 10)), isTrue);
+    expect(nextCardText(cards, mine, shown: shownFrom('a,')), '');
+    expect(shownFrom('a,b-1@1700000000,'), {
+      'a': null,
+      'b-1': DateTime.fromMillisecondsSinceEpoch(1700000000000),
+    });
   });
 
   test('a session nothing runs for is told that, and shown the same card', () {
@@ -197,7 +240,7 @@ void main() {
 
   test('the server answers it, leaving out what the session was shown, and '
       'writes nothing', () async {
-    board([card('first', '진행 중'), card('second', '할 일')]);
+    board([card('first', '진행 중', hour: 19), card('second', '할 일')]);
     boardIs(
       records: records.path,
       gh: '${dir.path}/no-gh-here',
@@ -224,6 +267,12 @@ void main() {
     expect((await asked('')).split('\n').first, 'first');
     expect((await asked('zero,first,')).split('\n').first, 'second');
     expect(await asked('first,second'), '');
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    expect(await asked('first@$now,second@$now,'), '');
+    expect(
+      (await asked('first@${now - 5 * 3600},second@$now,')).split('\n').first,
+      'first',
+    );
     expect(await asked('', rest: '1'), contains('돌고 있는 일이 없습니다'));
     expect(await asked(''), isNot(contains('돌고 있는 일이 없습니다')));
     expect(records.readAsStringSync(), before);

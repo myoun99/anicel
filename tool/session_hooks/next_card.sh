@@ -12,7 +12,9 @@
 # IT SHOWS, AND DOES NOT HOLD: the turn goes on once, and a session with
 # nothing to do says why and rests. ⛔Never a loop, by four things:
 #  · a turn already going on for a hook (`stop_hook_active`) is left alone;
-#  · a card is shown to a session once;
+#  · a card is shown to a session once in four hours (관제 2027-01-02; once
+#    for good till then, and by noon a session had nothing left to be shown:
+#    `kMakingLasts` in board_next_card.dart, which the times kept here go to);
 #  · a session is shown one in fifteen minutes at most (관제, the same day;
 #    an hour till then: it starts to rest within minutes of starting its tests);
 #  · Claude Code ends a turn its hooks carried on eight times in a row.
@@ -99,12 +101,19 @@ done
 
 [ -n "$name" ] || quiet "등록하지 않은 세션"
 
-# The time it was last shown one, and the cards shown, a line each.
+# The time it was last shown one, and the cards shown, a line each: the id
+# and when. One with no time is from before that was kept, and long ago.
 SHOWN="$MEM/.session-names/.next-card.$sid"
 printf -v now '%(%s)T' -1
 last=0 ids=''
 if [ -f "$SHOWN" ]; then
-  { IFS= read -r last; while IFS= read -r id; do ids+="$id,"; done; } < "$SHOWN"
+  {
+    IFS= read -r last
+    while IFS=' ' read -r id at; do
+      # Of a day ago it is nobody's any more.
+      [[ "$at" =~ ^[0-9]+$ ]] && [ $((now - at)) -lt 86400 ] && ids+="$id@$at,"
+    done
+  } < "$SHOWN"
   [[ "$last" =~ ^[0-9]+$ ]] || last=0
 fi
 [ $((now - last)) -ge 900 ] || quiet "15분 안에 보였음 ($(((now - last) / 60))분 전)"
@@ -118,7 +127,10 @@ text=$(next_card) || text=$(next_card) || quiet "보드가 안 닿음"
 card="${text%%$'\n'*}"
 [ -n "$card" ] && [ "$card" != "$text" ] || quiet "보일 카드가 없음"
 # Kept before it is said: one that cannot be kept would be shown every turn.
-{ printf '%s\n' "$now"; printf '%s' "${ids//,/$'\n'}"; printf '%s\n' "$card"; } \
+# The line names every card the words do, a comma between them.
+ids+="${card//,/@$now,}@$now,"
+ids="${ids//@/ }"
+{ printf '%s\n' "$now"; printf '%s' "${ids//,/$'\n'}"; } \
   2>/dev/null > "$SHOWN" || exit 0
 
 kept said "$card"
