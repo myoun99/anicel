@@ -73,6 +73,7 @@ import 'create_synced_cut_command.dart';
 import 'dissolve_folder_command.dart';
 import 'link_mirror.dart'
     show
+        LinkWithinBlock,
         deleteLeavesADirectionRow,
         deleteMirrorTargets,
         headMirrorTargets,
@@ -171,6 +172,24 @@ typedef DuplicatedCut = ({
   Map<LayerId, LayerId> rows,
   Map<FrameId, FrameId> minted,
 });
+
+/// The cut a copy is made a 겸용 of, and by each of its rows the one of the
+/// copy that is one with it.
+typedef OneWithACopy = ({CutId cutId, Map<LayerId, LayerId> rows});
+
+/// [landed] as it is one with [earlier] — copies of two cuts of a block that
+/// were 겸용 of each other, as [link] says ([linksWithinBlock]).
+OneWithACopy asTheirSourcesWere(
+  LinkWithinBlock link, {
+  required DuplicatedCut earlier,
+  required DuplicatedCut landed,
+}) => (
+  cutId: earlier.cutId,
+  rows: {
+    for (final MapEntry(key: there, value: here) in link.rows.entries)
+      earlier.rows[there]!: landed.rows[here]!,
+  },
+);
 
 /// A cut as it stood when it was copied, with the rows of it that were
 /// linked with each other then (`LayerLinkRegistry.rowsLinkedWithin`): the
@@ -543,9 +562,9 @@ class CutCommandCoordinator {
   );
   void linkAsItStands(
     DuplicatedCut landed, {
-    required CutId sourceCutId,
+    required OneWithACopy source,
     required CarryPictures carry,
-  }) => _links.linkAsItStands(landed, sourceCutId: sourceCutId, carry: carry);
+  }) => _links.linkAsItStands(landed, source: source, carry: carry);
   void createSyncedCut({
     required CutId sourceCutId,
     required CutInBlock placed,

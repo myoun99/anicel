@@ -10,10 +10,11 @@ import '../../models/track_transitions.dart'
     show blockMediaRangeIn, cutDrawnFrameCount;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cut_command_coordinator.dart'
-    show CelsByRow, CutCopied, DuplicatedCut;
+    show CelsByRow, CutCopied, DuplicatedCut, asTheirSourcesWere;
 import '../../services/commands/cut_insertion.dart'
     show BlockEdges, CutLanding, cutLandingInBlock, noBlockEdges;
-import '../../services/commands/link_mirror.dart' show linksWithinBlock;
+import '../../services/commands/link_mirror.dart'
+    show LinkWithinBlock, linksWithinBlock;
 import '../../services/commands/track_rows_laid.dart' show trackRowsLaid;
 import '../../services/project_lookup.dart' show cutPositionOf;
 import '../../services/wait_window.dart' show drawingsOf;
@@ -352,7 +353,7 @@ class CutClipboard implements BringsMedia {
     _project.historyManager.runAsOneStep('Paste cuts', () {
       _crossing.land(arrival);
       laidFirst?.call(arrival.respell);
-      final made = <CutId>[];
+      final made = <DuplicatedCut>[];
       final block = [for (final cut in copy.cuts) cut.source];
       for (final (at, cut) in copy.cuts.indexed) {
         final coordinator = _project.cutCommandCoordinator;
@@ -370,12 +371,16 @@ class CutClipboard implements BringsMedia {
           placed: placed,
           newName: keepNames ? cut.source.name : null,
         );
-        made.add(landed.cutId);
+        made.add(landed);
         switch (cut.partner) {
-          case final partner?:
+          case final link?:
             coordinator.linkAsItStands(
               landed,
-              sourceCutId: made[partner],
+              source: asTheirSourcesWere(
+                link,
+                earlier: made[link.at],
+                landed: landed,
+              ),
               carry: (landed, replaced) => _carry(cut, landed, replaced),
             );
           case null:
@@ -578,7 +583,7 @@ class _CopiedCut {
 
   Cut get source => copied.cut;
 
-  /// The place on the board of the cut before it that it was a 겸용 of
-  /// when copied — its copy is made a 겸용 of that one's (F-720) — or null.
-  final int? partner;
+  /// The cut before it on the board that it was a 겸용 of when copied — its
+  /// copy is made a 겸용 of that one's (F-720) — or null.
+  final LinkWithinBlock? partner;
 }

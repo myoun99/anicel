@@ -537,17 +537,37 @@ namedTransformWrites(
 List<CutId> linkedCutSiblings(Project project, {required CutId cutId}) =>
     linkedSiblingsOf(requireCut(project, cutId), project);
 
+/// What a cut of a block is a 겸용 of in it ([linksWithinBlock]): the place of
+/// that cut, and by each of its rows the one linked with it here.
+typedef LinkWithinBlock = ({int at, Map<LayerId, LayerId> rows});
+
 /// For each cut of [block] — cuts put down together, a copy's or a
-/// duplicate's — the place in [block] of the first cut before it that is
-/// its 겸용 sibling ([linkedCutSiblings]); null where none is. What the
-/// block's copies are made 겸용 of among themselves.
+/// duplicate's — the first cut before it in [block] that is its 겸용 sibling
+/// ([linkedCutSiblings]); null where none is. What the block's copies are
+/// made 겸용 of among themselves, row by row.
 ///
 /// 🗣️F-720 (유저 2026-12-16): 「겸용컷끼리 선택해서 붙여넣은건데도 겸용이
 /// 풀림. 서로 겸용될 대상 존재하는채로 붙여넣으면 겸용인상태이도록. 없으면
 /// 무시」 — a sibling outside the block is no partner.
-List<int?> linksWithinBlock(Project project, List<CutId> block) => [
+List<LinkWithinBlock?> linksWithinBlock(Project project, List<CutId> block) => [
   for (final (at, cutId) in block.indexed)
-    _placeOfFirst(block.take(at), linkedCutSiblings(project, cutId: cutId)),
+    switch (_placeOfFirst(
+      block.take(at),
+      linkedCutSiblings(project, cutId: cutId),
+    )) {
+      final place? => (
+        at: place,
+        rows: {
+          for (final row in requireCut(project, block[place]).layers)
+            row.id: ?project.linkRegistry.counterpartIn(
+              cutId: block[place],
+              layerId: row.id,
+              targetCutId: cutId,
+            ),
+        },
+      ),
+      null => null,
+    },
 ];
 
 int? _placeOfFirst(Iterable<CutId> earlier, List<CutId> siblings) {

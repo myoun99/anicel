@@ -419,11 +419,13 @@ ConvertToLinkedCutCommandInputPlan planConvertToLinkedCutCommandInput({
   required Project project,
   required Cut originCut,
   required Cut targetCut,
+  Map<LayerId, LayerId> known = const {},
 }) {
   final plan = planConvertToLinkedCut(
     project: project,
     originCut: originCut,
     targetCut: targetCut,
+    known: (rows: known, showOnePicture: null),
   );
   final ids = _ProjectIdSnapshot.fromProject(project);
   final union = _PlannedCopies();

@@ -99,12 +99,16 @@ class _LinkCommands {
         placed: placed,
         newName: name,
       );
-      linkAsItStands(landed, sourceCutId: sourceCutId, carry: carry);
+      linkAsItStands(
+        landed,
+        source: (cutId: sourceCutId, rows: landed.rows),
+        carry: carry,
+      );
     });
   }
 
   /// [landed] — a copy just put down, its pictures not yet carried — made
-  /// a 겸용 of [sourceCutId] as it stands ([convertCutToLinked]), [carry]
+  /// a 겸용 of [source] as it stands ([convertCutToLinked]), [carry]
   /// handing it its pictures first, told which of its cels the conversion
   /// REPLACES with the source's namesakes (no row shows those after it).
   /// A linked paste's second half ([createLinkedCutAsItStands]), and what
@@ -114,14 +118,21 @@ class _LinkCommands {
   /// ↩️[carry] was told the cels by their ids alone, of no row: one of a row
   /// once linked with another went with that one's of the same id, and the
   /// copy showed nothing there (2027-01-02, 1.0.1 too).
+  ///
+  /// Which rows of the two are one is known ([source]'s `rows`). ↩️They were
+  /// paired anew by their names and their order, as two cuts drawn apart are:
+  /// two rows of one name that stand the other way round in the other cut
+  /// were linked crosswise, and a picture of the one showed the other's
+  /// namesake (2027-01-02, 1.0.1 too).
   void linkAsItStands(
     DuplicatedCut landed, {
-    required CutId sourceCutId,
+    required OneWithACopy source,
     required CarryPictures carry,
   }) {
     final plan = convertToLinkedCutPreview(
-      originCutId: sourceCutId,
+      originCutId: source.cutId,
       targetCutId: landed.cutId,
+      known: source.rows,
     );
     final copied = {
       for (final MapEntry(key: cel, value: minted) in landed.minted.entries)
@@ -132,7 +143,11 @@ class _LinkCommands {
         if (plan.replacedFrames[row] case final cels?)
           source: {for (final cel in cels) copied[cel]!},
     });
-    convertCutToLinked(originCutId: sourceCutId, targetCutId: landed.cutId);
+    convertCutToLinked(
+      originCutId: source.cutId,
+      targetCutId: landed.cutId,
+      known: source.rows,
+    );
   }
 
   /// 동기컷 생성 (I-150-Q3): [sourceCutId] — a cut of another timeline —
@@ -266,9 +281,13 @@ class _LinkCommands {
   /// itself, so COMPOSING it is what keeps ONE law. Composing also keeps
   /// the conversion one undo step, as [ConvertToLinkedCutCommand]'s own
   /// doc already promised.
+  ///
+  /// [known] says by a row of the origin the one of the target that is one
+  /// with it, where that is no question ([linkAsItStands]).
   void convertCutToLinked({
     required CutId originCutId,
     required CutId targetCutId,
+    Map<LayerId, LayerId> known = const {},
   }) {
     final store = _coordinator.brushFrameStore;
     if (store == null) {
@@ -280,6 +299,7 @@ class _LinkCommands {
     if (!convertToLinkedCutPreview(
       originCutId: originCutId,
       targetCutId: targetCutId,
+      known: known,
     ).linksAnything) {
       return;
     }
@@ -287,6 +307,7 @@ class _LinkCommands {
       project: project,
       originCut: originCut,
       targetCut: targetCut,
+      known: known,
     );
 
     _coordinator.historyManager.executeAsOneStep(
@@ -298,6 +319,7 @@ class _LinkCommands {
           brushFrameStore: store,
           originCutId: originCutId,
           targetCutId: targetCutId,
+          known: known,
           unionLayerIdMap: plan.unionLayerIdMap,
           newGroupIdBySource: plan.newGroupIdBySource,
           coveringFrameIdBySource: plan.coveringFrameIdBySource,
@@ -339,12 +361,14 @@ class _LinkCommands {
   ConvertToLinkedCutPlan convertToLinkedCutPreview({
     required CutId originCutId,
     required CutId targetCutId,
+    Map<LayerId, LayerId> known = const {},
   }) {
     final project = _coordinator.repository.requireProject();
     return planConvertToLinkedCut(
       project: project,
       originCut: requireCut(project, originCutId),
       targetCut: requireCut(project, targetCutId),
+      known: (rows: known, showOnePicture: null),
     );
   }
 
@@ -380,14 +404,18 @@ class _LinkCommands {
       project: project,
       originCut: origin.cut,
       targetCut: target.cut,
-      showOnePicture: (taker, drawn) {
-        final two = (keyOf(taker), keyOf(drawn));
-        final one = told[two] ?? store.knownToShowOnePicture(two.$1, two.$2);
-        if (one == null) {
-          untold.add(two);
-        }
-        return one ?? true;
-      },
+      known: (
+        rows: const {},
+        showOnePicture: (taker, drawn) {
+          final two = (keyOf(taker), keyOf(drawn));
+          final one =
+              told[two] ?? store.knownToShowOnePicture(two.$1, two.$2);
+          if (one == null) {
+            untold.add(two);
+          }
+          return one ?? true;
+        },
+      ),
     );
     final asKnown = asToldSoFar();
     if (untold.isEmpty) {

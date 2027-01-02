@@ -133,18 +133,28 @@ typedef RowsPicture = ({CutId cutId, Layer row, PictureId picture});
 /// the one that takes the other's place, and the target's whose place it is.
 typedef ShowOnePicture = bool Function(RowsPicture taker, RowsPicture target);
 
+/// What is known of two cuts that are to be one besides what they hold.
+///
+/// * `rows`: by a row of the origin the one of the target that is one with
+///   it — of two copies, what their sources were. They pair so, whatever
+///   they are called and wherever they stand.
+/// * `showOnePicture`: asked for what the 안내문 says of the drawings
+///   ([ConvertToLinkedCutPlan.replacedFrames]). The command, which links
+///   alike whatever they show, asks it of none.
+typedef KnownOfTwoCuts = ({
+  Map<LayerId, LayerId> rows,
+  ShowOnePicture? showOnePicture,
+});
+
 /// Computes the 겸용 변경 plan. Pure — safe to call for the dialog and
 /// again inside the command.
-///
-/// [showOnePicture] is asked for what the 안내문 says of the drawings
-/// ([ConvertToLinkedCutPlan.replacedFrames]): the command, which links alike
-/// whatever they show, asks it of none.
 ConvertToLinkedCutPlan planConvertToLinkedCut({
   required Project project,
   required Cut originCut,
   required Cut targetCut,
-  ShowOnePicture? showOnePicture,
+  KnownOfTwoCuts known = const (rows: {}, showOnePicture: null),
 }) {
+  final showOnePicture = known.showOnePicture;
   final originDrawing = [
     for (final layer in originCut.layers)
       if (layer.kind.linksIntoLinkedCut) layer,
@@ -162,6 +172,7 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     links,
     origin: (cutId: originCut.id, layers: originDrawing),
     target: (cutId: targetCut.id, layers: targetDrawing),
+    known: known.rows,
   );
   // The target's row an origin's is linked to once all are: its partner, or
   // the copy the target gains of it — which no row the target has is.
@@ -556,10 +567,13 @@ Map<FrameId, FrameId> mirrorsReplaced(
 /// is on its own. ↩️It was told so too: the conte's structure gives a cut its
 /// folders riding none, and each cut gained one more of every such folder
 /// (2027-01-01).
+///
+/// Those [known] to be one ([KnownOfTwoCuts]) pair before any of this.
 Map<LayerId, Layer> partnersByOrigin(
   LayerLinkRegistry links, {
   required CutRows origin,
   required CutRows target,
+  Map<LayerId, LayerId> known = const {},
 }) {
   final (cutId: from, layers: origins) = origin;
   final (cutId: into, layers: targets) = target;
@@ -616,6 +630,13 @@ Map<LayerId, Layer> partnersByOrigin(
       partners.containsKey(base) && partners[base]!.id == baseThere[target.id],
   };
 
+  for (final origin in origins) {
+    if (known[origin.id] case final there?) {
+      if (targets.byId(there) case final target?) {
+        pair(origin, target);
+      }
+    }
+  }
   pairWhere(
     origins,
     (origin, target) =>

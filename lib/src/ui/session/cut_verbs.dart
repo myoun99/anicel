@@ -22,11 +22,11 @@ import '../../models/timesheet_info.dart';
 import '../../services/command.dart' show Command, WorkAhead;
 import '../../services/commands/convert_to_linked_cut_plan.dart';
 import '../../services/commands/cut_command_coordinator.dart'
-    show CelsByRow, DuplicatedCut;
+    show CelsByRow, DuplicatedCut, asTheirSourcesWere;
 import '../../services/commands/cut_insertion.dart'
     show CutInBlock, cutLandingInBlock;
 import '../../services/commands/link_mirror.dart'
-    show linkedCutsBeyondItsSync, linksWithinBlock;
+    show LinkWithinBlock, linkedCutsBeyondItsSync, linksWithinBlock;
 import '../../services/project_lookup.dart' show cutPositionOf;
 import '../../services/commands/set_cut_guides_command.dart';
 import '../../services/wait_window.dart' show drawingsOf;
@@ -300,7 +300,7 @@ class CutVerbs {
     final edges = _storyboardRows.storyboardBandEdges;
     final sources = [for (final cutId in block) _project.cutById(cutId)!];
     _project.historyManager.runAsOneStep('Duplicate cuts', () {
-      final made = <CutId>[];
+      final made = <DuplicatedCut>[];
       for (final (at, source) in sources.indexed) {
         made.add(
           _duplicateCut(
@@ -312,7 +312,7 @@ class CutVerbs {
               edges: edges,
             ),
             linkedTo: switch (partners[at]) {
-              final partner? => made[partner],
+              final link? => (link: link, earlier: made[link.at]),
               null => null,
             },
           ),
@@ -356,12 +356,12 @@ class CutVerbs {
 
   /// Duplicates [source] onto [placed]'s landing, pictures and all
   /// ([CutCopies]), its room kept clear behind it — made a 겸용 of
-  /// [linkedTo] where it was one of that one's source (F-720,
+  /// [linkedTo]'s earlier copy where it was one of that one's source (F-720,
   /// `linksWithinBlock`); the copy made.
-  CutId _duplicateCut(
+  DuplicatedCut _duplicateCut(
     Cut source,
     CutInBlock placed, {
-    CutId? linkedTo,
+    ({LinkWithinBlock link, DuplicatedCut earlier})? linkedTo,
   }) {
     final coordinator = _project.cutCommandCoordinator;
     final copy = coordinator.copyCut(
@@ -371,12 +371,16 @@ class CutVerbs {
     void carry(DuplicatedCut landed, CelsByRow replaced) =>
         _copies.duplicate(source, onto: landed, replaced: replaced);
     switch (linkedTo) {
-      case final origin?:
-        coordinator.linkAsItStands(copy, sourceCutId: origin, carry: carry);
+      case (:final link, :final earlier):
+        coordinator.linkAsItStands(
+          copy,
+          source: asTheirSourcesWere(link, earlier: earlier, landed: copy),
+          carry: carry,
+        );
       case null:
         carry(copy, const {});
     }
-    return copy.cutId;
+    return copy;
   }
 
   late final CutCopies _copies = CutCopies(
