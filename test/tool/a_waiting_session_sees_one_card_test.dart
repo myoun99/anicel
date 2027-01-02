@@ -29,20 +29,28 @@ void main() {
   });
   tearDownAll(() => deleteTempQuietly(dir));
 
+  /// [hour] of a day that ends as the file is read, at 20. ↩️A day written
+  /// out was red from its second morning on (2027-01-02): a card in the
+  /// making nobody wrote on for a day is the board's to put down
+  /// (`kClaimLasts`).
+  final end = DateTime.now();
+  String at(int hour) =>
+      end.subtract(Duration(hours: 20 - hour)).toIso8601String();
+
   String card(
     String id,
-    String at, {
+    String column, {
     String owner = mine,
     int hour = 10,
     String kind = 'item',
   }) => jsonEncode({
     'kind': kind,
     'id': id,
-    'at': at,
+    'at': column,
     'owner': owner,
     'title': '카드 $id',
     'note': '적음',
-    'ts': '2027-01-01T$hour:00:00.000000',
+    'ts': at(hour),
   });
   List<BoardCard> board(List<String> lines) {
     records.writeAsStringSync(lines.map((l) => '$l\n').join());
@@ -100,7 +108,7 @@ void main() {
       jsonEncode({
         'id': 'spoken',
         'said': '이건 아직 이상해',
-        'ts': '2027-01-01T12:00:00.000000',
+        'ts': at(12),
       }),
     ];
     final spoke = board(lines).singleWhere((c) => c.id == 'spoken');
@@ -129,7 +137,7 @@ void main() {
             {'key': 'a', 'label': '가'},
             {'key': 'b', 'label': '나'},
           ],
-          'ts': '2027-01-01T11:00:00.000000',
+          'ts': at(11),
         }),
       ]),
       '',
@@ -144,7 +152,7 @@ void main() {
       jsonEncode({
         'id': 'ended',
         'said': '됐어',
-        'ts': '2027-01-01T12:00:00.000000',
+        'ts': at(12),
       }),
       // A question stands inside the card it was asked of, whatever column
       // it says: that card is the one to show.
@@ -155,7 +163,7 @@ void main() {
         'at': '진행 중',
         'owner': mine,
         'title': '어느 쪽?',
-        'ts': '2027-01-01T11:00:00.000000',
+        'ts': at(11),
       }),
       card('a-law', '진행 중', kind: 'law'),
     ]);
