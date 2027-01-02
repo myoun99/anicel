@@ -145,8 +145,8 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   ///
   /// ⚠️It is seen only where nothing opaque stands between it and the sheet
   /// — the sheet's law ([LiveSheet]), which a row's ground broke until its
-  /// contents stood aside (`RowPlate`; `every_look_on_a_sheet_is_seen_test`
-  /// holds the app to it).
+  /// contents stood aside (`stillRow`; `a_pointer_over_any_control_lights_
+  /// it_and_takes_no_image_test` holds the app to it).
   ///
   /// A layer with no ink is no look ([inked]): a clear face at rest lays
   /// nothing. A filled one lays its inside at rest too, and where it stands

@@ -137,7 +137,7 @@ void main() {
   List<({RenderStillRaster region, Rect at, bool rail, bool band})> regionsOf(
     WidgetTester tester,
   ) => [
-    for (final element in find.byType(StillRaster).evaluate())
+    for (final element in find.bySubtype<StillRaster>().evaluate())
       if (element.renderObject case final RenderStillRaster region
           when region.debugLabel == 'row')
         (
@@ -340,7 +340,7 @@ void main() {
         expect(
           find.ancestor(
             of: find.byElementPredicate((each) => identical(each, line)),
-            matching: find.byType(StillRaster),
+            matching: find.bySubtype<StillRaster>(),
           ),
           findsNothing,
           reason: '$name hangs across a row\'s boundary',
@@ -361,7 +361,7 @@ void main() {
       expect(
         find.ancestor(
           of: find.byElementPredicate((each) => identical(each, target)),
-          matching: find.byType(StillRaster),
+          matching: find.bySubtype<StillRaster>(),
         ),
         findsNothing,
         reason: 'the target of a '

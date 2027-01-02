@@ -101,7 +101,7 @@ void main() {
       nameOf(row)!: tester.renderObjectList<RenderStillRaster>(
         find.descendant(
           of: find.byElementPredicate((element) => identical(element, row)),
-          matching: find.byType(StillRaster),
+          matching: find.bySubtype<StillRaster>(),
         ),
       ).toList(),
   };
@@ -182,7 +182,7 @@ void main() {
         );
         expect(cells, findsOneWidget, reason: '⛔premise: $id is built');
         final region = tester.renderObject<RenderStillRaster>(
-          find.descendant(of: cells, matching: find.byType(StillRaster)),
+          find.descendant(of: cells, matching: find.bySubtype<StillRaster>()),
         );
         final box = tester.renderObject<RenderTimelineFrameAxisBox>(
           find.descendant(
@@ -199,7 +199,7 @@ void main() {
         expect(
           find.ancestor(
             of: find.named('$prefix-layer-name-$id'),
-            matching: find.byType(StillRaster),
+            matching: find.bySubtype<StillRaster>(),
           ),
           findsOneWidget,
           reason: '$id\'s controls stand on a region of their own',
@@ -209,7 +209,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byElementPredicate((element) => identical(element, lane)),
-            matching: find.byType(StillRaster),
+            matching: find.bySubtype<StillRaster>(),
           ),
           findsOneWidget,
           reason: '${nameOf(lane)} is a region of its own',
@@ -228,7 +228,7 @@ void main() {
               of: find.byElementPredicate(
                 (element) => identical(element, lane),
               ),
-              matching: find.byType(StillRaster),
+              matching: find.bySubtype<StillRaster>(),
             ),
             findsOneWidget,
             reason: '${nameOf(lane)} is a region of its own',
@@ -323,7 +323,7 @@ void main() {
     );
     expect(caret, findsOneWidget, reason: '⛔premise: the caret is drawn');
     expect(
-      find.ancestor(of: caret, matching: find.byType(StillRaster)),
+      find.ancestor(of: caret, matching: find.bySubtype<StillRaster>()),
       findsNothing,
       reason: 'the caret hangs across a row\'s boundary',
     );

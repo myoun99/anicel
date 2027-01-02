@@ -188,6 +188,7 @@ import '../canvas/canvas_capsule.dart';
 import '../widgets/drag_value_label.dart';
 import '../widgets/flip_glyph.dart';
 import '../widgets/followed.dart';
+import '../widgets/live_sheet.dart';
 import '../widgets/page_turn_bar.dart';
 import '../widgets/tick_layer.dart';
 import '../text/readout_text.dart' show columnValueOf, readoutText;
@@ -5275,7 +5276,10 @@ class _CanvasEditorPanelShell extends StatelessWidget {
           child: _dockedStrip(
             colorScheme,
             'canvas-transport',
-            transport.child,
+            // On a sheet over the strip's ground, as the capsule lays one
+            // on the floor. ↩️Its buttons laid their hover on the dock's
+            // sheet, under that ground: seen nowhere (2027-01-02).
+            LiveSheet(child: transport.child),
           ),
         );
 

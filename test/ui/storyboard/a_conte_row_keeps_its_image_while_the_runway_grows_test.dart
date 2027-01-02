@@ -171,7 +171,7 @@ void main() {
     }
 
     return [
-      for (final element in find.byType(StillRaster).evaluate())
+      for (final element in find.bySubtype<StillRaster>().evaluate())
         if (element.renderObject case final RenderStillRaster region
             when region.debugLabel == 'row')
           (name: nameUnder(element), region: region),

@@ -83,13 +83,10 @@ class RowPlate extends SingleChildRenderObjectWidget implements NamesItself {
   }
 }
 
-/// 🚨WHAT STANDS IN IT PAINTS ITS OWN LOOKS ([HoldsLooksInPlace]): a row's
-/// ground is painted in place — its plate, and the panel's under it (the
-/// timeline's) — so a look laid on a sheet beyond it lay under that ground
-/// and was seen nowhere. 🔬Every face in the timeline's rows, master
-/// 11-26: lit, its hover on the dock's sheet, and not one pixel of it on
-/// screen (card a-timeline-rows-hover-is-hidden-under-its-plate) — the
-/// sheet's law, 「what something is painted over in place stands aside」.
+/// 🚨WHAT STANDS IN IT PAINTS ITS OWN LOOKS ([HoldsLooksInPlace]): its ground
+/// is painted in place, over a sheet beyond it — wherever it stands, in a
+/// row of the timeline's (`stillRow`, which says so for what has no plate)
+/// or in the layer panel's list, which is no still region of its own.
 class RenderRowPlate extends RenderShiftedBox
     with SemanticsAnnotationsMixin
     implements HoldsLooksInPlace {

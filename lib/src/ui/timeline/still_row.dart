@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../effective_device_pixel_ratio.dart';
+import '../widgets/live_sheet.dart' show HoldsLooksInPlace;
 import '../widgets/still_raster.dart';
 
 /// A row of the timeline's dock as a STILL REGION of its own — the frame
@@ -19,5 +21,29 @@ import '../widgets/still_raster.dart';
 /// ⚠️The row's CONTENT, not what hangs past it: a region clips to its box,
 /// and a row drag's caret and its badge stand across the row's boundary
 /// ([layerRowDragWrapper] wraps them around this).
-Widget stillRow(Widget content) =>
-    StillRaster(debugLabel: 'row', child: content);
+///
+/// 🚨WHAT STANDS IN IT PAINTS ITS OWN LOOKS ([HoldsLooksInPlace]): every row
+/// stands over grounds painted in place — its own plate, and the panel's
+/// under it — so a look laid on a sheet beyond the row lay under them and
+/// was seen nowhere. 🔬Every face in the timeline's layer rows, master
+/// 2026-11-26: lit, its hover on the dock's sheet, and not one pixel of it
+/// on screen (card a-timeline-rows-hover-is-hidden-under-its-plate); and
+/// every button of a lane's row after it, until 2027-01-02. ↩️The layer
+/// rows' plate said so (`RowPlate`), and a lane's cell, which has a box of
+/// its own, did not: it is the ROW's to say, whatever stands in it.
+Widget stillRow(Widget content) => _StillRow(child: content);
+
+class _StillRow extends StillRaster {
+  const _StillRow({required super.child}) : super(debugLabel: 'row');
+
+  @override
+  RenderStillRaster createRenderObject(BuildContext context) =>
+      _RenderStillRow(
+        debugLabel: debugLabel,
+        devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+      );
+}
+
+class _RenderStillRow extends RenderStillRaster implements HoldsLooksInPlace {
+  _RenderStillRow({required super.debugLabel, required super.devicePixelRatio});
+}

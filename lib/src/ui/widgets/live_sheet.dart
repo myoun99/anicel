@@ -22,11 +22,12 @@ import 'still_raster.dart'
 /// the still region around it let its image go and took it again
 /// ([StillRaster]). 🔬A pointer passing down the left tool strip took the
 /// strip's image eleven times in 1.1 s (the real app, 144 Hz, the
-/// timeline's probe run of 11-22; the same eleven for ten buttons in
-/// `a_hover_keeps_its_regions_image_test`). What follows a pointer is not a
-/// still region's to hold — the tool cursor's law (F-428, 「펜으로 호버해서
-/// 움직이면 그쪽 칸 라인만 진해졌다 연해졌다 반복함」) and a hovered panel
-/// tab's (`EditorPanelTabs`, 10-24), said for every light face.
+/// timeline's probe run of 11-22; the same eleven for ten buttons in a
+/// test). What follows a pointer is not a still region's to hold — the tool
+/// cursor's law (F-428, 「펜으로 호버해서 움직이면 그쪽 칸 라인만 진해졌다
+/// 연해졌다 반복함」) and a hovered panel tab's (`EditorPanelTabs`, 10-24),
+/// said for every light face
+/// (`a_pointer_over_any_control_lights_it_and_takes_no_image_test`).
 ///
 /// ⛔Not the region's content on a tick layer, as the panel tabs' strip is:
 /// a tick is drawn live WHOLE, and a tool strip drawn live is what F-533
@@ -50,8 +51,7 @@ import 'still_raster.dart'
 /// ⚠️WHAT A LOOK KEEPS OF ITS BOX: where it stands, how large, and the
 /// clips it is painted in — in the frame any of them changes in, whatever
 /// changed it ([_RenderHost]). Not what is laid over the box's picture as a
-/// layer — an opacity, a filter: a box under one stands aside too (none
-/// does on the strips, `a_pointer_passing_over_a_strip_takes_no_image_test`).
+/// layer — an opacity, a filter: a box under one stands aside too.
 class LiveSheet extends StatefulWidget {
   const LiveSheet({super.key, this.ground, required this.child});
 
@@ -201,7 +201,7 @@ class _HostLayer extends OffsetLayer {
 
 /// A BOX WHAT STANDS IN WHICH PAINTS ITS LOOKS IN PLACE, as where no sheet
 /// is ([LiveLooks._holds]) — what paints a ground of its own under them, or
-/// a mark over them ([LiveSheet.inPlace]; a row's plate, `RenderRowPlate`).
+/// a mark over them ([LiveSheet.inPlace]; a panel's row, `stillRow`).
 ///
 /// 🚨ASKED OF THE RENDER TREE, NOT OF THE BUILD (card a-timeline-rows-hover-
 /// is-hidden-under-its-plate, 2026-11-26): a sheet holds a box only where
@@ -226,8 +226,7 @@ class _InPlace extends SingleChildRenderObjectWidget {
 /// cut at it from its first image, not at the first look. ↩️It painted in
 /// the picture around it: a pointer onto a panel's ⋮ on its tab's sill
 /// changed the strip's tick, and the dock's image was taken again to cut
-/// it out (I-212's sill, master_check 12-11 —
-/// `a_pointer_over_a_panel_sill_takes_no_image_test`).
+/// it out (I-212's sill, master_check 12-11).
 class _RenderInPlace extends RenderProxyBox
     with PaintsOnATick
     implements HoldsLooksInPlace {

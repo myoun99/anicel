@@ -211,7 +211,10 @@ void main() {
       reason: 'premise: the layer stood on, its group\'s head and its lane',
     );
     for (final still in find
-        .descendant(of: theLitRowsIn(sheet), matching: find.byType(StillRaster))
+        .descendant(
+          of: theLitRowsIn(sheet),
+          matching: find.bySubtype<StillRaster>(),
+        )
         .evaluate()) {
       expect(
         (still.renderObject! as RenderStillRaster).debugDrawnFromImage,

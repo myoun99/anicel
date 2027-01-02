@@ -140,7 +140,7 @@ void main() {
 
   /// Every row's still region the grid built, by the row it stands in.
   Map<String, RenderStillRaster> rowsOf(WidgetTester tester) => {
-    for (final element in find.byType(StillRaster).evaluate())
+    for (final element in find.bySubtype<StillRaster>().evaluate())
       if (element.renderObject case final RenderStillRaster region
           when region.debugLabel == 'row')
         rowNameOf(element): region,

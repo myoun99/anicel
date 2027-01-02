@@ -124,7 +124,7 @@ void main() {
 
   /// Every row's region the dock built, by the row it stands in.
   Map<String, RenderStillRaster> rowsOf(WidgetTester tester) => {
-    for (final element in find.byType(StillRaster).evaluate())
+    for (final element in find.bySubtype<StillRaster>().evaluate())
       if (element.renderObject case final RenderStillRaster region
           when region.debugLabel == 'row')
         rowNameOf(element): region,
@@ -153,13 +153,16 @@ void main() {
       find.byKey(const ValueKey<String>('playback-play-button')),
     );
 
-    // What playing changes once settles, and every row takes its image.
+    // What playing changes once settles, and every row takes its image —
+    // one that paints nothing but what ticks in it has none to hold, and
+    // is taken all the same.
     var rows = <String, RenderStillRaster>{};
     for (var i = 0; i < 120; i += 1) {
       await tick(tester);
       rows = rowsOf(tester);
       if (rows.values.every(
-        (region) => region.rasterBytes > 0 && region.debugDrawnFromImage,
+        (region) =>
+            region.debugCaptureCount > 0 && region.debugDrawnFromImage,
       )) {
         break;
       }
@@ -176,7 +179,7 @@ void main() {
     );
     final anImageless = [
       for (final MapEntry(key: name, value: region) in rows.entries)
-        if (region.rasterBytes == 0 || !region.debugDrawnFromImage)
+        if (region.debugCaptureCount == 0 || !region.debugDrawnFromImage)
           '$name (${region.standDown.name})',
     ];
     // Not a premise: a row that never takes its image as it plays is the
@@ -196,8 +199,7 @@ void main() {
     for (var i = 0; i < 24; i += 1) {
       await tick(tester);
       for (final MapEntry(key: name, value: region) in rowsOf(tester).entries) {
-        if (region.rasterBytes == 0 ||
-            !region.debugDrawnFromImage ||
+        if (!region.debugDrawnFromImage ||
             region.debugCaptureCount != taken[name]) {
           dropped.add('$name (${region.standDown.name}) at tick $i');
         }

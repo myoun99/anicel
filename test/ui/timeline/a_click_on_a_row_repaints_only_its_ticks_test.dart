@@ -140,7 +140,7 @@ void main() {
                 _ => false,
               },
             ),
-            matching: find.byType(StillRaster),
+            matching: find.bySubtype<StillRaster>(),
           )
           .first,
     );
@@ -224,7 +224,7 @@ void main() {
       if (onTheRowsSheet.contains(rail)) {
         final lit = find.descendant(
           of: find.byType(TimelineRowsGridSheet),
-          matching: find.byType(StillRaster),
+          matching: find.bySubtype<StillRaster>(),
         );
         expect(lit, findsOneWidget, reason: 'the lit row stands alone');
         expect(
@@ -253,7 +253,7 @@ void main() {
       final bar = tester.renderObject<RenderStillRaster>(
         find.descendant(
           of: find.byType(TimelineCommandBar),
-          matching: find.byType(StillRaster),
+          matching: find.bySubtype<StillRaster>(),
         ),
       );
 
@@ -324,7 +324,7 @@ void main() {
       final bar = tester.renderObject<RenderStillRaster>(
         find.descendant(
           of: find.byType(TimelineCommandBar),
-          matching: find.byType(StillRaster),
+          matching: find.bySubtype<StillRaster>(),
         ),
       );
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -407,7 +407,7 @@ void main() {
                   _ => false,
                 },
               ),
-              matching: find.byType(StillRaster),
+              matching: find.bySubtype<StillRaster>(),
             )
             .first,
       );
