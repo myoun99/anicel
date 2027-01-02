@@ -1110,6 +1110,10 @@ commit "$E/home" past.txt "the trunk moves on past what the Mac saw"
 O=$(out "$E/home" land mac)
 has "green on a Mac as it stood, it lands rebased" "$O" "merged work/mac"
 quiet "$E/home" open mac2; commit "$HW/lane-mac2" macos/Runner.swift "another window"
+O=$(out "$E/home" land mac2)
+has "refused, it says what the nearest green lacks" "$O" \
+  "the nearest a Mac was green on is another in 1 file(s) — $(git -C "$E/home" rev-parse --short "$SEEN")"
+has "by name" "$(grep 'the nearest a Mac' <<<"$O")" "macos/Runner.swift"
 O=$(LANE_APPLE_LATER="the Mac is away tonight" out "$E/home" land mac2)
 has "or for a reason, which it says" "$O" "no Mac has seen it — the Mac is away tonight"
 quiet "$E/home" open mac3; commit "$HW/lane-mac3" macos/Runner.swift "a third window"
@@ -1980,6 +1984,25 @@ check "master holds the taker's lane and the ones that landed alone, not the red
 check "four runs of the gates in all" "$(( $(gates_run) - G0 ))" 8
 check "nothing is left in the line" "$(find "$T.line" "$T.taken" -type f 2>/dev/null | wc -l | tr -d ' ')" 0
 quiet "$E/home" drop rr
+
+# 관제 2027-01-03: one that said why it goes before a Mac stood in the line;
+# the land that took it had said nothing, and was refused with all it held.
+quiet "$E/home" open qm1; commit "$HW/lane-qm1" qm1.txt qm1
+quiet "$E/home" open qm2; mkdir -p "$HW/lane-qm2/ios"; commit "$HW/lane-qm2" ios/qm2.swift "let b = 2"
+quiet "$E/home" open qm3; commit "$HW/lane-qm3" qm3.txt qm3
+sleep 300 & HOLDER=$!
+mkdir -p "$T"; echo "$HOLDER" > "$T/pid"; PIDS=()
+for name in qm1 qm2 qm3; do
+  why=; [ "$name" != qm2 ] || why="the Mac is away tonight"
+  ( LANE_APPLE_LATER="$why" out "$E/home" land "$name" > "$E/land_$name.txt" ) & PIDS+=($!)
+  for _ in $(seq 1 1200); do grep -qx "$name" "$T.line"/* 2>/dev/null && break; sleep 0.25; done
+  sleep 1
+done
+kill "$HOLDER" 2>/dev/null; rm -rf "$T"; wait "${PIDS[@]}"
+O="$(cat "$E"/land_qm*.txt)"
+check "🚨a lane that waits for the Mac comes into no other's bundle, and brings none down" \
+  "$(went qm1) $(went qm2) $(went qm3) $(grep -c 'this is refusal 10' <<<"$O")" "gone gone gone 0"
+has "the others go together" "$O" "come into this land's bundle — qm3"
 
 say "4 A GREEN HALF LANDS AT ONCE, AND A TAKER KILLED LEAVES NO LANE WITH ANOTHER'S COMMITS"
 # (관제 12-20, card a-green-half-waits-for-the-whole-search: four lanes of

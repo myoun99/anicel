@@ -45,14 +45,25 @@ void main() {
       // The trunk stands still, by somebody's word (`hold`).
       r'let_through "$name" || continue',
       // Its test on the Mac is not green yet.
-      r'if apple_touched "$TRUNK" "work/$name" && ! apple_green "work/$name" '
-          r'&& [ -z "${LANE_APPLE_LATER:-}" ]; then',
+      r'if waits_for_the_mac "$name"; then',
       // The engine's and the app's go apart: the land after this one.
       r'[ "$its" = "$kind" ] || continue',
       // A bundle is full: the land after this one.
       r'[ "$all" -eq 0 ] || [ $(( all + count )) -le "$LUMP_OVER" ] '
           '|| continue',
     ]);
+    expect(
+      bodyOf('waits_for_the_mac').last,
+      r'[ -z "${LANE_APPLE_LATER:-}" ] '
+          r'&& apple_touched "$(own_base "work/$1")" "work/$1" '
+          r'&& ! apple_green "work/$1"',
+    );
+    // 관제 2027-01-03: a land takes no such lane out of the line either — it
+    // was refused with all that came with it.
+    expect(
+      bodyOf('take_the_waiting').join('\n'),
+      contains(r'&& ! waits_for_the_mac "$name" '),
+    );
     // Of those, the engine's wait till its tests are green as they would land
     // — or came to no answer, or are asked by nobody here — while the app's
     // go on past them.

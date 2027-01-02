@@ -91,18 +91,44 @@ linux_touched() {
 # ↩️By the names alone till 2027-01-02: somebody read each answer and pushed
 # the name by hand, while the lane stood in the line.
 apple_green() {
-  local name
-  if [ -n "${ANICEL_BOARD:-}" ]; then
-    while IFS= read -r name; do
-      git -C "$ROOT" diff --quiet "${name%$'\r'}" "$1" -- ios macos packages/gpu_engine 2>/dev/null && return 0
-    done < <(cd "$ROOT" && bash tool/run.sh apple_answer "$ANICEL_BOARD" --greens 2>/dev/null)
-  fi
+  local name from some
+  APPLE_GREENS=()
+  for from in apple_told apple_named; do
+    mapfile -t some < <($from)
+    for name in ${some[@]+"${some[@]}"}; do
+      git -C "$ROOT" diff --quiet "$name" "$1" -- "${APPLES[@]}" 2>/dev/null && return 0
+    done
+    APPLE_GREENS+=(${some[@]+"${some[@]}"})
+  done
+  return 1
+}
+APPLES=(ios macos packages/gpu_engine)
+APPLE_GREENS=()  # those [apple_green] asked, and was told no by
+apple_told() {
+  [ -z "${ANICEL_BOARD:-}" ] \
+    || (cd "$ROOT" && bash tool/run.sh apple_answer "$ANICEL_BOARD" --greens 2>/dev/null) | tr -d '\r'
+}
+apple_named() {
   GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=Never timeout 60 git -C "$ROOT" fetch -q origin \
     '+refs/apple-tests/*:refs/apple-tests/*' 2>/dev/null
-  while IFS= read -r name; do
-    git -C "$ROOT" diff --quiet "$name" "$1" -- ios macos packages/gpu_engine 2>/dev/null && return 0
-  done < <(git -C "$ROOT" for-each-ref --format='%(refname)' refs/apple-tests)
-  return 1
+  git -C "$ROOT" for-each-ref --format='%(refname)' refs/apple-tests
+}
+
+# What keeps the nearest of them from being the commit $1's: that green,
+# how many files of Apple's and the engine's are another's there, and the
+# first of them. ↩️A lane a Mac had been green on was refused with no reason
+# said, and it took two sessions to read that the trunk's engine had moved
+# under it since (관제 2027-01-03).
+apple_nearest() {
+  local name files count near= least=
+  for name in ${APPLE_GREENS[@]+"${APPLE_GREENS[@]}"}; do
+    files="$(git -C "$ROOT" diff --name-only "$name" "$1" -- "${APPLES[@]}" 2>/dev/null)" || continue
+    count="$(grep -c . <<<"$files")"
+    [ -z "$least" ] || [ "$count" -lt "$least" ] || continue
+    least="$count"
+    near="$(git -C "$ROOT" log -1 --format='%h of %cd' --date=format:'%m-%d %H:%M' "$name"): $(head -n 5 <<<"$files" | tr '\n' ' ')"
+  done
+  [ -z "$near" ] || echo "the nearest a Mac was green on is another in $least file(s) — $near"
 }
 
 # What the crate's tests answer to at the commit $1, as one word: this

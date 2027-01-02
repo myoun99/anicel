@@ -1838,6 +1838,7 @@ platforms_asked() {
   [ -z "${LANE_APPLE_LATER:-}" ] \
     || { echo "lane: Apple's own changed, and no Mac has seen it — $LANE_APPLE_LATER"; return 0; }
   die "what is Apple's own changed, and no Mac was green on it — this is refusal 10
+  $(apple_nearest "$head")
   Give the lane to the user's Mac first (tool/apple_tests.sh all, its green
   under refs/apple-tests), or say why it goes on without:
   LANE_APPLE_LATER=\"<why>\" bash tool/lane.sh land …"
@@ -2230,8 +2231,7 @@ firm_together() {
   while IFS= read -r name; do
     named_in "$name" "$@" && continue
     let_through "$name" || continue
-    if apple_touched "$TRUNK" "work/$name" && ! apple_green "work/$name" \
-      && [ -z "${LANE_APPLE_LATER:-}" ]; then
+    if waits_for_the_mac "$name"; then
       echo "lane: work/$name waits in the line for the Mac's green" >&2
       continue
     fi
@@ -3289,6 +3289,16 @@ named_in() {
   return 1
 }
 
+# Whether the lane $1 by itself — past what it lies on ([own_base]) — changed
+# what is Apple's, no Mac was green on it, and nobody said why it goes before
+# one. ↩️Asked of the firm alone till 2027-01-03: a land took such a lane out
+# of the line, whose own land had said why, and the whole bundle came down
+# for it with no test run.
+waits_for_the_mac() {
+  [ -z "${LANE_APPLE_LATER:-}" ] && apple_touched "$(own_base "work/$1")" "work/$1" \
+    && ! apple_green "work/$1"
+}
+
 # Takes into this land's bundle the lanes of every land that waits and lives,
 # oldest first, and tells each land at once that its lanes are this one's.
 take_the_waiting() {
@@ -3308,6 +3318,7 @@ take_the_waiting() {
       { (lane_named "$name") >/dev/null 2>&1 \
         && ! named_in "$name" "${NAMES[@]}" ${TAKEN[@]+"${TAKEN[@]}"} \
         && let_through "$name" \
+        && ! waits_for_the_mac "$name" \
         && [ -f "$(lane_path "$name")/.git" ] \
         && lane_is_clean "$(lane_path "$name")" 2>/dev/null; } || ok=
     done
