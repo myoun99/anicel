@@ -101,7 +101,7 @@ class _LinkCommands {
       );
       linkAsItStands(
         landed,
-        source: (cutId: sourceCutId, rows: landed.rows),
+        source: (cutId: sourceCutId, rows: RowsKnownAsOne(landed.rows)),
         carry: carry,
       );
     });
@@ -282,12 +282,12 @@ class _LinkCommands {
   /// the conversion one undo step, as [ConvertToLinkedCutCommand]'s own
   /// doc already promised.
   ///
-  /// [known] says by a row of the origin the one of the target that is one
-  /// with it, where that is no question ([linkAsItStands]).
+  /// [known] says which rows are one where that is no question
+  /// ([linkAsItStands]).
   void convertCutToLinked({
     required CutId originCutId,
     required CutId targetCutId,
-    Map<LayerId, LayerId> known = const {},
+    RowsKnownAsOne known = RowsKnownAsOne.none,
   }) {
     final store = _coordinator.brushFrameStore;
     if (store == null) {
@@ -361,7 +361,7 @@ class _LinkCommands {
   ConvertToLinkedCutPlan convertToLinkedCutPreview({
     required CutId originCutId,
     required CutId targetCutId,
-    Map<LayerId, LayerId> known = const {},
+    RowsKnownAsOne known = RowsKnownAsOne.none,
   }) {
     final project = _coordinator.repository.requireProject();
     return planConvertToLinkedCut(
@@ -405,7 +405,7 @@ class _LinkCommands {
       originCut: origin.cut,
       targetCut: target.cut,
       known: (
-        rows: const {},
+        rows: RowsKnownAsOne.none,
         showOnePicture: (taker, drawn) {
           final two = (keyOf(taker), keyOf(drawn));
           final one =

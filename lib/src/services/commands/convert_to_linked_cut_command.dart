@@ -64,7 +64,7 @@ class ConvertToLinkedCutCommand implements Command {
     required this.brushFrameStore,
     required this.originCutId,
     required this.targetCutId,
-    this.known = const {},
+    this.known = RowsKnownAsOne.none,
     required this.unionLayerIdMap,
     required this.newGroupIdBySource,
     required this.coveringFrameIdBySource,
@@ -77,9 +77,8 @@ class ConvertToLinkedCutCommand implements Command {
   final CutId originCutId;
   final CutId targetCutId;
 
-  /// By a row of the origin the one of the target known to be one with it
-  /// ([KnownOfTwoCuts]).
-  final Map<LayerId, LayerId> known;
+  /// The rows of the two known to be one.
+  final RowsKnownAsOne known;
 
   /// Planned ids for the union copies: source (cut, layer) → new layer id
   /// in the OTHER cut. Keyed by the owning cut so origin-only and

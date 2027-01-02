@@ -173,9 +173,8 @@ typedef DuplicatedCut = ({
   Map<FrameId, FrameId> minted,
 });
 
-/// The cut a copy is made a 겸용 of, and by each of its rows the one of the
-/// copy that is one with it.
-typedef OneWithACopy = ({CutId cutId, Map<LayerId, LayerId> rows});
+/// The cut a copy is made a 겸용 of, and the rows of the two that are one.
+typedef OneWithACopy = ({CutId cutId, RowsKnownAsOne rows});
 
 /// [landed] as it is one with [earlier] — copies of two cuts of a block that
 /// were 겸용 of each other, as [link] says ([linksWithinBlock]).
@@ -185,10 +184,10 @@ OneWithACopy asTheirSourcesWere(
   required DuplicatedCut landed,
 }) => (
   cutId: earlier.cutId,
-  rows: {
+  rows: RowsKnownAsOne.all({
     for (final MapEntry(key: there, value: here) in link.rows.entries)
       earlier.rows[there]!: landed.rows[here]!,
-  },
+  }),
 );
 
 /// A cut as it stood when it was copied, with the rows of it that were

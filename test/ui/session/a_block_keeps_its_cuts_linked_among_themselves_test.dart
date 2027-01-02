@@ -208,8 +208,11 @@ void main() {
 
   /// Cuts 10 and 11, 겸용 of each other, of two rows called A with a cel 1
   /// each — and the two the other way round in 11. What 10 shows is red 10
-  /// and 20, from the bottom up.
-  EditorSessionManager crossedRows() {
+  /// and 20, from the bottom up. Those of [linked] are one in the two cuts;
+  /// one that is not shows red 30 in 11.
+  EditorSessionManager crossedRows({
+    Set<String> linked = const {'one', 'two'},
+  }) {
     const rows = {
       '10': ['one', 'two'],
       '11': ['two', 'one'],
@@ -234,7 +237,7 @@ void main() {
         ],
         linkRegistry: LayerLinkRegistry(
           groups: [
-            for (final which in rows['10']!)
+            for (final which in linked)
               LayerLinkGroup(
                 id: 'link-$which',
                 members: [
@@ -262,6 +265,11 @@ void main() {
     );
     paint(s, const LayerId('10-one'), const FrameId('one'), 10);
     paint(s, const LayerId('10-two'), const FrameId('two'), 20);
+    if (!linked.contains('two')) {
+      s.selectCut(const CutId('cut-11'));
+      paint(s, const LayerId('11-two'), const FrameId('two'), 30);
+      s.selectCut(const CutId('cut-10'));
+    }
     return s;
   }
 
@@ -318,6 +326,19 @@ void main() {
         ],
         [for (final row in rowsOfA(s, '11 Copy').reversed) row.id],
       );
+    });
+
+    test('🎯a row that is not one with the 겸용\'s namesake, $verb together: '
+        'each copy shows its own', () {
+      final s = crossedRows(linked: const {'one'});
+      expect(redsOfA(s, '11'), [30, 10], reason: '⛔전제');
+      bandOverAll(s);
+
+      putDown(s);
+
+      expect(siblingsOf(s, '11 Copy'), {'10 Copy'});
+      expect(redsOfA(s, '10 Copy'), [10, 20]);
+      expect(redsOfA(s, '11 Copy'), [30, 10]);
     });
   }
 

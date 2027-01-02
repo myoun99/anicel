@@ -397,7 +397,7 @@ void main() {
           project: project(cuts),
           originCut: cuts.first,
           targetCut: cuts.last,
-          known: (rows: const {}, showOnePicture: showOnePicture),
+          known: (rows: RowsKnownAsOne.none, showOnePicture: showOnePicture),
         );
       }
 

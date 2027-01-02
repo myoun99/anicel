@@ -419,7 +419,7 @@ ConvertToLinkedCutCommandInputPlan planConvertToLinkedCutCommandInput({
   required Project project,
   required Cut originCut,
   required Cut targetCut,
-  Map<LayerId, LayerId> known = const {},
+  RowsKnownAsOne known = RowsKnownAsOne.none,
 }) {
   final plan = planConvertToLinkedCut(
     project: project,

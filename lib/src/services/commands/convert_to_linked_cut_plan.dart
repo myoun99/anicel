@@ -133,16 +133,41 @@ typedef RowsPicture = ({CutId cutId, Layer row, PictureId picture});
 /// the one that takes the other's place, and the target's whose place it is.
 typedef ShowOnePicture = bool Function(RowsPicture taker, RowsPicture target);
 
-/// What is known of two cuts that are to be one besides what they hold.
-///
-/// * `rows`: by a row of the origin the one of the target that is one with
-///   it — of two copies, what their sources were. They pair so, whatever
-///   they are called and wherever they stand.
-/// * `showOnePicture`: asked for what the 안내문 says of the drawings
-///   ([ConvertToLinkedCutPlan.replacedFrames]). The command, which links
-///   alike whatever they show, asks it of none.
+/// The rows of two cuts that are known to be one, whatever they are called
+/// and wherever they stand: by a row of the origin, the one of the target.
+final class RowsKnownAsOne {
+  /// [pairs] are, and any other may be.
+  const RowsKnownAsOne(this.pairs) : isAll = false;
+
+  /// [pairs] are, and no other is: two copies, of what their sources were.
+  ///
+  /// ↩️A row of one name in each, which the sources had let go of each
+  /// other, was one again in the copies, and the later cut's showed the
+  /// earlier's picture (2027-01-02, 1.0.1 too).
+  const RowsKnownAsOne.all(this.pairs) : isAll = true;
+
+  static const none = RowsKnownAsOne({});
+
+  final Map<LayerId, LayerId> pairs;
+  final bool isAll;
+
+  /// The rows of [cut] that can be one with the other cut's, or go to it.
+  List<Layer> of(Cut cut) {
+    final own = isAll ? {...pairs.keys, ...pairs.values} : null;
+    return [
+      for (final layer in cut.layers)
+        if (layer.kind.linksIntoLinkedCut && (own?.contains(layer.id) ?? true))
+          layer,
+    ];
+  }
+}
+
+/// What is known of two cuts that are to be one besides what they hold: the
+/// `rows` that are one, and — `showOnePicture` — what the 안내문 says of the
+/// drawings is asked of ([ConvertToLinkedCutPlan.replacedFrames]). The
+/// command, which links alike whatever they show, asks it of none.
 typedef KnownOfTwoCuts = ({
-  Map<LayerId, LayerId> rows,
+  RowsKnownAsOne rows,
   ShowOnePicture? showOnePicture,
 });
 
@@ -152,17 +177,14 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
   required Project project,
   required Cut originCut,
   required Cut targetCut,
-  KnownOfTwoCuts known = const (rows: {}, showOnePicture: null),
+  KnownOfTwoCuts known = const (
+    rows: RowsKnownAsOne.none,
+    showOnePicture: null,
+  ),
 }) {
   final showOnePicture = known.showOnePicture;
-  final originDrawing = [
-    for (final layer in originCut.layers)
-      if (layer.kind.linksIntoLinkedCut) layer,
-  ];
-  final targetDrawing = [
-    for (final layer in targetCut.layers)
-      if (layer.kind.linksIntoLinkedCut) layer,
-  ];
+  final originDrawing = known.rows.of(originCut);
+  final targetDrawing = known.rows.of(targetCut);
   final links = project.linkRegistry;
   Object originBank(Layer row) =>
       links.bankOf(cutId: originCut.id, layerId: row.id);
@@ -172,7 +194,7 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     links,
     origin: (cutId: originCut.id, layers: originDrawing),
     target: (cutId: targetCut.id, layers: targetDrawing),
-    known: known.rows,
+    known: known.rows.pairs,
   );
   // The target's row an origin's is linked to once all are: its partner, or
   // the copy the target gains of it — which no row the target has is.
@@ -568,7 +590,7 @@ Map<FrameId, FrameId> mirrorsReplaced(
 /// folders riding none, and each cut gained one more of every such folder
 /// (2027-01-01).
 ///
-/// Those [known] to be one ([KnownOfTwoCuts]) pair before any of this.
+/// Those [known] to be one ([RowsKnownAsOne]) pair before any of this.
 Map<LayerId, Layer> partnersByOrigin(
   LayerLinkRegistry links, {
   required CutRows origin,
