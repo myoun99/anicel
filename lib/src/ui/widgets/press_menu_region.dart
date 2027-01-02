@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../services/input/pen_sidecars.dart';
 import '../input/control_press_claim.dart' show pointerIsStillOnBox;
 import '../input/heard_hand.dart';
 import '../input/held_press.dart';
@@ -20,8 +21,17 @@ import 'instant_tap_region.dart';
 /// A held press opens it only while it has stayed on the BUTTON it came
 /// down on — this box ([pointerIsStillOnBox]), and in a strip of buttons
 /// the one under it ([PressMenuRegion.buttonAt]) — and no drag took a step
-/// with it ([pointerDragTookAStep]). Past that it is the sweep, the move or
-/// the scroll it already is, and no menu comes.
+/// with it ([pointerDragTookAStep]) — and while the button has stayed where
+/// it was. Past that it is the sweep, the move or the scroll it already is,
+/// and no menu comes.
+///
+/// 🐛(card a-finger-scrolling-the-layer-panel-opens-the-press-menu, 검증
+/// 2027-01-02, Surface) ↩️Only the finger was asked whether it had left. A
+/// list scrolled under it takes its rows along, so a slow scroll was always
+/// still on the row it began on: the menu opened halfway and the scroll
+/// stopped. Asked of the button ([RenderPressMenuRegion._wasCarriedOff]),
+/// it holds for every list, whatever scrolls it — none has to say that it
+/// does.
 ///
 /// 🐛(card a-finger-dragged-off-its-cell-still-opens-the-frame-menu, 검증
 /// 12-17 갤탭) ↩️A strip of cells was a box of buttons whose own drag told
@@ -126,6 +136,9 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
   /// The primary press being held toward the long-press time.
   PointerDownEvent? _press;
 
+  /// Where this box stood as [_press] came down.
+  Offset? _stood;
+
   /// The button of the strip [_press] came down on ([_buttonAt]).
   Object? _button;
   bool _leftItsButton = false;
@@ -175,6 +188,7 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
     _forget();
     _press = event;
     _button = _buttonUnder(event.position);
+    _stood = localToGlobal(Offset.zero);
     _hold = Timer(kLongPressTimeout, _held);
   }
 
@@ -189,12 +203,26 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
         return;
       }
       final stillOnIt =
-          !_leftItsButton && !pointerDragTookAStep(press.pointer);
+          !_leftItsButton &&
+          !_wasCarriedOff(press) &&
+          !pointerDragTookAStep(press.pointer);
       _forget();
       if (stillOnIt) {
         _open(press);
       }
     });
+  }
+
+  /// Whether a scroll took this box along since [press]: it stands further
+  /// from where it was than a drag begins at. ⛔Not any move at all — where
+  /// nothing but the list listens to a press, the list goes with a finger's
+  /// every tremble, and a finger held still on a row trembles.
+  bool _wasCarriedOff(PointerDownEvent press) {
+    final stood = _stood;
+    return !attached ||
+        stood == null ||
+        (localToGlobal(Offset.zero) - stood).distance >
+            PenSidecars.hitSlopOf(press.kind, null);
   }
 
   void _open(PointerDownEvent press) {
@@ -213,6 +241,7 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
     _hold?.cancel();
     _hold = null;
     _press = null;
+    _stood = null;
     _button = null;
     _leftItsButton = false;
   }

@@ -77,6 +77,72 @@ void main() {
     expect(heard, isEmpty);
   });
 
+  // 🔬검증 2027-01-02 (Surface, card a-finger-scrolling-the-layer-panel-
+  // opens-the-press-menu): a list's rows go with the finger that scrolls it,
+  // so the finger was still on the row it began on.
+  group('a list under the finger', () {
+    Future<({List<int> menus, ScrollController scroll, TestGesture hand})>
+    pressARow(WidgetTester tester) async {
+      final menus = <int>[];
+      final scroll = ScrollController(initialScrollOffset: 400);
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: const MediaQueryData(),
+            child: ListView.builder(
+              controller: scroll,
+              itemExtent: 60,
+              itemCount: 60,
+              itemBuilder: (context, at) => PressMenuRegion(
+                onMenu: (_, _) {
+                  menus.add(at);
+                  return true;
+                },
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      final hand = await tester.startGesture(
+        const Offset(200, 300),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump();
+      return (menus: menus, scroll: scroll, hand: hand);
+    }
+
+    for (final (named, step) in const [('up', -10.0), ('down', 10.0)]) {
+      testWidgets('🎯scrolled slowly $named, no menu comes and it goes on', (
+        tester,
+      ) async {
+        final (:menus, :scroll, :hand) = await pressARow(tester);
+        for (var i = 0; i < 24; i += 1) {
+          await hand.moveBy(Offset(0, step));
+          await tester.pump(const Duration(milliseconds: 45));
+        }
+        expect(menus, isEmpty);
+        expect((scroll.offset - 400).abs(), greaterThan(200));
+        await hand.up();
+        await tester.pumpAndSettle();
+        expect(menus, isEmpty);
+      });
+    }
+
+    testWidgets('CONTROL: a finger that trembles on its row opens the '
+        'row\'s', (tester) async {
+      final (:menus, :scroll, :hand) = await pressARow(tester);
+      await hand.moveBy(const Offset(2, 3));
+      await holdPastTheLongPress(tester);
+      expect(scroll.offset, isNot(400), reason: 'the list trembles with it');
+      expect(menus, hasLength(1));
+      await hand.up();
+      await tester.pump();
+    });
+  });
+
   // 🗣️F-709 (유저 2026-12-15): 「버튼안의 제스처만 인식하도록 … 같은 룰러
   // 버튼 안에만 길게 있어야 우클릭창떠야하는데」.
   group('a held press is its button\'s while it stays on it', () {
