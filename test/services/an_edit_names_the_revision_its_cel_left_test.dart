@@ -70,16 +70,25 @@ void main() {
     expect(store.revisionsLastLeft, isEmpty, reason: 'one bump\'s alone');
   });
 
-  test('⛔a file\'s cels are seeded at one revision, which names no one '
-      'content: what one of them leaves is named by none', () {
+  test('each cel a file gives is at a revision of its own, and what one of '
+      'them leaves is named', () {
     final store = BrushFrameStore();
     keepInAFile(store, {a: inkAt(TileCoord(x: 0, y: 0)), key('b'): inkAt(
       TileCoord(x: 1, y: 0),
     )});
-    expect(store.sourceRevisionOf(a), store.sourceRevisionOf(key('b')),
-        reason: '⛔premise: one revision');
+    final first = store.sourceRevisionOf(a);
+    expect(first, isNot(store.sourceRevisionOf(key('b'))));
     store.markCelEdited(a);
-    expect(store.revisionsLastLeft, isEmpty);
+    expect(store.revisionsLastLeft, {first});
+  });
+
+  test('a store opened anew gives no cel a revision the one before it had', () {
+    final store = BrushFrameStore();
+    final cels = {a: inkAt(TileCoord(x: 0, y: 0))};
+    keepInAFile(store, cels);
+    final first = store.sourceRevisionOf(a);
+    keepInAFile(store, cels);
+    expect(store.sourceRevisionOf(a), isNot(first));
   });
 
   test('a cel given back a revision names the one it leaves', () {

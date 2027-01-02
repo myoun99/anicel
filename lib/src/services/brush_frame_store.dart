@@ -716,17 +716,17 @@ class BrushFrameStore {
   ///
   /// ⛔Not one [adoptPasteboardReach] names: its undo lays those pixels back
   /// under the revision that named them, and the frame's picture of them
-  /// answers again (F-432 ④). ⛔Not the seeded one ([_seeded]): every cel a
-  /// file gives starts at it, so it names no one content.
+  /// answers again (F-432 ④).
   Set<int> get revisionsLastLeft => _revisionsLastLeft;
   Set<int> _revisionsLastLeft = const {};
 
   /// The revisions left since the last bump — what [_announcePixels] tells.
   final Set<int> _leaving = {};
 
-  /// [revision] is left for good — where it named one content.
+  /// [revision] is left for good — where it named a content: a cel nothing
+  /// was put in yet has none.
   void _leave(int revision) {
-    if (revision > _seeded) {
+    if (revision > 0) {
       _leaving.add(revision);
     }
   }
@@ -917,12 +917,8 @@ class BrushFrameStore {
   BrushFrameDrawingState _stateOf(BrushFrameKey key) =>
       _frames.putIfAbsent(key, () => BrushFrameDrawingState(key: key));
 
-  /// The revision every cel a file gives is seeded at ([_restoreAll]) — and
-  /// so the last before the first [_nextRevision] gives.
-  static const int _seeded = 1;
-
   /// The revision [_nextRevision] gave last.
-  int _lastRevision = _seeded;
+  int _lastRevision = 0;
 
   /// 🚨A REVISION NO CEL OF THIS STORE HAS HELD — every content a cel
   /// takes is given one: a frame's picture is kept under its cels'
@@ -933,6 +929,15 @@ class BrushFrameStore {
   /// screen showed the cel that was gone (F-313 again, under the frame's
   /// one picture: one-picture-per-frame ②-5b-1, 2026-10-25). ↩️Each cel
   /// counted its own, until then.
+  ///
+  /// 🚨THE CELS A FILE GIVES ARE NO EXCEPTION ([_restoreAll]). ↩️They were
+  /// all seeded at one revision until 2027-01-02, so a row that came to show
+  /// another of them under the same ids — a cut parted from another, drawn
+  /// on, saved and opened, then linked with it again — kept its frames'
+  /// keys, and the canvas and a run showed the picture that was gone
+  /// (`a_cut_linked_again_after_opening_asks_for_its_pictures_test`). And
+  /// what the first edit of such a cel left was named by none: its frames'
+  /// pictures stayed till the playback budget (F-569).
   int _nextRevision() => _lastRevision += 1;
 
   /// A MOVIE cel exists before anything decodes it — its held cel is on the
@@ -3858,8 +3863,8 @@ class BrushFrameStore {
 
   /// The whole-store swap both entry points are: every tier cleared, the
   /// store's wall set at [reach] — every picture is new, so none stands at
-  /// another — then each cel seeded and [place]d in the tier its payload
-  /// belongs to. Frames reseed at sourceRevision 1.
+  /// another — then each cel given a revision of its own ([_nextRevision]) and
+  /// [place]d in the tier its payload belongs to.
   ///
   /// ⚠️[place] runs BEFORE [_noteCelContent], which asks
   /// [celHasRenderableContent] — and that reads the tiers.
@@ -3873,7 +3878,10 @@ class BrushFrameStore {
     for (final entry in cels.entries) {
       _put(
         entry.key,
-        BrushFrameDrawingState(key: entry.key, sourceRevision: _seeded),
+        BrushFrameDrawingState(
+          key: entry.key,
+          sourceRevision: _nextRevision(),
+        ),
       );
       place(entry.key, entry.value);
       _noteCelContent(entry.key);
