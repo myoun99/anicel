@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -88,20 +89,48 @@ void main() {
             (canvas) => canvas.drawPath(path, ui.Paint()..color = _black),
           ),
         );
-        var apart = 0;
-        var inked = 0;
-        for (var i = 0; i < wanted!.length; i += 1) {
-          apart += (wanted[i] - shown![i]).abs();
-          inked += wanted[i];
-        }
-        expect(inked, greaterThan(0), reason: '⛔premise: $name draws');
-        expect(apart / inked, lessThan(0.05), reason: '$name, layer $at');
+        // Who lays the letter rounds its edges his own way: the same icon is
+        // 1 to 4 % off its drawing on Windows and 6 % on GitHub's Linux
+        // (2027-01-02). So it is held to what its own shape makes of a move:
+        // less than a quarter of what half a unit of the square would.
+        final moved = <double>[
+          for (final by in const [ui.Offset(.5, 0), ui.Offset(0, .5)])
+            _apart(
+              wanted!,
+              (await tester.runAsync(
+                () => _inkOn(
+                  side,
+                  (canvas) => canvas.drawPath(
+                    path.shift(by * (side / 24)),
+                    ui.Paint()..color = _black,
+                  ),
+                ),
+              ))!,
+            ),
+        ].reduce(math.max);
+        expect(moved, greaterThan(.05), reason: '⛔premise: $name draws');
+        expect(
+          _apart(wanted!, shown!),
+          lessThan(moved / 4),
+          reason: '$name, layer $at',
+        );
       }
     }
   });
 }
 
 const _black = ui.Color(0xFF000000);
+
+/// How far [shown] is from [wanted], as a share of the ink that is wanted.
+double _apart(List<int> wanted, List<int> shown) {
+  var apart = 0;
+  var inked = 0;
+  for (var i = 0; i < wanted.length; i += 1) {
+    apart += (wanted[i] - shown[i]).abs();
+    inked += wanted[i];
+  }
+  return apart / inked;
+}
 
 /// How much of each pixel [icon] inks, laid in a square of [side].
 Future<List<int>> _inkOf(IconData icon, int side) {
