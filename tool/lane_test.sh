@@ -281,6 +281,7 @@ if [ "$(basename "$1")" = affected_tests.dart ]; then
     case "${LANE_TEST_RED_WHERE:-}" in
       w2) grep -q "w2 wrote" test/t_test.dart 2>/dev/null || said= ;;
       breaks) [ -f breaks.txt ] || said= ;;
+      w6w7) grep -q "w6 wrote" test/t_test.dart 2>/dev/null || [ -f test/w7_test.dart ] || said= ;;
     esac
     [ -z "$said" ] || { printf '%b' "$said" > "$words"; echo "[affected] RED $(head -1 "$words" | tr '\t' ' ')"; exit 1; }
     exec flutter test --no-pub test/architecture ;;
@@ -463,6 +464,8 @@ out() {  # out <dir> <lane.sh args...>: the command's output and exit, on one li
 }
 # What went together, in its order, of what `out` gives as one line.
 firms() { sed 's/ lane: /\nlane: /g' <<<"$O" | sed -n 's/^lane: firm — //p' | tr '\n' '|'; }
+# Whether the lane $1 landed: its worktree goes with it.
+went() { [ ! -e "$HW/lane-$1" ] && echo gone || echo stands; }
 quiet() { local d=$1; shift; (cd "$d" && bash tool/lane.sh "$@" >/dev/null 2>&1); }
 # Whether process $1, written down as running $2 (a word of its command
 # line), runs on. ⚠️A pid alone is not that process (관제 2026-12-16, card
@@ -1091,7 +1094,6 @@ has "Linux's is said to be the PR's, and lands" "$O" "the PR's jobs do"
 has "it lands" "$O" "merged work/lin"
 git -C "$E/home" remote remove origin
 say "T5 A FIRM LANE LANDS BY ITSELF — what is firm goes at once, what becomes firm meanwhile goes next"
-went() { [ ! -e "$HW/lane-$1" ] && echo gone || echo stands; }
 quiet "$E/home" open done1; commit "$HW/lane-done1" d1.txt 1
 O=$(out "$E/home" firm done1 "its own tests, and the two that name it")
 has "said to be firm where nobody lands, it lands" "$O" "merged work/done1"
@@ -1264,7 +1266,6 @@ wait "$SEEN"
 check "and lands, and is out of it" "$(went seen1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "gone 0"
 say "T6 THE ENGINE'S TESTS ARE ASKED BEFORE THE TURN: their lane waits for them as for the Mac, and holds up nobody"
 echo "$E/ahead" > "$E/cache/anicel/landing_place"
-went() { [ ! -e "$HW/lane-$1" ] && echo gone || echo stands; }
 rusty() { quiet "$E/home" open "$1"; mkdir -p "$HW/lane-$1/packages/gpu_engine/rust"; commit "$HW/lane-$1" "packages/gpu_engine/rust/$2" "what $1 does"; }
 waiting() { (cd "$E/home" && LANE_MAC_ROUNDS=90 LANE_MAC_NAP=1 bash tool/lane.sh "$@" 2>&1 | tr '\n' ' '); }
 # Till the run that asks the engine's tests ahead has ended.
@@ -1659,6 +1660,19 @@ O=$(LANE_TEST_RED_WHERE=breaks LANE_TEST_WORDS='test/t_test.dart\tit is red — 
 check "red in what none of them wrote, the halving finds it" \
   "$(grep -c 'wrote what is red' <<<"$O") $(grep -o 'refused, red — [a-z0-9]*' <<<"$O") $(went w4)" "0 refused, red — w5 gone"
 quiet "$E/home" drop w2; quiet "$E/home" drop w5
+# Two of them wrote a red each, one of these a scan of every test, which none
+# wrote: its own words name whose line it is red for.
+for n in w6 w7 w8; do quiet "$E/home" open "$n"; done
+mkdir -p "$HW/lane-w6/test" "$HW/lane-w7/test"; commit "$HW/lane-w6" test/t_test.dart "w6 wrote it red"
+commit "$HW/lane-w7" test/w7_test.dart "w7 starts a process"; commit "$HW/lane-w8" w8.txt w8
+SCAN7='test/scan_test.dart\tno test starts one — Expected: empty Actual: [ test/w7_test.dart: run(), test/old_test.dart: run() ] a fight\n'
+O=$(LANE_TEST_RED_WHERE=w6w7 LANE_TEST_WORDS="test/t_test.dart\\tit is red — no\\n$SCAN7" out "$E/home" land w6 w7 w8)
+check "two lanes' reds take both down at once, and the third lands" \
+  "$(grep -c 'wrote what is red' <<<"$O") $(grep -o 'refused, red — .*' <<<"$O") $(went w8)" "2 refused, red — w6 w7 gone"
+quiet "$E/home" drop w6; quiet "$E/home" open w9; commit "$HW/lane-w9" w9.txt w9
+O=$(LANE_TEST_RED_WHERE=w6w7 LANE_TEST_WORDS="${SCAN7/Expected: empty/Expected: <1>}" out "$E/home" land w9 w7)
+check "⛔words that list no offender name nobody" "$(grep -c 'wrote what is red' <<<"$O") $(went w9)" "0 gone"
+quiet "$E/home" drop w7
 # A lane sent stacked on the one before it (관제 2026-11-18 03:35, the name
 # tag fold and the pan keys): its history holds the lower lane's commits as
 # they were sent. The lower lane is rebased first, so those old commits are

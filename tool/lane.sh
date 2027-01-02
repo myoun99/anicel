@@ -2834,7 +2834,7 @@ land_bundle() {
       land_stack "$t"
       break
     fi
-    ! the_writer_goes_down "$t" || continue
+    ! the_writers_go_down "$t" || continue
     land_up_to_the_red
     REFUSED+=("${BUNDLE[0]}")
     echo "lane: work/${BUNDLE[0]} is red on the lanes before it — refused; its gates' logs: $(lane_path "${BUNDLE[0]}")/build"
@@ -2843,47 +2843,83 @@ land_bundle() {
   done
 }
 
-# THE LANE THAT WROTE WHAT IS RED GOES DOWN, AND THE REST GOES AT ONCE (관제
-# 2027-01-02): where every file the gates were red in — a test, or what the
-# analyzer named — was written by one lane of the bundle, whose stack up to $1
-# this was, it is refused and the rest is asked again as one. Red for what
-# two of them do together, it is red all the same, and its owner reads why.
-# 1 where no one lane wrote them all: the halving finds it.
+# THE LANES THAT WROTE WHAT IS RED GO DOWN, AND THE REST GOES AT ONCE (관제
+# 2027-01-02): each red the gates of the stack up to $1 came to was written by
+# one lane of the bundle (the_writer_of) — those are refused, and the rest is
+# asked again as one. Red for what two lanes do together, a lane is red all
+# the same, and its owner reads why. 1 where one red has no one writer, or
+# nobody would be left: the halving finds it.
 # ↩️That noon three stood thirty-five minutes and were red in one test of the
 # second's; the halving then asked the first two again, its red among them.
-the_writer_goes_down() {
-  local i f name p from wrote= files one
+# ↩️And that evening nine stood together, red in two lanes' files: one was a
+# scan of every test, which neither had written, and its words named the line
+# that it was red for.
+the_writers_go_down() {
+  local i f name p from wrote="" files=() one file said
   from="$(lane_path "${BUNDLE[$1]}")/build"
-  mapfile -t files < <({
-    cut -f1 "$from/lane-red-words"
+  [ "${#BUNDLE[@]}" -gt 1 ] || return 1
+  while IFS=$'\t' read -r file said; do
+    [ -n "$file" ] || continue
+    one="$(the_writer_of "$file" "$said")" || return 1
+    files+=("$file")
+    wrote="$(printf '%s\n' $wrote $one | sort -un | tr '\n' ' ')"
+  done < <({
+    cat "$from/lane-red-words"
     grep -aoE '(lib|test|tool|packages|integration_test)[/\\][^ :]+\.dart:[0-9]+:[0-9]+' "$from/lane-analyze.log" \
       | sed 's/:.*//; s@\\@/@g'
-  } 2>/dev/null | sort -u | grep .)
-  [ "${#files[@]}" -gt 0 ] && [ "${#BUNDLE[@]}" -gt 1 ] || return 1
-  for f in "${files[@]}"; do
-    one=
-    for i in "${!BUNDLE[@]}"; do
-      git -C "$ROOT" diff --quiet "${BELOW[$i]}" "${HEADS[$i]}" -- "$f" && continue
-      [ -z "$one" ] || return 1
-      one="$i"
+  } 2>/dev/null | sort -u)
+  set -- $wrote
+  [ "$#" -gt 0 ] && [ "$#" -lt "${#BUNDLE[@]}" ] || return 1
+  mapfile -t files < <(printf '%s\n' "${files[@]}" | sort -u)
+  local names=()
+  # The last first, so that the places before it stay as they are.
+  while [ "$#" -gt 0 ]; do
+    i="${!#}"; set -- "${@:1:$(( $# - 1 ))}"
+    name="${BUNDLE[$i]}"; p="$(lane_path "$name")"; names=("$name" ${names[@]+"${names[@]}"})
+    mkdir -p "$p/build"
+    for f in lane-analyze.log lane-architecture.log lane-red-words; do
+      [ "$from" = "$p/build" ] || [ ! -e "$from/$f" ] || cp "$from/$f" "$p/build/$f"
     done
-    [ -n "$one" ] && [ "${wrote:-$one}" = "$one" ] || return 1
-    wrote="$one"
+    # As it was, off the lanes it was laid on.
+    git -C "$p" reset -q --hard "${ORIG[$i]}"
+    if [ -n "${WAS_BELOW[$i]}" ]; then git -C "$ROOT" update-ref "$(below_ref "$name")" "${WAS_BELOW[$i]}"
+    else git -C "$ROOT" update-ref -d "$(below_ref "$name")"; fi
+    REFUSED+=("$name")
+    for f in BUNDLE BELOW ORIG HEADS WAS_BELOW; do
+      local -n its="$f"; unset "its[$i]"; its=(${its[@]+"${its[@]}"}); unset -n its
+    done
   done
-  name="${BUNDLE[$wrote]}"; p="$(lane_path "$name")"
-  mkdir -p "$p/build"
-  for f in lane-analyze.log lane-architecture.log lane-red-words; do
-    [ "$from" = "$p/build" ] || [ ! -e "$from/$f" ] || cp "$from/$f" "$p/build/$f"
+  for name in "${names[@]}"; do
+    echo "lane: work/$name wrote what is red — ${files[*]} — and goes down$([ "${#names[@]}" -gt 1 ] || echo ' alone'), as it was; its gates' logs: $(lane_path "$name")/build"
   done
-  # As it was, off the lanes it was laid on.
-  git -C "$p" reset -q --hard "${ORIG[$wrote]}"
-  if [ -n "${WAS_BELOW[$wrote]}" ]; then git -C "$ROOT" update-ref "$(below_ref "$name")" "${WAS_BELOW[$wrote]}"
-  else git -C "$ROOT" update-ref -d "$(below_ref "$name")"; fi
-  REFUSED+=("$name")
-  echo "lane: work/$name wrote what is red — ${files[*]} — and goes down alone, as it was; its gates' logs: $p/build"
-  for i in BUNDLE BELOW ORIG HEADS WAS_BELOW; do
-    local -n its="$i"; unset "its[$wrote]"; its=(${its[@]+"${its[@]}"}); unset -n its
+}
+
+# The place in the bundle of the one lane that wrote the red $1, a test or
+# what the analyzer named: its file, or else every file that its words $2
+# list as an offender, where the test wanted a list with nothing in it. 1
+# where no lane did, or more than one.
+the_writer_of() {
+  local f i one found="" list=
+  one="$(the_lanes_of "$1")"
+  if [ -z "$one" ] && [[ "$2" == *"Expected: empty Actual: ["* ]]; then
+    list="${2#*Expected: empty Actual: [}"
+    for f in $(grep -oE '(lib|test|tool|packages|integration_test)/[A-Za-z0-9_/.-]+\.(dart|rs|sh)' <<<"$list" | sort -u); do
+      i="$(the_lanes_of "$f")"
+      [[ "$i" != *' '* ]] || return 1
+      one="$(printf '%s\n' $one $i | sort -un | tr '\n' ' ')"; one="${one% }"
+    done
+  fi
+  [[ -n "$one" && "$one" != *' '* ]] || return 1
+  echo "$one"
+}
+
+# The places in the bundle, a space between them, of the lanes that wrote in $1.
+the_lanes_of() {
+  local i of=()
+  for i in "${!BUNDLE[@]}"; do
+    git -C "$ROOT" diff --quiet "${BELOW[$i]}" "${HEADS[$i]}" -- "$1" || of+=("$i")
   done
+  echo "${of[*]-}"
 }
 
 # The bundle without its lanes up to the one at $1, landed or refused.
