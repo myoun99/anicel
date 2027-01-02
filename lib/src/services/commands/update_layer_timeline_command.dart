@@ -1,13 +1,10 @@
 import '../../core/collection_equality.dart';
 import '../../models/attached_layer_resolve.dart' show withoutMirrorsGiven;
-import '../../models/cut_id.dart';
 import '../../models/direction_spans_normalize.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/project.dart';
 import '../../models/row_on_its_bank.dart';
-import '../../models/timeline_repeat.dart';
-import '../../models/track_transitions.dart';
 import '../command.dart';
 import '../project_lookup.dart';
 import '../project_repository.dart';
@@ -162,9 +159,7 @@ class UpdateLayerTimelineCommand implements Command {
     }
     final members = _otherMembers(project);
     final row = saysThings
-        ? _said(project, after, [
-            for (final (cutId: _, :layer) in members) layer,
-          ])
+        ? _said(project, after, members)
         : after;
     if (!says && listEquals(stood.frames, row.frames)) {
       return (stood: stood, row: row, mirrors: const []);
@@ -174,7 +169,7 @@ class UpdateLayerTimelineCommand implements Command {
       for (final frame in [...before.frames, ...row.frames]) frame.id,
     };
     final mirrors = <({Layer before, Layer after})>[];
-    for (final (:cutId, layer: memberBefore) in members) {
+    for (final memberBefore in members) {
       var memberAfter = memberBefore.copyWith(
         frames: [
           // Adopt the canonical bank (order and metadata included).
@@ -184,10 +179,7 @@ class UpdateLayerTimelineCommand implements Command {
         ],
       );
       if (said != null) {
-        memberAfter = rederiveRunBehaviors(
-          directionRowSaying(memberAfter, said),
-          drawnFrameCount: cutDrawnFrameCount(project, cutId)!,
-        );
+        memberAfter = directionRowSaying(memberAfter, said);
       }
       if (memberAfter != memberBefore) {
         mirrors.add((before: memberBefore, after: memberAfter));
@@ -215,13 +207,16 @@ class UpdateLayerTimelineCommand implements Command {
 
   /// The other rows that hold [after]'s bank ([rowsOfItsBankBeside]) — none
   /// for a track's own row, which is never linked.
-  List<({CutId cutId, Layer layer})> _otherMembers(Project project) =>
+  List<Layer> _otherMembers(Project project) =>
       switch (cutIdOfLayer(project, after.id, standing: null)) {
-        final cutId? => rowsOfItsBankBeside(
-          project,
-          cutId: cutId,
-          layerId: after.id,
-        ),
+        final cutId? => [
+          for (final (cutId: _, :layer) in rowsOfItsBankBeside(
+            project,
+            cutId: cutId,
+            layerId: after.id,
+          ))
+            layer,
+        ],
         null => const [],
       };
 }
