@@ -830,6 +830,16 @@ List<String> redsAtTheEnd(
         'did not end, or never began'}',
 ];
 
+/// [skipsSaid] of the report in the file [report], and nothing where there is
+/// none to read.
+List<String> _skipsIn(File report, {required String root}) {
+  try {
+    return skipsSaid(report.readAsStringSync(), root: root);
+  } on FileSystemException {
+    return const [];
+  }
+}
+
 /// [redWords] of the report in the file [report], and nothing where there is
 /// none to read.
 Map<String, List<String>> _redWordsIn(File report, {required String root}) {
@@ -1503,6 +1513,7 @@ Future<int> _runTests(
   }
 
   var skipped = 0;
+  final skips = <String>{};
   final exits = <int, int>{};
   final runsOf = <int, List<SuiteRun>>{};
   final flaky = <String>{};
@@ -1759,6 +1770,7 @@ Future<int> _runTests(
       words.addAll(_redWordsIn(report, root: root));
       slow.addAll(_slowIn(report, root: root));
       skipped += result.skipped;
+      skips.addAll(_skipsIn(report, root: root));
       if (result.exitCode != 0) exits[i] = result.exitCode;
     }
 
@@ -1946,7 +1958,7 @@ Future<int> _runTests(
     _report('FAILED — batch(es) ${failed.join(', ')} of ${runsOf.length}, '
         'exit $worst');
   }
-  _reportSkips(skipped);
+  _reportSkips(skipped, skips);
   if (unrun.isNotEmpty) {
     _report('⚠️${unrun.length} file(s) DID NOT RUN on this machine — its '
         'tester made no Impeller context for them ($kNoTesterContext). Not '
@@ -2078,7 +2090,7 @@ String githubWarning(SlowTest test) {
 }
 
 /// Says out loud when tests were skipped, and what usually causes it here.
-void _reportSkips(int skipped) {
+void _reportSkips(int skipped, Iterable<String> skips) {
   if (skipped == 0) return;
   _report('⚠️$skipped test(s) SKIPPED — a skip is not a pass.');
   // 🪦IT USED TO SAY 「every skip in this tree is a native-engine gate」 and
@@ -2098,11 +2110,11 @@ void _reportSkips(int skipped) {
   // with it (2026-11-13), and the CI-only pin with them: the GPU engine's
   // library is built by every run, and a test that needs it and gets none
   // fails.
-  _report('  Name them. The reasons print beside each one (`Skip: …`), and '
-      'the one');
-  _report('  kind that is FINE is the benchmarks (--tags benchmark). '
-      'Anything else');
-  _report('  is a pin that is not running.');
+  for (final skip in skips) {
+    _report('  $skip');
+  }
+  _report('  The one kind that is FINE is the benchmarks (--tags benchmark). '
+      'Anything else is a pin that is not running.');
 }
 
 /// ⏱️EACH BATCH SAYS WHEN IT RAN AND WHERE ITS TIME WENT (관제 2026-11-20,

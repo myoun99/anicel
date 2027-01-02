@@ -1,9 +1,12 @@
 @TestOn('vm')
 library;
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/affected_tests.dart' show lastSkipCount;
+import '../../tool/test_seconds.dart' show skipsSaid;
 
 /// 🚨★★★A SKIP IS NOT A PASS.
 ///
@@ -25,6 +28,55 @@ import '../../tool/affected_tests.dart' show lastSkipCount;
 /// ⚠️`test/architecture/` and not `test/tool/`: the pre-push hook treats
 /// `test/tool/` as board-only and pushes it to master without a PR.
 void main() {
+  test('🚨each one is named with its reason, or with having none', () {
+    // 관제 2027-01-02: twenty-seven of a wide check, one with no reason, and
+    // which it was nobody could say: its batch's report was written over.
+    Map<String, Object?> start(int id, String name, [String? reason]) => {
+      'type': 'testStart',
+      'time': id,
+      'test': {
+        'id': id,
+        'name': name,
+        'suiteID': 0,
+        'metadata': {'skip': reason != null, 'skipReason': reason},
+      },
+    };
+    Map<String, Object?> done(int id, {required bool skipped}) => {
+      'type': 'testDone',
+      'time': id + 1,
+      'testID': id,
+      'result': 'success',
+      'skipped': skipped,
+    };
+    final report = [
+      {
+        'type': 'suite',
+        'time': 0,
+        'suite': {'id': 0, 'path': r'C:\repo\test\a_test.dart'},
+      },
+      start(1, 'declared', 'only on a Mac'),
+      done(1, skipped: true),
+      start(2, 'runs'),
+      done(2, skipped: false),
+      start(3, 'said as it ran'),
+      {
+        'type': 'print',
+        'time': 3,
+        'testID': 3,
+        'messageType': 'skip',
+        'message': 'Skip: no codec here',
+      },
+      done(3, skipped: true),
+      start(4, 'silent'),
+      done(4, skipped: true),
+    ].map(jsonEncode).join('\n');
+    expect(skipsSaid(report, root: 'C:/repo'), [
+      'test/a_test.dart: declared — only on a Mac',
+      'test/a_test.dart: said as it ran — no codec here',
+      'test/a_test.dart: silent — ⚠️it gives no reason',
+    ]);
+  });
+
   group('reading the counter', () {
     test('a tilde is a skip count', () {
       expect(lastSkipCount('00:03 +42 ~2: All tests passed!'), 2);

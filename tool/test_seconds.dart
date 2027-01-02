@@ -166,6 +166,11 @@ final class ReportedTest {
   /// Whether it ended in anything but success — a failure, an error.
   bool red = false;
 
+  /// Whether it did not run, and what it says of why: a word declared with
+  /// it, or given as it ran (`markTestSkipped`).
+  bool skipped = false;
+  String? skippedFor;
+
   /// The first thing it was red for, as the report tells it.
   String? error;
 
@@ -245,7 +250,7 @@ Report readReport(String text) {
               test['suiteID'] as int,
           test['name'] as String? ?? '',
           time,
-        );
+        )..skippedFor = (test['metadata'] as Map?)?['skipReason'] as String?;
         byId[test['id'] as int] = started;
         report.tests.add(started);
       case 'testDone':
@@ -253,6 +258,7 @@ Report readReport(String text) {
         if (test == null) continue;
         test
           ..end = time
+          ..skipped = event['skipped'] == true
           ..red = event['result'] != 'success';
       // 🚨AN ERROR IS A RED, WHENEVER IT COMES (card
       // affected-tests-retries-only-one-of-two-load-reds, 보드/인프라
@@ -273,6 +279,10 @@ Report readReport(String text) {
         final said = event['message'];
         if (said is String && said.contains('EXCEPTION CAUGHT BY')) {
           byId[event['testID']]?.thrown ??= said;
+        }
+        if (said is String && event['messageType'] == 'skip') {
+          byId[event['testID']]?.skippedFor ??=
+              said.replaceFirst(RegExp('^Skip: '), '');
         }
       case 'done':
         report.ended = true;
@@ -310,6 +320,19 @@ List<({String path, String name})> redTests(
     for (final test in read.tests)
       if (test.red)
         (path: _fromRoot(read.paths[test.suite] ?? '?', prefix), name: test.name),
+  ];
+}
+
+/// Each test [report] says did not run, on a line of its own: its file's path
+/// from [root], its name and why — or that it gives no reason.
+List<String> skipsSaid(String report, {required String root}) {
+  final read = readReport(report);
+  final prefix = _prefixOf(root);
+  return [
+    for (final test in read.tests)
+      if (test.skipped)
+        '${_fromRoot(read.paths[test.suite] ?? '?', prefix)}: ${test.name} — '
+            '${test.skippedFor ?? '⚠️it gives no reason'}',
   ];
 }
 
