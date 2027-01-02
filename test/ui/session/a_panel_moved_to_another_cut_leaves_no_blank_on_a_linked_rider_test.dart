@@ -1,9 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/attached_layer_resolve.dart'
+    show isSyncedAttachedLayer;
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
@@ -152,4 +157,47 @@ void main() {
       expect([for (final id in cuts) cutOf(s, id).layers], was);
     });
   }
+
+  // The same, asked of the one write: a panel moved within a step is a cel
+  // the conte is given and let go of again before the row on it is written.
+  test('🚨a write of the row synced on a conte leaves no cel it was given for '
+      'a panel the conte has let go of since, and its undo none', () {
+    final (:s, :cuts) = threeCuts();
+    final id = cuts.first;
+    Layer rider() => ridersOf(s, id).firstWhere(isSyncedAttachedLayer);
+    void writeConte(Layer after) => UpdateLayerTimelineCommand(
+      repository: s.repository,
+      before: conteOf(s, id),
+      after: after,
+    ).execute();
+
+    final before = rider();
+    final conte = conteOf(s, id);
+    final brought = Frame(id: const FrameId('brought'), duration: 1);
+    writeConte(
+      conte.copyWith(
+        frames: [...conte.frames, brought],
+        timeline: {
+          ...conte.timeline,
+          40: TimelineExposure.drawing(brought.id, length: 2),
+        },
+      ),
+    );
+    final given = rider().baseFrameLinks[brought.id];
+    expect(given, isNotNull, reason: '⛔premise: the row is given its cel');
+    expect(before.frameById(given!), isNull, reason: '⛔premise: in the step');
+    writeConte(conte);
+
+    final own = Frame(id: const FrameId('own'), duration: 1);
+    final command = UpdateLayerTimelineCommand(
+      repository: s.repository,
+      before: before,
+      after: before.copyWith(frames: [...before.frames, own]),
+    )..execute();
+    expect(rider().frameById(own.id), isNotNull, reason: '⛔live');
+    expect(rider().frameById(given), isNull);
+
+    command.undo();
+    expect(rider().frames, before.frames);
+  });
 }
