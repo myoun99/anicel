@@ -66,6 +66,19 @@ int _nearestShare(double share) {
 /// for: a tenth of the size.
 double stampStepFor(double size) => size * 0.1;
 
+/// The stretch of a stroke one whole stamp of [dab] stands for: a tenth of
+/// its size — of a mixing brush's, a tenth of how thick its tip is.
+///
+/// 🔬Clip Studio works every gap out by the thickness, whichever way the nib
+/// is squeezed (검증/메인PC 2026-12-31), and its mixing brush moves the canvas
+/// half way a stamp, whatever the gap: a tip 4 px thick whose stamps were
+/// told by its 34 px of size moved what it crossed half of the way in all,
+/// and only the stroke's first stamp stood whole (2027-01-02).
+/// ⚠️A brush that lays ink is not read so: each flat one's flow was set by
+/// eye at its size.
+double stampStepOf(BrushDab dab) =>
+    stampStepFor(dab.mixes ? dab.size * dab.roundness : dab.size);
+
 /// The finest step between two dabs, in pixels, at every size: one stamp's
 /// ([stampStepFor]) of the smallest dab there is — a pixel across, which is
 /// what a thinner one lands as (`liftedToOnePixel`).
@@ -109,19 +122,19 @@ double stampShareOf(BrushDab dab, {int stamps = 1}) {
   final stretch = path == null ? null : path / stamps;
   return stretch == null || laysWholeOver(stretch, dab)
       ? 1.0
-      : _shares[_nearestShare(stretch / stampStepFor(dab.size))];
+      : _shares[_nearestShare(stretch / stampStepOf(dab))];
 }
 
 /// Whether a stamp of [dab] laid over [stretch] of the stroke lays whole,
 /// and no share of one: with no stretch to its name, where it does not pile
-/// ([BrushDab.keepsDarkest]), or farther than a tenth of its size from the
-/// last. At a tenth its share is the whole, and it is told as a share: a
-/// brush of a pixel is laid there at the finest step ([finestDabStep]), and
-/// ends at the pen as every fine line does.
+/// ([BrushDab.keepsDarkest]), or farther than a whole stamp's stretch
+/// ([stampStepOf]) from the last. At just that its share is the whole, and
+/// it is told as a share: a brush of a pixel is laid there at the finest
+/// step ([finestDabStep]), and ends at the pen as every fine line does.
 bool laysWholeOver(double? stretch, BrushDab dab) =>
     stretch == null ||
     dab.keepsDarkest ||
-    stretch > stampStepFor(dab.size);
+    stretch > stampStepOf(dab);
 
 /// Entries past the first in an evening table: a laid alpha `a` in [0, 1]
 /// reads entry `a * eveningTableSteps`, linearly between two. One more

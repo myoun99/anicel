@@ -17,6 +17,7 @@ class BrushDabInterpolator {
   const BrushDabInterpolator({
     this.evens = true,
     this.sweeps = false,
+    this.strideShare = 1,
     double leastGap = 0,
   }) : leastGap = leastGap > finestDabStep ? leastGap : finestDabStep;
 
@@ -25,6 +26,7 @@ class BrushDabInterpolator {
     : this(
         evens: shape.flowBySpacing == BrushFlowBySpacing.evened,
         sweeps: !shape.dealsEachDab,
+        strideShare: shape.mixesGroundColor ? shape.roundness : 1,
         leastGap: shape.leastStampGap,
       );
 
@@ -37,6 +39,14 @@ class BrushDabInterpolator {
   /// step of the spacing ([BrushDab.sweep]) — the dabs then as far apart as
   /// [dabStrideFor] lets them stand. Without it a dab is a step.
   final bool sweeps;
+
+  /// How much of its size a dab's longest stretch is worked out by: a mixing
+  /// brush's thickness, by which its stamps are told ([stampStepOf]).
+  ///
+  /// ⚠️A dab is one step of the mixing, and one over more than a whole stamp
+  /// picks up and lays as a single one: a tip 4 px thick and 34 wide swept
+  /// four stamps' worth at a time.
+  final double strideShare;
 
   /// Whether the dabs are evened by their spacing
   /// ([BrushFlowBySpacing.evened]): without it a dab carries no
@@ -53,7 +63,9 @@ class BrushDabInterpolator {
   /// How far apart the dabs of a brush [brushSize] across stand at most:
   /// its [spacing], or the stretch one may sweep where they [sweeps].
   double strideForBrushSize(double brushSize, double spacing) =>
-      sweeps ? math.max(dabStrideFor(brushSize), spacing) : spacing;
+      sweeps
+      ? math.max(dabStrideFor(brushSize * strideShare), spacing)
+      : spacing;
 
   /// How many steps of [spacing] a dab of a brush [brushSize] across sweeps
   /// at most: as many as lie whole in its stride.
