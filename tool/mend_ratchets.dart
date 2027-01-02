@@ -79,7 +79,8 @@ _Edit? _line(String source, _Ledgers found, Better one) {
       : literal.elements[at - 1].endToken.next!.end;
   final comma = element.endToken.next!;
   if (comma.lexeme != ',') return null;
-  final start = lineAfter(before), end = lineAfter(comma.end);
+  final start = lineAfter(before);
+  final end = lineAfter(comma.end);
   final next = at + 1 < literal.elements.length
       ? literal.elements[at + 1].offset
       : null;
