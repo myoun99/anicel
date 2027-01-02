@@ -125,6 +125,18 @@ double stampShareOf(BrushDab dab, {int stamps = 1}) {
       : _shares[_nearestShare(stretch / stampStepOf(dab))];
 }
 
+/// How many whole stamps [dab] lays, one at the least: a sweep of a mixing
+/// tip 4 px thick and 34 wide goes over four of them, and mixes as the four
+/// would ([stampStepOf]). Stamps standing farther apart than that are whole
+/// each, so it is as many as they are.
+double wholeStampsOf(BrushDab dab) {
+  final path = dab.pathStep;
+  final stamps = dab.sweep?.stamps ?? 1;
+  return path == null || laysWholeOver(path / stamps, dab)
+      ? stamps.toDouble()
+      : math.max(1.0, path / stampStepOf(dab));
+}
+
 /// Whether a stamp of [dab] laid over [stretch] of the stroke lays whole,
 /// and no share of one: with no stretch to its name, where it does not pile
 /// ([BrushDab.keepsDarkest]), or farther than a whole stamp's stretch

@@ -11,7 +11,6 @@ import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
-import 'package:anicel/src/services/brush_dab_interpolator.dart';
 import 'package:anicel/src/services/brush_dab_share.dart';
 import 'package:anicel/src/services/brush_ground_color_mixing.dart';
 import 'package:anicel/src/services/brush_preset_defaults.dart';
@@ -118,16 +117,42 @@ void main() {
     expect(stampShareOf(laid(1)), closeTo(0.2, 0.001));
     expect(stampShareOf(laid(0.2)), 1);
     expect(stampShareOf(laid(0.4)), closeTo(0.5, 0.002));
-    // And no dab stands for more than one.
-    double stride(double roundness, {bool mixes = true}) =>
-        BrushDabInterpolator.of(
-          BrushShape(mixesGroundColor: mixes, roundness: roundness),
-        ).strideForBrushSize(40, 0.4);
-    expect(stride(0.2), closeTo(0.8, 1e-9));
-    expect(stride(1), closeTo(2, 1e-9));
-    expect(stride(0.2, mixes: false), closeTo(2, 1e-9));
     // What it picks up is its share of that stamp as well.
     expect(laid(0.2).mix!.pull, greaterThan(laid(1).mix!.pull));
+  });
+
+  test('🎯a sweep over several whole stamps picks up as they would one after '
+      'another — stamps set farther apart are as many as they are', () {
+    final mixer = BrushGroundColorMixer(
+      shape: const BrushShape(
+        mixesGroundColor: true,
+        paintAmount: 1,
+        colorStretch: 0.5,
+      ),
+    );
+    double pull({required double over, required int stamps}) => mixer.apply([
+      BrushDab(
+        center: CanvasPoint(x: 0, y: 0),
+        color: 0xFF000000,
+        size: 40,
+        opacity: 1,
+        flow: 1,
+        hardness: 1,
+        roundness: 0.1,
+        tipShape: BrushTipShape.round,
+        pressure: 1,
+        sequence: 0,
+        pathStep: over,
+        sweep: stamps < 2
+            ? null
+            : BrushDabSweep(backX: -over, backY: 0, stamps: stamps),
+      ),
+    ]).single.mix!.pull;
+    // A whole stamp of it is 0.4 px: a tenth of 4.
+    final one = pull(over: 0.4, stamps: 1);
+    expect(pull(over: 1.6, stamps: 4), closeTo(1 - math.pow(1 - one, 4), 1e-9));
+    expect(pull(over: 1.6, stamps: 1), closeTo(one, 1e-9));
+    expect(pull(over: 1.6, stamps: 2), closeTo(1 - math.pow(1 - one, 2), 1e-9));
   });
 
   test('a brush that does not mix returns its dabs untouched', () {
