@@ -30,6 +30,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_picture.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_shapes.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_window.dart'
     show timelineFrameWindowSpanFor;
@@ -576,12 +577,15 @@ void main() {
       [first, third].fold(0, (sum, image) => sum + image.width * image.height * 4),
     );
     // And what the batch that drew them keeps — its words' atlas, its
-    // planes — under the same row.
+    // planes — under the same row, and the shapes drawn to be laid again,
+    // which are the process's: a file before this one may have left some.
     expect(
       collectMemoryCensusWhereTexturesAreRam(
         const [],
       ).items.singleWhere((item) => item.id == 'timelineTiles').bytes,
-      store.tileImageBytes + AppGpuGridBatch.keptGridBytes,
+      store.tileImageBytes +
+          AppGpuGridBatch.keptGridBytes +
+          TimelineGridShapes.keptShapeBytes,
     );
   });
 

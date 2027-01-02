@@ -31,8 +31,9 @@ import 'timeline_frame_geometry_probe.dart';
 /// (a-grid-row-paints-its-cells-on-a-canvas-beside-its-tiles-Q3 · Q4, 유저
 /// 2026-11-15).
 ///
-/// ⚠️A file of its own: the faces stay read for the process, so only its
-/// first ask can meet them unread.
+/// ⚠️The faces stay read for the process, and a file before this one in its
+/// bundle has read them: it stands where a launch does by
+/// `EngineFaces.debugForget`.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(openAppGpuEngine);
@@ -81,6 +82,7 @@ void main() {
   test('till the engine\'s faces are read a word waits for them, drawn off '
       'the paint — by the engine all the same — and from then on a word '
       'never seen is baked in the ask that sets it', () async {
+    EngineFaces.debugForget();
     expect(EngineFaces.areRead, isFalse, reason: '⛔premise: the first ask');
     final drawnOff = countTilesDrawnOffThePaint(store);
 
