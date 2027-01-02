@@ -37,8 +37,9 @@ import 'clip_test_builder.dart';
 /// The shape a CLIP STUDIO file opens as (보드 `csp-clip-import-analysis`,
 /// the 10-07 「상담 끝」 memo): every timeline a 겸용 cut, folders as they
 /// are, an animation folder a folder row over a base and the attach rows
-/// its cels' other layers make — and the look kept by baking. Or each cel its
-/// layers, where a person asks for that ([ClipCelLayersAs]).
+/// its cels' other layers make — and the look kept by baking. Or the one row
+/// of its cels, each holding its layers, where a person asks for that
+/// ([ClipCelLayersAs]).
 ///
 /// The documents are built here, layer by layer: the samples are work
 /// files and stay out of the repository.
@@ -141,6 +142,9 @@ void main() {
     bool effects = false,
     LayerColor? color,
     bool locked = false,
+    bool shown = true,
+    int opacity = 256,
+    bool clipped = false,
   }) => folder(
     name,
     cels,
@@ -149,6 +153,9 @@ void main() {
     effects: effects,
     color: color,
     locked: locked,
+    shown: shown,
+    opacity: opacity,
+    clipped: clipped,
   );
 
   ClipLayer root(List<ClipLayer> children) {
@@ -1136,6 +1143,66 @@ void main() {
       );
     });
 
+    test('🎯an animation folder is the row of its cels, standing as the folder '
+        'does — and a folder outside the cels is a folder row yet', () {
+      const red = LayerColor(main: 0xFFFF0000);
+      final under = layer('under');
+      final a = animation(
+        'A',
+        [layer('1')],
+        shown: false,
+        opacity: 128,
+        color: red,
+        clipped: true,
+      );
+      final over = layer('over');
+      final result = planInside(
+        root([
+          folder('LO', [under, a]),
+          over,
+        ]),
+        [
+          timeline([
+            keyed(a, [(0, '1')], span: (start: 3, end: 9)),
+          ]),
+        ],
+      );
+      final cut = result.cuts.single;
+
+      expect(names(cut), ['under', 'A', 'LO', 'over']);
+      final cels = row(cut, 'A');
+      expect(cels.kind, LayerKind.animation);
+      expect(cels.folderId, row(cut, 'LO').id);
+      expect(
+        (
+          cels.isVisible,
+          cels.opacity,
+          cels.blendMode,
+          cels.layerColor,
+          cels.clipsToBelow,
+        ),
+        (false, 0.5, LayerBlendMode.multiply, red, true),
+      );
+      expect(blocks(cels), [(3, 6, '1')]);
+      expect(result.warnings, isEmpty);
+    });
+
+    test('an animation folder that passes through is a row in the plain blend, '
+        'which lets its cels\' blends out as it does', () {
+      final a = animation('A', [layer('1', composite: 2)], composite: 30);
+      final result = planInside(root([a]), [
+        timeline([
+          keyed(a, [(0, '1')]),
+        ]),
+      ]);
+      final cut = result.cuts.single;
+      expect(row(cut, 'A').blendMode, LayerBlendMode.normal);
+      expect(
+        celsOf(cut, 'A')['1']!.layers.laying.blendMode,
+        LayerBlendMode.multiply,
+      );
+    });
+
     test('🎯a cel that is a folder holds what stands in it, as it stands: every '
         'layer and folder by its name, eye, opacity, blend, clip and colour, '
         'the hidden with the rest — and is laid as the folder is', () {
@@ -1173,7 +1240,7 @@ void main() {
           color: red,
         ),
         two,
-      ]);
+      ], composite: 30);
       final result = planInside(root([a]), [
         timeline([
           keyed(a, [(0, '1'), (6, '2')]),
@@ -1182,7 +1249,7 @@ void main() {
       final cut = result.cuts.single;
       final cels = celsOf(cut, 'A');
 
-      expect(names(cut), ['A', 'A'], reason: 'one row of cels in its folder');
+      expect(names(cut), ['A'], reason: 'one row of cels, in no folder');
       expect(
         cels['1']!.layers,
         CelLayers(
@@ -1266,7 +1333,7 @@ void main() {
         inside(
           animation('A', [
             layer('1', opacity: 128, composite: 2, shown: false),
-          ]),
+          ], composite: 30),
         ),
         CelLayers(
           nodes: const [CelLayer.first],
@@ -1305,9 +1372,9 @@ void main() {
       );
     });
 
-    test('🚨a blend a cel\'s folder keeps in it is kept in it: the folder '
-        'stands in the cel where the animation folder passes through — and '
-        'only there', () {
+    test('🚨a blend a cel\'s folder or the animation folder keeps in it is '
+        'kept in it: a folder stands in the cel where the row and the cel lay '
+        'normally — and only there', () {
       CelLayers holding(
         List<ClipLayer> layers, {
         int cel = 0,
@@ -1331,11 +1398,19 @@ void main() {
         holding(shaded(), animationFolder: 30),
         CelLayers(nodes: [CelFolder(name: '1', nodes: layers)]),
       );
-      expect(
-        holding(shaded(), animationFolder: 0),
-        CelLayers(nodes: layers),
-        reason: 'the animation folder keeps them in it',
-      );
+      for (final cel in [0, 30, 2]) {
+        expect(
+          holding(shaded(), cel: cel, animationFolder: 0),
+          CelLayers(nodes: [CelFolder(name: '1', nodes: layers)]),
+          reason: 'the animation folder keeps them in it, and the blend of a '
+              'cel laid by $cel, which meets nothing in there',
+        );
+        expect(
+          holding(shaded(), cel: cel, animationFolder: 8),
+          CelLayers(nodes: layers),
+          reason: 'a row laid by a blend lays a cel as one picture',
+        );
+      }
       expect(
         holding(shaded(), cel: 30, animationFolder: 30),
         CelLayers(nodes: layers),
@@ -1441,8 +1516,8 @@ void main() {
       ]);
       final [first, second] = result.cuts;
 
-      expect(names(first), ['A', 'A']);
-      expect(names(second), ['A', 'A']);
+      expect(names(first), ['A']);
+      expect(names(second), ['A']);
       expect(celsOf(second, 'A'), celsOf(first, 'A'));
       expect(celsOf(second, 'A')['1']!.layers.layers, hasLength(2));
       expect(
@@ -3123,76 +3198,91 @@ void main() {
       }
     });
 
-    test('🎯an animation folder a clip moves moves its folder row, and what '
-        'its cels hold goes where CLIP STUDIO shows it, frame by frame — '
-        'test4\'s keys: slow out and in, straight, held', () {
-      final b = animation('B', [layer('1')]);
-      ClipCurve keys(List<double> values) => ClipCurve(
-        [
-          for (final (i, frame) in [0, 9, 19, 29].indexed)
-            (frame: frame.toDouble(), value: values[i]),
-        ],
-        [
-          const ClipCubic(leaving: 0, arriving: 0),
-          ClipWay.straight,
-          ClipWay.held,
-        ],
-      );
-      final x = keys([395, 344, 386, 483]);
-      final y = keys([295, 355, 362, 311]);
+    for (final (celLayers, its) in [
+      (ClipCelLayersAs.attachRows, 'its folder row'),
+      (ClipCelLayersAs.innerLayers, 'the row of its cels'),
+    ]) {
+      test('🎯an animation folder a clip moves moves $its, and what its cels '
+          'hold goes where CLIP STUDIO shows it, frame by frame — test4\'s '
+          'keys: slow out and in, straight, held', () {
+        final b = animation('B', [layer('1')]);
+        ClipCurve keys(List<double> values) => ClipCurve(
+          [
+            for (final (i, frame) in [0, 9, 19, 29].indexed)
+              (frame: frame.toDouble(), value: values[i]),
+          ],
+          [
+            const ClipCubic(leaving: 0, arriving: 0),
+            ClipWay.straight,
+            ClipWay.held,
+          ],
+        );
+        final x = keys([395, 344, 386, 483]);
+        final y = keys([295, 355, 362, 311]);
 
-      final cut = plan(
-        root([b]),
-        [
-          timeline(end: 30, [
-            MapEntry(
-              b.uuid,
-              ClipTrack(
-                kind: 2000,
-                pieces: const [
-                  (span: (start: 0, end: 30), cels: [(frame: 0, cel: '1')]),
-                ],
-                moves: [
-                  move(
-                    (start: 0, end: 30),
-                    x: x,
-                    y: y,
-                    pivotX: ClipCurve.held(0, 320),
-                    pivotY: ClipCurve.held(0, 180),
-                  ),
-                ],
+        final cut = plan(
+          root([b]),
+          [
+            timeline(end: 30, [
+              MapEntry(
+                b.uuid,
+                ClipTrack(
+                  kind: 2000,
+                  pieces: const [
+                    (span: (start: 0, end: 30), cels: [(frame: 0, cel: '1')]),
+                  ],
+                  moves: [
+                    move(
+                      (start: 0, end: 30),
+                      x: x,
+                      y: y,
+                      pivotX: ClipCurve.held(0, 320),
+                      pivotY: ClipCurve.held(0, 180),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ]),
-        ],
-      ).cuts.single;
+            ]),
+          ],
+          celLayers: celLayers,
+        ).cuts.single;
 
-      final folderRow = celFolderRow(cut, 'B', LayerKind.folder);
-      final base = celFolderRow(cut, 'B', LayerKind.animation);
-      expect(base.folderId, folderRow.id);
-      expect(folderRow.transformTrack.position.keys.keys, [0, 9, 19, 29]);
-      expect(base.transformTrack.isEmpty, isTrue, reason: 'the folder moves');
-      for (var frame = 0; frame < 30; frame += 1) {
-        final shown = (
-          scaleX: 1.0,
-          scaleY: 1.0,
-          degrees: 0.0,
-          x: x.at(frame.toDouble())!,
-          y: y.at(frame.toDouble())!,
-          pivotX: 320.0,
-          pivotY: 180.0,
+        final base = celFolderRow(cut, 'B', LayerKind.animation);
+        expect(
+          {
+            for (final layer in cut.layers)
+              if (layer.transformTrack.isNotEmpty)
+                layer.id: [...layer.transformTrack.position.keys.keys],
+          },
+          {
+            switch (celLayers) {
+              ClipCelLayersAs.attachRows => base.folderId,
+              ClipCelLayersAs.innerLayers => base.id,
+            }: [0, 9, 19, 29],
+          },
         );
-        expectNear(
-          layerPlacementAt(
-            cut: cut,
-            layer: base,
-            frameIndex: frame,
-          )!.apply(CanvasPoint(x: 100, y: 60)),
-          seen(shown, 100, 60),
-          1,
-        );
-      }
-    });
+        for (var frame = 0; frame < 30; frame += 1) {
+          final shown = (
+            scaleX: 1.0,
+            scaleY: 1.0,
+            degrees: 0.0,
+            x: x.at(frame.toDouble())!,
+            y: y.at(frame.toDouble())!,
+            pivotX: 320.0,
+            pivotY: 180.0,
+          );
+          expectNear(
+            layerPlacementAt(
+              cut: cut,
+              layer: base,
+              frameIndex: frame,
+            )!.apply(CanvasPoint(x: 100, y: 60)),
+            seen(shown, 100, 60),
+            1,
+          );
+        }
+      });
+    }
 
     test('⛔CONTROL: a layer no clip moves keeps no transform — a cel folder '
         'whose clip shows its cels, a picture its timeline shows', () {

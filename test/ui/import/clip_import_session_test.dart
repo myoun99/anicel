@@ -40,6 +40,7 @@ import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/session/clip_import_door.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart' show PillStrip;
 
+import '../../helpers/a_bake_drawn.dart';
 import '../../helpers/a_memory_log_held.dart';
 import '../../helpers/opened_session.dart';
 import '../../helpers/temp_dir.dart';
@@ -111,6 +112,8 @@ void main() {
   /// [faded] sets the layer under the top one in cel 「1」 at half.
   ///
   /// [bgAt] is where BG's top-left stands.
+  ///
+  /// [then] is said to the database last, each line of its own.
   String writeClip({
     bool troubled = false,
     _Strokes? strokes,
@@ -120,6 +123,7 @@ void main() {
     int piled = 0,
     bool faded = false,
     (int, int) bgAt = (120, 50),
+    List<String> then = const [],
   }) {
     final attribute = offscreenAttributeBytes(
       width: 64,
@@ -379,6 +383,7 @@ void main() {
         ..execute([51, 0, 2001, bg, externalId(11)])
         ..execute([52, 0, 2000, a, externalId(12)])
         ..close();
+      then.forEach(db.execute);
     });
     final path = '${temp.path}${Platform.pathSeparator}scene.clip';
     File(path).writeAsBytesSync(
@@ -566,6 +571,76 @@ void main() {
       alpha: 255,
       opacity: 0.5,
     ));
+  });
+
+  /// A is a folder row over the rows of its cels one way, and the row of its
+  /// cels the other (유저 2027-01-02: 「이너레이어로 임포트하면 … 폴더를 만들
+  /// 이유가 없어졌어」) — and CLIP STUDIO shows one picture of it.
+  group('🎯an animation folder shows the same whichever way its cels\' layers '
+      'come in', () {
+    const a = 3;
+    const cel = 4;
+    const top = 6;
+    const multiply = 2;
+    const passing = 30;
+    String laidBy(int composite, int layer) =>
+        'UPDATE Layer SET LayerComposite = $composite WHERE MainId = $layer';
+
+    Future<WallDrawn> shown(
+      WidgetTester tester,
+      ClipCelLayersAs celLayers,
+      List<String> then,
+    ) async {
+      // BG under A's corner, and past it.
+      final clip = writeClip(bgAt: (3, 3), then: [laidBy(0, a), ...then]);
+      final session = (await tester.runAsync(
+        () => openedClip(clip, celLayers: celLayers),
+      ))!.session;
+      final cut = session.repository.requireProject().tracks.single.cuts.first;
+      final drawn = await wallDrawn(tester, session, cut, 0);
+      session.dispose();
+      return drawn;
+    }
+
+    for (final (how, then) in [
+      ('laid normally, which keeps a multiply in it', [laidBy(multiply, top)]),
+      (
+        'laid normally, which a cel laid by a multiply meets nothing in',
+        [laidBy(multiply, top), laidBy(multiply, cel)],
+      ),
+      (
+        'passing through, as its cel does, a multiply that reaches BG',
+        [laidBy(multiply, top), laidBy(passing, cel), laidBy(passing, a)],
+      ),
+      ('laid by a multiply', [laidBy(multiply, a)]),
+      ('at half', ['UPDATE Layer SET LayerOpacity = 128 WHERE MainId = $a']),
+      (
+        'in a colour',
+        [
+          'ALTER TABLE Layer ADD COLUMN DrawColorEnable INTEGER',
+          'UPDATE Layer SET DrawColorEnable = 1, DrawColorMainRed = 0, '
+              'DrawColorMainGreen = 0, DrawColorMainBlue = ${0xC0C0C0C0} '
+              'WHERE MainId = $a',
+        ],
+      ),
+      (
+        'clipped to BG',
+        [
+          'ALTER TABLE Layer ADD COLUMN LayerClip INTEGER',
+          'UPDATE Layer SET LayerClip = 1 WHERE MainId = $a',
+        ],
+      ),
+      ('hidden', ['UPDATE Layer SET LayerVisibility = 0 WHERE MainId = $a']),
+    ]) {
+      testWidgets(how, (tester) async {
+        final plain = await shown(tester, ClipCelLayersAs.attachRows, []);
+        final inRows = await shown(tester, ClipCelLayersAs.attachRows, then);
+        final inCels = await shown(tester, ClipCelLayersAs.innerLayers, then);
+
+        expect(inRows.rgba, isNot(plain.rgba), reason: '⛔전제: it shows');
+        expect(inCels.rgba, inRows.rgba);
+      });
+    }
   });
 
   /// The door every .clip opens through, whichever way it is handed: the
