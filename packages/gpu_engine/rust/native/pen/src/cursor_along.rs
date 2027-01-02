@@ -63,12 +63,50 @@ impl Cursor for Windows {
 thread_local! {
     /// The cursor that is put, on the view's thread: none, and nothing is.
     static CURSOR: RefCell<Option<Rc<dyn Cursor>>> = const { RefCell::new(None) };
-    /// Where Windows may be holding it: where the pen came down, and where it
-    /// was put last — first, where it stood as the pen came. None while no
-    /// pen is down, and once Windows moves it.
-    static HELD: Cell<Option<(Pixel, Pixel)>> = const { Cell::new(None) };
+    /// Where Windows may be holding it. None while no pen is down, and once
+    /// Windows moves it.
+    static HELD: Cell<Option<Held>> = const { Cell::new(None) };
     /// Where it was put last, till the message of that has come.
     static PUT: Cell<Option<Pixel>> = const { Cell::new(None) };
+}
+
+/// Where Windows may be holding the cursor: where the pen came `down`, and
+/// where it was put `last` — none yet, where it `stood` as the pen came or
+/// on its way from there.
+#[derive(Clone, Copy)]
+struct Held {
+    down: Pixel,
+    stood: Pixel,
+    last: Option<Pixel>,
+}
+
+impl Held {
+    /// Whether it is held `at`, to a pixel: a pen's place and the cursor's
+    /// are rounded each its own way.
+    ///
+    /// ⚠️The cursor follows a pen over the glass some way behind, and is held
+    /// where it had come to: a pen that came down fast has it at neither end
+    /// of its way there. ↩️Held was either end alone, and one in between was
+    /// taken for let go — it stood still for the whole hold then (관제's
+    /// reading of a stroke of 유저's, 2027-01-02: 308 ms, the pen 31 px on).
+    fn at(self, at: Pixel) -> bool {
+        a_pixel_apart(at, self.down)
+            || match self.last {
+                Some(last) => a_pixel_apart(at, last),
+                None => between(at, self.stood, self.down),
+            }
+    }
+}
+
+/// Whether `at` is no farther from either of the two than they are apart, and
+/// a pixel.
+fn between(at: Pixel, one: Pixel, other: Pixel) -> bool {
+    let apart = |a: Pixel, b: Pixel| {
+        let (x, y) = (f64::from(a.0 - b.0), f64::from(a.1 - b.1));
+        (x * x + y * y).sqrt()
+    };
+    let most = apart(one, other) + 1.5;
+    apart(at, one) <= most && apart(at, other) <= most
 }
 
 /// Has the cursor go along from now on, on the view's thread — or no more, as
@@ -101,7 +139,10 @@ pub(crate) fn heard(message: u32, w: WPARAM, pen: Pixel) {
         return;
     };
     match message {
-        WM_POINTERDOWN => HELD.set(Some((pen, cursor.stands().unwrap_or(pen)))),
+        WM_POINTERDOWN => {
+            let stood = cursor.stands().unwrap_or(pen);
+            HELD.set(Some(Held { down: pen, stood, last: None }));
+        }
         WM_POINTERUPDATE if (w.0 >> 16) & IN_CONTACT != 0 => goes_along(&*cursor, pen),
         WM_POINTERUPDATE | WM_POINTERUP => HELD.set(None),
         _ => {}
@@ -110,18 +151,17 @@ pub(crate) fn heard(message: u32, w: WPARAM, pen: Pixel) {
 
 /// The pen, down, is at `pen` now.
 ///
-/// ⚖️Held is where it came down or was put last, to a pixel: a pen's place
-/// and the cursor's are rounded each its own way. A pen that has gone no
-/// further than that since is as near the cursor, whoever moved it.
+/// A pen that has gone no further than a pixel since is as near the cursor,
+/// whoever moved it.
 fn goes_along(cursor: &dyn Cursor, pen: Pixel) {
-    let Some((down, last)) = HELD.get() else {
+    let Some(held) = HELD.get() else {
         return;
     };
     let stands = cursor.stands();
-    if !stands.is_some_and(|at| a_pixel_apart(at, down) || a_pixel_apart(at, last)) {
+    if !stands.is_some_and(|at| held.at(at)) {
         return HELD.set(None);
     }
-    HELD.set(Some((down, pen)));
+    HELD.set(Some(Held { last: Some(pen), ..held }));
     if stands != Some(pen) {
         cursor.put(pen);
         PUT.set(Some(pen));
