@@ -169,9 +169,19 @@ fn codec_id(codec: i32) -> Retained<NSString> {
     NSString::from_str(fourcc)
 }
 
+/// The colour VideoToolbox makes of the BGRA a ProRes movie is handed:
+/// BT.709's, whatever its size.
+///
+/// 🔬Left to name it itself, it says so of a movie 1280 wide or more, and
+/// calls a smaller one's BT.601 — in the head of each frame, over pixels it
+/// made by BT.709. Every reader believed it: 255,0,0 came back 235,0,4
+/// (검증/맥 2027-01-02, card
+/// a-small-prores-is-written-709-and-named-601-on-apple).
+const BY_VIDEOTOOLBOX: Colours = Colours { primaries: 1, transfer: 1, matrix: 1, range: 0 };
+
 /// The video track's settings: the codec at the padded size, the job's
-/// bitrate for H.26x when it names one, and the colour the H.26x pictures
-/// are written in.
+/// bitrate for H.26x when it names one, and the colour the pictures are
+/// written in.
 ///
 /// ⚠️The bitrate goes in as Dart passed it, without the floor and ceiling
 /// the Windows and Android writers clamp to (`super::bitrate`) — the C's
@@ -207,10 +217,12 @@ fn video_settings(job: &Job, width: usize, height: usize) -> Retained<NSDictiona
     // so the pictures are converted before the encoder sees them, and these
     // properties now describe what was really written. ⚠️ProRes stays BGRA:
     // 4444 carries alpha, and its conversion is still VideoToolbox's to
-    // choose. A piece's are its movie's (`Job::named`) — ⚠️all three or
-    // none, as AVFoundation takes them: a movie that leaves one unnamed
-    // names it only on its buffers ([`into_two_planes`]).
-    let [primaries, transfer, matrix] = core_video::names_of(job.named());
+    // choose — named what it chooses ([`BY_VIDEOTOOLBOX`]). A piece's are its
+    // movie's (`Job::named`) — ⚠️all three or none, as AVFoundation takes
+    // them: a movie that leaves one unnamed names it only on its buffers
+    // ([`into_two_planes`]).
+    let named_as = if is_prores(job.codec) { BY_VIDEOTOOLBOX } else { job.named() };
+    let [primaries, transfer, matrix] = core_video::names_of(named_as);
     let colour = match (&primaries, &transfer, &matrix) {
         (Some(primaries), Some(transfer), Some(matrix)) => Some(unsafe {
             // SAFETY: reading the framework's constant names; each name a
@@ -223,7 +235,7 @@ fn video_settings(job: &Job, width: usize, height: usize) -> Retained<NSDictiona
         }),
         _ => None,
     };
-    if let Some(colour) = colour.as_ref().filter(|_| !is_prores(job.codec)) {
+    if let Some(colour) = &colour {
         // SAFETY: as above.
         entries.push((named(unsafe { AVVideoColorPropertiesKey }), colour));
     }

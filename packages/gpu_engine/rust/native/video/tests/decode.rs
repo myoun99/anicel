@@ -547,6 +547,36 @@ fn a_flat_colour_comes_back_within_four() {
     }
 }
 
+// 🚨A ProRes movie's flat colours come back within 4 a channel too, a small
+// one's as a large one's: what its frames are named is what they were made
+// by. ⚠️Run where the OS writes one, which is Apple's alone (card
+// a-small-prores-is-written-709-and-named-601-on-apple).
+#[test]
+fn a_flat_colour_of_a_prores_movie_comes_back_within_four_at_every_size() {
+    let _turn = one_at_a_time();
+    for codec in [4, 6] {
+        if qa_video_export_probe(1, codec) == 0 {
+            continue;
+        }
+        for (width, height) in [(1920, 1080), (960, 540), (640, 360)] {
+            for rgb in [[255, 0, 0], [0, 255, 0], [0, 0, 255], [110, 60, 200], [128, 128, 128]] {
+                let asked = Asked { width, height, container: 1, codec, ..SILENT };
+                let flat = |_: usize, height: usize, stride: usize, _| {
+                    [rgb[0], rgb[1], rgb[2], 255].repeat(stride / 4 * height)
+                };
+                let name = format!("flat-prores-{codec}-{width}");
+                let (path, _) = write_movie(&name, asked, 3, 0, Feed::RgbaPainted, flat)
+                    .unwrap_or_else(|| panic!("{name}: what the export says it writes opens: {}", export_error()));
+                let (_, read) = read_all(|| open(path.path().to_str().expect("UTF-8")));
+                let frame = read[1].as_ref().expect("the second frame");
+                let middle = &frame[(height / 2 * width + width / 2) * 4..][..3];
+                let off = middle.iter().zip(rgb).map(|(back, was)| back.abs_diff(was)).max();
+                assert!(off <= Some(4), "{name}: {rgb:?} came back {middle:?}");
+            }
+        }
+    }
+}
+
 // An NV12 frame the open writer cannot hold is refused, and the error says
 // why — every writer that takes NV12 reads what it is handed in one place
 // (`export/nv12.rs`, `handed`).
