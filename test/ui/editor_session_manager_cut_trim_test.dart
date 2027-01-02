@@ -771,6 +771,42 @@ void main() {
       expect([for (final cut in cutsRestored) cut.id], [first, second, third]);
     });
 
+    test('a cut picked from the gap before it is deleted from there, and the '
+        'undo brings it back', () {
+      final (s, first, second, third) = threeCutSession();
+      openGapBefore(s, third, 4);
+      final before = s.repository.requireProject();
+      final inTheGap = layoutStart(s, third) - 2;
+
+      // The hand presses the gap — no cut is stood in there — and sweeps
+      // on over the cut behind it, which stands in none.
+      s.selectGlobalFrame(inTheGap);
+      expect(s.activeCutId, isNull);
+      s.updateStoryboardCutSelectionByFrame(
+        anchorGlobalFrame: inTheGap,
+        headGlobalFrame: layoutStart(s, third),
+      );
+      expect(s.activeCutId, isNull);
+      final picked = s.storyboardRows.storyboardSelectedCutIds;
+      expect(picked, contains(third));
+      expect(picked, isNot(contains(first)));
+
+      cutVerbsOf(s).deleteActiveCut();
+      expect(
+        [
+          for (final cut in s.repository.requireProject().tracks.first.cuts)
+            cut.id,
+        ],
+        [
+          for (final cut in [first, second, third])
+            if (!picked.contains(cut)) cut,
+        ],
+      );
+
+      s.undo();
+      expect(s.repository.requireProject(), before);
+    });
+
     test('deleteActiveCut routes to the selection while one is live', () {
       final (s, first, second, third) = threeCutSession();
       s.selectCut(third);

@@ -586,6 +586,39 @@ void main() {
       },
     );
 
+    test('a cut deleted while none is stood in — from a gap — comes back, '
+        'and none is stood in again', () {
+      final cutA = _cut(id: 'cut-a', name: 'Cut A');
+      final cutB = _cut(id: 'cut-b', name: 'Cut B');
+      final repository = ProjectRepository(
+        initialProject: _project(
+          tracks: [
+            _track(id: 'track-1', cuts: [cutA, cutB]),
+          ],
+        ),
+      );
+      final before = repository.requireProject();
+      final editingSession = EditingSessionState(activeCutId: null);
+      final historyManager = HistoryManager()
+        ..execute(
+          DeleteCutCommand(
+            repository: repository,
+            editingSession: editingSession,
+            cutId: cutB.id,
+          ),
+        );
+      expect(cutIdsOf(repository), ['cut-a']);
+
+      historyManager.undo();
+      expect(repository.requireProject(), before);
+      expect(editingSession.activeCutId, isNull);
+
+      historyManager.redo();
+      expect(cutIdsOf(repository), ['cut-a']);
+      historyManager.undo();
+      expect(repository.requireProject(), before);
+    });
+
     test('undo before execute throws', () {
       final cut = _cut(id: 'cut-a', name: 'Cut A');
       final command = DeleteCutCommand(

@@ -135,12 +135,14 @@ class DeleteCutCommand implements Command {
     final deletedCut = _deletedCut;
     final originalTrackId = _originalTrackId;
     final originalIndex = _originalIndex;
-    final previousActiveCutId = _previousActiveCutId;
+    // ⛔The cut stood in before is no part of this guard: none is a state
+    // like any other — cuts picked from a gap are deleted from there
+    // (CreateCutCommand.undo says the same of a cut made in one). Read as
+    // 「never ran」, it threw, and the cut was gone with its step.
     if (!_hasExecuted ||
         deletedCut == null ||
         originalTrackId == null ||
-        originalIndex == null ||
-        previousActiveCutId == null) {
+        originalIndex == null) {
       throw StateError('Command has not been executed.');
     }
 
@@ -166,6 +168,6 @@ class DeleteCutCommand implements Command {
         linkRegistry: _registryBefore,
       ),
     );
-    editingSession.setActiveCutId(previousActiveCutId);
+    editingSession.setActiveCutId(_previousActiveCutId);
   }
 }
