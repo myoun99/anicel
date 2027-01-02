@@ -1,11 +1,8 @@
-import 'dart:math' as math;
-
 import '../../models/attached_layer_resolve.dart'
     show groupFoldOpen, isSyncedAttachedLayer, ridesInAMode;
 import '../../models/attached_mode.dart';
 import '../../models/attached_placement.dart';
 import '../../models/cut.dart';
-import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_id.dart';
@@ -17,18 +14,14 @@ import '../../services/commands/link_mirror.dart'
     show linkMirrorRows, selvesInEveryCut;
 import '../../services/commands/update_layer_clip_command.dart';
 import '../../services/commands/update_layer_kind_command.dart'
-    show rowCanTurnInto, rowsTurningTogether;
+    show rowCanTurnInto;
 import '../../services/commands/update_layer_matte_command.dart';
 import '../../services/commands/update_layer_timesheet_command.dart';
-import '../../services/editing/default_layer_helpers.dart'
-    show cutLengthToTheLastBlockOf, rowCoveringItsCut;
 
 import '../../services/project_lookup.dart'
     show
         cutWritingRow,
-        eachSyncOnce,
         layerAnywhereOrNull,
-        requireCut,
         requireLayerAnywhere,
         rowTwirlsOf,
         stackWritingRow;
@@ -36,6 +29,7 @@ import '../text/app_strings.dart';
 import '../timeline/layer_label_controls.dart' show layerKindShowsBlendControl;
 import '../widgets/cursor_notice.dart';
 import 'active_cut_controllers.dart';
+import 'contes_cover_their_cuts.dart';
 import 'row_sweep.dart';
 import 'session_roles.dart';
 import 'visibility_solo.dart';
@@ -54,27 +48,23 @@ class LayerSwitchVerbs {
     required ProjectAccess project,
     required SelectionAccess selection,
     required ChangeSink changes,
-    required FrameIds frameIds,
     required ActiveCutControllers controllers,
     required VisibilitySolo solo,
-    required void Function(Cut cut, int length) setCutLength,
+    required ContesCoverTheirCuts contes,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
-       _frameIds = frameIds,
        _controllers = controllers,
        _solo = solo,
-       _setCutLength = setCutLength;
+       _contes = contes;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
   final ChangeSink _changes;
-  final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
   final VisibilitySolo _solo;
 
-  /// A cut's end line dragged there (`EdgeDragVerbs.setCutLength`).
-  final void Function(Cut cut, int length) _setCutLength;
+  final ContesCoverTheirCuts _contes;
 
   void toggleLayerVisibility(LayerId layerId) => _setEyesByHand(
     endsTheSolo: _rowAnywhere(layerId).kind.hasPictureEye,
@@ -538,7 +528,7 @@ class LayerSwitchVerbs {
     // the row covered, and a cut linked with it without its blocks (01-01).
     _project.historyManager.runAsOneStep('Change the layer type', () {
       if (kind == LayerKind.storyboard) {
-        _coverEachCut(row.cut.id, layerId);
+        _contes.coverEachCut(row.cut.id, layerId);
       }
       _project.cutCommandCoordinator.updateLayerKind(
         cutId: row.cut.id,
@@ -548,55 +538,6 @@ class LayerSwitchVerbs {
     });
     _changes.refreshAfterCutCommand();
     _changes.notifyChanged();
-  }
-
-  /// Lays each row that turns into the conte with the row
-  /// ([cutId], [layerId]) over the whole of its cut ([rowCoveringItsCut]),
-  /// which ends where the last block of them does by then
-  /// ([cutLengthToTheLastBlockOf]) — once for a cut shown in several
-  /// timelines ([eachSyncOnce]). ↩️The one pressed alone was: the others were
-  /// contes with holes.
-  void _coverEachCut(CutId cutId, LayerId layerId) {
-    final project = _project.repository.requireProject();
-    final turning = rowsTurningTogether(
-      project,
-      cutId: cutId,
-      layerId: layerId,
-      kind: LayerKind.storyboard,
-    );
-    final cuts = eachSyncOnce(project, [
-      for (final row in turning) row.cutId,
-    ], standing: cutId);
-    for (final id in cuts) {
-      // Each as the ones before it left the track.
-      final now = _project.repository.requireProject();
-      _setCutLength(
-        requireCut(now, id),
-        [
-          for (final row in turning)
-            if (row.cutId == id) cutLengthToTheLastBlockOf(now, row),
-        ].reduce(math.max),
-      );
-    }
-    for (final row in turning) {
-      if (!cuts.contains(row.cutId)) {
-        continue;
-      }
-      // Each as the ones before it left the bank.
-      final now = _project.repository.requireProject();
-      final before = requireLayerAnywhere(now, row.layerId);
-      final covered = rowCoveringItsCut(
-        now,
-        row,
-        mintCel: () => _frameIds.mintFrameId(row.layerId),
-      );
-      if (covered != before) {
-        _controllers.timelineController.commitLayerTimelineDrag(
-          before: before,
-          after: covered,
-        );
-      }
-    }
   }
 
   /// Whether [layerId]'s row rides its base synced — null for a row that is

@@ -229,6 +229,7 @@ import 'session/block_naming.dart';
 import 'session/cel_layer_verbs.dart';
 import 'session/cell_instances.dart';
 import 'session/cell_verbs.dart';
+import 'session/contes_cover_their_cuts.dart';
 import 'session/pixel_verb_preview.dart';
 import 'session/pixel_verbs.dart';
 import 'session/rail_legends.dart';
@@ -3197,7 +3198,7 @@ class EditorSessionManager extends ChangeNotifier
   late final FoldersAndAttachments folders = FoldersAndAttachments(project: this, selection: this, changes: this, controllers: activeCutControllers, activeCut: _activeCutEdits, handOffOnFolderFold: standing.handOffCurrentRowOnFolderFold, keepStandingShown: standing.keepStandingShown, layerVerbs: layerVerbs);
 
   // The layer switches (Round 6): eye, mute, audio, blend mode, target kind.
-  late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo, setCutLength: edgeDrag.setCutLength);
+  late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, controllers: activeCutControllers, solo: visibilitySolo, contes: ContesCoverTheirCuts(project: this, frameIds: this, controllers: activeCutControllers, setCutLength: edgeDrag.setCutLength));
 
   // What a hand does to the layers inside a cel.
   late final CelLayerVerbs celLayers = CelLayerVerbs(project: this, changes: this, renderCaches: renderCaches, dragPreview: dragPreview, strokeInFlight: () => strokeInFlight);
