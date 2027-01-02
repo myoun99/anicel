@@ -34,6 +34,7 @@ import 'package:anicel/src/ui/timeline/transform_lane_policy.dart';
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/panel_finders.dart';
+import '../../helpers/panel_sill.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 import '../../helpers/test_window.dart';
@@ -173,6 +174,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await openTheLayerPanel(tester);
+    // Rows alone: a picture of theirs is laid in real time, which nothing
+    // here waits for, and one on its way stays past the test.
+    await pickPanelSetting(tester, 'layers', 'layers-pictures-none');
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;
@@ -204,14 +208,16 @@ void main() {
   Future<void> tap(WidgetTester tester, Offset at) =>
       tester.tapAt(at, kind: PointerDeviceKind.touch);
 
-  /// Taps [name], brought into view: what stood before may have scrolled it
+  /// Taps [shown], brought into view: what stood before may have scrolled it
   /// out.
-  Future<void> tapOn(WidgetTester tester, String name) async {
-    final shown = find.named(name).first;
+  Future<void> tapOnIt(WidgetTester tester, Finder shown) async {
     await tester.ensureVisible(shown);
     await tester.pump();
     await tap(tester, tester.getCenter(shown));
   }
+
+  Future<void> tapOn(WidgetTester tester, String name) =>
+      tapOnIt(tester, find.named(name).first);
 
   Future<void> press(
     WidgetTester tester,
@@ -263,10 +269,16 @@ void main() {
             .dy,
       ),
     ),
-    'a layer inside the cel, on the layer panel': (tester, _) =>
-        tapOn(tester, 'layers-cel-row-row-cut-row-1-0'),
+    // By their names: a button of the row ends the line and does its work.
+    'a layer inside the cel, on the layer panel': (tester, _) => tapOnIt(
+      tester,
+      find.descendant(
+        of: find.named('layers-cel-row-row-cut-row-1-0'),
+        matching: find.text('one'),
+      ),
+    ),
     'a row on the layer panel': (tester, _) =>
-        tapOn(tester, 'layers-layer-row-foot'),
+        tapOn(tester, 'layers-layer-name-foot'),
     'a cut picked': (_, session) async => session.selectCut(nextCut),
     'a frame of another cut gone to': (_, session) async =>
         session.goToCut(nextCut, 2),
