@@ -2889,11 +2889,11 @@ the_writers_go_down() {
     git -C "$p" reset -q --hard "${ORIG[$i]}"
     if [ -n "${WAS_BELOW[$i]}" ]; then git -C "$ROOT" update-ref "$(below_ref "$name")" "${WAS_BELOW[$i]}"
     else git -C "$ROOT" update-ref -d "$(below_ref "$name")"; fi
-    REFUSED+=("$name")
     for f in BUNDLE BELOW ORIG HEADS WAS_BELOW; do
       local -n its="$f"; unset "its[$i]"; its=(${its[@]+"${its[@]}"}); unset -n its
     done
   done
+  REFUSED+=("${names[@]}")
   for name in "${names[@]}"; do
     echo "lane: work/$name wrote what is red — ${files[*]} — and goes down$([ "${#names[@]}" -gt 1 ] || echo ' alone'), as it was; its gates' logs: $(lane_path "$name")/build"
   done

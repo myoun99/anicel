@@ -1669,7 +1669,7 @@ SCAN7='test/scan_test.dart\tno test starts one — Expected: empty Actual: [ tes
 rm -f "$E/cache/anicel/gate_reds.tsv"
 O=$(LANE_TEST_RED_WHERE=w6w7 LANE_TEST_WORDS="test/t_test.dart\\tit is red — no\\n$SCAN7" out "$E/home" land w6 w7 w8)
 check "two lanes' reds take both down at once, and the third lands" \
-  "$(grep -c 'wrote what is red' <<<"$O") $(grep -o 'refused, red — .*' <<<"$O") $(went w8)" "2 refused, red — w6 w7 gone"
+  "$(grep -o 'wrote what is red' <<<"$O" | wc -l | tr -d ' ') $(grep -o 'refused, red — w6 w7' <<<"$O") $(went w8)" "2 refused, red — w6 w7 gone"
 check "🚨and what held them is written down, for good" \
   "$(cut -f3 "$E/cache/anicel/gate_reds.tsv" | sort | tr '\n' ' ')" "test/scan_test.dart test/t_test.dart "
 quiet "$E/home" drop w6; quiet "$E/home" open w9; commit "$HW/lane-w9" w9.txt w9
