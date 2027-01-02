@@ -55,6 +55,37 @@ void main() {
     expect(binding.drawnFrames, drawn);
   });
 
+  testWidgets('🚨a job asked for many times before the next frame is done once '
+      'in it, asked by itself once more in the one after — and neither frame '
+      'is drawn', (tester) async {
+    await settle(tester, ValueNotifier<int>(0));
+    final drawn = binding.drawnFrames;
+    final once = LookOnce();
+    final done = <Duration>[];
+    void job(Duration at) {
+      done.add(at);
+      if (done.length == 1) {
+        once.ask(job);
+      }
+    }
+
+    once
+      ..ask(job)
+      ..ask(job);
+    expect(once.asked, isTrue);
+    await tester.pump(vsync);
+    expect(done, hasLength(1));
+    expect(once.asked, isTrue, reason: 'asked by the job itself');
+
+    await tester.pump(vsync);
+    expect(done, hasLength(2));
+    expect(done.last - done.first, vsync, reason: "the frames' own time");
+    expect(once.asked, isFalse);
+    await tester.pump(vsync);
+    expect(done, hasLength(2));
+    expect(binding.drawnFrames, drawn);
+  });
+
   testWidgets('🚨what the look changes is drawn in the frame that looked', (
     tester,
   ) async {

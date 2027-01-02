@@ -106,11 +106,7 @@ class _BrushEditShapeShow implements ShapeShow {
   /// rasterizer holds that one now, whatever the screen still shows.
   _StrokeLaying? _rasterHolds;
 
-  final LookOnce _frame = LookOnce();
-
-  /// Whether the frames that were being drawn when the next share was due are
-  /// up ([_waitsForTheFramesDrawn]).
-  bool _waited = false;
+  late final _NextShare _nextShare = _NextShare(_state, _layAFrame);
 
   /// A cel this view can draw on: one there is, on a row that takes marks.
   bool get _canLay => _state.widget.editable && _state.widget.rowAcceptsStrokes;
@@ -126,7 +122,7 @@ class _BrushEditShapeShow implements ShapeShow {
     // asked again asks for nothing — not a frame: the stamp's ghost is
     // asked again on every rebuild of its panel.
     if (_area.ask(area)) {
-      _askFrame();
+      _nextShare.ask();
     }
   }
 
@@ -183,7 +179,7 @@ class _BrushEditShapeShow implements ShapeShow {
     // The overlay shows one shape: a stroke asked for puts away an area.
     _dropTheArea();
     _path.ask((points: path, pressure: pressure, under: under));
-    _askFrame();
+    _nextShare.ask();
   }
 
   @override
@@ -328,37 +324,6 @@ class _BrushEditShapeShow implements ShapeShow {
     null => true,
   };
 
-  /// The next frame's share laid at its start, as a stroke's step is
-  /// ([_BrushEditOverlay._stepAtTheNextFrame]): a frame drawn for what it
-  /// puts up, and not for the laying ([LookOnce]). ↩️Each laying asked for
-  /// the app's window to be drawn again (till 2027-01-02, card F-783).
-  void _askFrame() => _frame.ask((_) {
-    if (_state.mounted && !_waitsForTheFramesDrawn()) {
-      _layAFrame();
-    }
-  });
-
-  /// Whether the next share waits for the frames being drawn now, and for
-  /// none begun after them.
-  ///
-  /// 🚨ONCE, NOT TILL NONE IS BEING DRAWN. The line in the hand is in the
-  /// canvas's picture, and each move of the hand draws that: one is being
-  /// drawn whenever this asks, for as long as the hand goes on. ↩️Asked
-  /// again each time, a shape dragged without a rest stood as it was first
-  /// laid till the hand did (검증/서피스 2027-01-02: 「처음의 점 그대로 서
-  /// 있다가, 손이 멈춘 뒤에야 선이 된다」 — from the day the line went into
-  /// the picture, d772da8be3; 1.0.1 drew it over that).
-  bool _waitsForTheFramesDrawn() {
-    final waits =
-        !_waited &&
-        _state._heldForTheFramesDrawn(() {
-          _waited = true;
-          _askFrame();
-        });
-    _waited = false;
-    return waits;
-  }
-
   void _layAFrame() {
     _layAreaFrame();
     _layStrokeFrame(Stopwatch()..start());
@@ -389,7 +354,7 @@ class _BrushEditShapeShow implements ShapeShow {
     required VoidCallback drop,
   }) {
     if (!area.area.ready()) {
-      _askFrame();
+      _nextShare.ask();
       return;
     }
     area.layOnceTold(
@@ -412,7 +377,7 @@ class _BrushEditShapeShow implements ShapeShow {
     }
     // 「앞의 것을 다 그리면 지금 손 위치로 한 번 더」.
     if (_area.layTheNewest()) {
-      _askFrame();
+      _nextShare.ask();
     }
   }
 
@@ -436,7 +401,7 @@ class _BrushEditShapeShow implements ShapeShow {
 
   void _giveUp<W extends Object, L extends Object>(LaidWhole<W, L> whole) {
     if (whole.layingGivenUp() && whole.layTheNewest()) {
-      _askFrame();
+      _nextShare.ask();
     }
   }
 
@@ -465,7 +430,7 @@ class _BrushEditShapeShow implements ShapeShow {
     final wanted = whole.wanted;
     drop();
     if (wanted != null && whole.ask(wanted)) {
-      _askFrame();
+      _nextShare.ask();
     }
   }
 
@@ -488,7 +453,7 @@ class _BrushEditShapeShow implements ShapeShow {
         _path,
         laying.ground!,
         of: _groundOf,
-        goesOn: _askFrame,
+        goesOn: _nextShare.ask,
         drop: _dropTheStroke,
       );
       return;
@@ -496,7 +461,7 @@ class _BrushEditShapeShow implements ShapeShow {
     while (_stepStroke(laying)) {
       if (clock.elapsed >= shapeShowFrameShare) {
         _pile(laying);
-        _askFrame();
+        _nextShare.ask();
         return;
       }
     }
@@ -509,7 +474,7 @@ class _BrushEditShapeShow implements ShapeShow {
     }
     // 「앞의 것을 다 그리면 지금 손 위치로 한 번 더」.
     if (_path.layTheNewest()) {
-      _askFrame();
+      _nextShare.ask();
     }
   }
 
@@ -600,6 +565,51 @@ class _BrushEditShapeShow implements ShapeShow {
       );
     }
     _rasterHolds = laying;
+  }
+}
+
+/// A dragged shape's next share, laid at the next frame's start as a
+/// stroke's step is ([_BrushEditOverlay._stepAtTheNextFrame]): in a frame
+/// drawn for what it puts up, and not for the laying ([LookOnce]). ↩️Each
+/// laying asked for the app's window to be drawn again (till 2027-01-02,
+/// card F-783).
+class _NextShare {
+  _NextShare(this._state, this._lays);
+
+  final _InteractiveBrushEditCanvasViewState _state;
+  final VoidCallback _lays;
+
+  final LookOnce _frame = LookOnce();
+
+  /// Whether the frames that were being drawn when it was due are up
+  /// ([_waitsForTheFramesDrawn]).
+  bool _waited = false;
+
+  void ask() => _frame.ask((_) {
+    if (_state.mounted && !_waitsForTheFramesDrawn()) {
+      _lays();
+    }
+  });
+
+  /// Whether it waits for the frames being drawn now, and for none begun
+  /// after them.
+  ///
+  /// 🚨ONCE, NOT TILL NONE IS BEING DRAWN. The line in the hand is in the
+  /// canvas's picture, and each move of the hand draws that: one is being
+  /// drawn whenever this asks, for as long as the hand goes on. ↩️Asked
+  /// again each time, a shape dragged without a rest stood as it was first
+  /// laid till the hand did (검증/서피스 2027-01-02: 「처음의 점 그대로 서
+  /// 있다가, 손이 멈춘 뒤에야 선이 된다」 — from the day the line went into
+  /// the picture, d772da8be3; 1.0.1 drew it over that).
+  bool _waitsForTheFramesDrawn() {
+    final waits =
+        !_waited &&
+        _state._heldForTheFramesDrawn(() {
+          _waited = true;
+          ask();
+        });
+    _waited = false;
+    return waits;
   }
 }
 
