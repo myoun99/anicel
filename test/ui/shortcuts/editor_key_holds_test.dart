@@ -138,6 +138,62 @@ void main() {
     }
   });
 
+  // The same card, held: 검증/서피스 2027-01-02, 「누르고 있는 동안 화면이 안
+  // 끌리고 획이 그어진다」.
+  testWidgets('🚨a key the record lost as it went down is held for as long as '
+      'the keyboard says it is down', (tester) async {
+    addTearDown(() => KeyInTheHand.debugIsDownNow = null);
+    await pumpRoad(tester);
+    final hand = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await hand.addPointer(location: Offset.zero);
+    addTearDown(hand.removePointer);
+    // As Windows' engine hands it over: the key and the release of another
+    // key of its place at once, both in the record before the shortcuts hear
+    // the press.
+    const nowhere = PhysicalKeyboardKey(0x1600000000);
+    void pressedAt(LogicalKeyboardKey other) {
+      const press = KeyDownEvent(
+        physicalKey: nowhere,
+        logicalKey: LogicalKeyboardKey.space,
+        timeStamp: Duration.zero,
+      );
+      HardwareKeyboard.instance
+        ..handleKeyEvent(press)
+        ..handleKeyEvent(
+          KeyUpEvent(
+            physicalKey: nowhere,
+            logicalKey: other,
+            timeStamp: Duration.zero,
+            synthesized: true,
+          ),
+        );
+      expect(holds.engage(press), KeyEventResult.handled);
+    }
+
+    // The Korean keyboard's and the Japanese one's.
+    for (final other in [
+      LogicalKeyboardKey.controlRight,
+      LogicalKeyboardKey.capsLock,
+    ]) {
+      var down = true;
+      KeyInTheHand.debugIsDownNow = (_) => down;
+      pressedAt(other);
+      for (var moves = 0; moves < 3; moves += 1) {
+        await hand.moveBy(const Offset(3, 0));
+        expect(CanvasViewHold.held.value, ViewHold.pan, reason: '$other');
+      }
+      down = false;
+      await hand.moveBy(const Offset(3, 0));
+      expect(CanvasViewHold.held.value, isNull, reason: '$other');
+    }
+
+    // Where no keyboard can be asked, one that is in neither is not down.
+    KeyInTheHand.debugIsDownNow = null;
+    pressedAt(LogicalKeyboardKey.controlRight);
+    await hand.moveBy(const Offset(3, 0));
+    expect(CanvasViewHold.held.value, isNull);
+  });
+
   testWidgets('a key that went down in a stroke and whose release the app is '
       'never handed is the next press\'s own again', (tester) async {
     addTearDown(() => KeyInTheHand.debugIsDownNow = null);

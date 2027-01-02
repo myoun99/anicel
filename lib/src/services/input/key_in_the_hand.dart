@@ -14,30 +14,49 @@ import 'modifier_keys.dart';
 /// were down. So on Windows the keyboard itself is asked too
 /// ([windowsKeyIsDownNow]), and either one's word lets the key go.
 ///
-/// ⚠️The keyboard's word counts only for a key it said was down as the press
-/// was heard: a press it knows nothing of — a message some tool posted — goes
-/// by the record.
+/// ⚠️Each one's word counts only for a press it knew of as it was heard. A
+/// press the keyboard knows nothing of — a message some tool posted — goes
+/// by the record; one the record has lost already goes by the keyboard
+/// alone.
+///
+/// 🚨The second is a key a program presses with no scan code (card
+/// a-held-key-sent-without-its-scan-code-is-never-let-go). Windows' engine
+/// (Flutter 3.47.4, `keyboard_key_embedder_handler.cc`) gives it the place
+/// nought — and a modifier or a lock the keyboard has no scan code for too
+/// (`InitCriticalKeys`): the right Ctrl and Alt of the Korean one, the
+/// Japanese one's Caps Lock. As the key goes down, that other is found
+/// pressed where Windows says it is not, and is let go of with it, before
+/// the app hears the press; and the real release is dropped as one of a key
+/// not down.
 ///
 /// ⚠️A widget test never touches the machine's keyboard: [debugIsDownNow]
 /// stands in for it, on any machine.
 final class KeyInTheHand {
   KeyInTheHand(KeyEvent press)
     : key = press.physicalKey,
+      _recorded = _record.contains(press.physicalKey),
       _virtualKeys = underFlutterTest
           ? const {}
           : virtualKeysOf(press, isDown: windowsKeyIsDownNow);
 
   final PhysicalKeyboardKey key;
+
+  /// Whether the record held the key as its press was heard.
+  final bool _recorded;
   final Set<int> _virtualKeys;
+
+  static Set<PhysicalKeyboardKey> get _record =>
+      ModifierKeys.keyboard.physicalKeysPressed;
 
   /// What a test says of the keyboard itself, in place of the machine's.
   @visibleForTesting
   static bool Function(PhysicalKeyboardKey key)? debugIsDownNow;
 
   bool get isDown =>
-      ModifierKeys.keyboard.physicalKeysPressed.contains(key) &&
+      (!_recorded || _record.contains(key)) &&
       (debugIsDownNow?.call(key) ??
-          (_virtualKeys.isEmpty || _virtualKeys.any(windowsKeyIsDownNow)));
+          (_recorded && _virtualKeys.isEmpty ||
+              _virtualKeys.any(windowsKeyIsDownNow)));
 
   /// The virtual keys down that [press] is of: those its place names, and
   /// where none of them is down, those its name does — a key a program
