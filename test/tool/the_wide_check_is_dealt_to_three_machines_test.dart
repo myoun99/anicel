@@ -59,34 +59,47 @@ void main() {
     expect(held, isNot(contains('Film')), reason: 'it is not said again');
   });
 
-  test('🚨a word is taken for the same files on the same bytes of the same '
-      'commit alone, and the last one counts', () {
-    const files = ['test/a_test.dart', 'test/b_test.dart'];
-    final key = keyOfShare(files, (file) => 'bytes of $file');
-    Map<String, dynamic> said(String commit, String key, List<String> not) => {
-      'note': toldOf(Share.mac, commit, files: 2, key: key, not: not),
+  test('🚨a file is green where its bytes are the same and it was green there, '
+      'of the same commit alone, and the last word counts', () {
+    const files = ['test/a_test.dart', 'test/b_test.dart', 'test/c_test.dart'];
+    const mine = {
+      'test/a_test.dart': 'aaaaaa0123456789',
+      'test/b_test.dart': 'bbbbbb0123456789',
+      'test/c_test.dart': 'cccccc0123456789',
     };
-    Set<String>? read(List<Map<String, dynamic>> records, {int files = 2}) =>
-        notGreenOf(
-          records,
-          share: Share.mac,
-          commit: 'c1',
-          files: files,
-          key: key,
-        );
-    expect(read([said('c1', key, [])]), isEmpty);
-    expect(read([said('c1', key, [files.last])]), {files.last});
-    expect(read([said('c2', key, [])]), isNull, reason: 'another commit');
-    expect(read([said('c1', 'abc', [])]), isNull, reason: 'other bytes');
-    expect(read([said('c1', key, [])], files: 3), isNull);
-    expect(
-      read([said('c1', key, []), {'note': 'a word'}, said('c1', 'abc', [])]),
-      isNull,
-      reason: 'it was asked again and is other now',
+    final keys = keysOfShare(files, (file) => mine[file]!);
+    final others = keysOfShare(
+      files,
+      (file) => file == files[1] ? 'b0bbbb0123456789' : mine[file]!,
     );
+    Map<String, dynamic> said(
+      String keys, {
+      String commit = 'c1',
+      List<String> not = const [],
+      Share share = Share.mac,
+    }) => {'note': toldOf(share, commit, keys: keys, not: not)};
+    Set<String>? read(List<Map<String, dynamic>> records) => greenTold(
+      records,
+      share: Share.mac,
+      commit: 'c1',
+      files: files,
+      keys: keys,
+    );
+    expect(read([said(keys)]), files.toSet());
+    expect(read([said(keys, not: [files.last])]), {...files}..remove(files[2]));
     expect(
-      keyOfShare(files, (file) => 'other bytes of $file'),
-      isNot(key),
+      read([said(others)]),
+      {...files}..remove(files[1]),
+      reason: 'the one that read other bytes is asked here',
+    );
+    expect(read([said(keys, commit: 'c2')]), isNull);
+    expect(read([said(keys, share: Share.surface)]), isNull);
+    expect(read([said(keys.substring(6))]), isNull, reason: 'other files');
+    expect(read(const []), isNull);
+    expect(
+      read([said(keys), {'note': 'a word'}, said(keys, not: files)]),
+      isEmpty,
+      reason: 'it was asked again',
     );
   });
 }

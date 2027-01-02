@@ -17,11 +17,10 @@
 //
 // NO LIST IS SENT, AND NO GREEN OF ANOTHER'S WORD ALONE. Which files are a
 // machine's is a rule over the checkout ([shareOf]), so each machine deals
-// them by itself. Its answer names one key made of every file's own key — the
-// bytes of all it reads and Flutter's version, and nothing of the machine
-// ([ResultCache.keyFor]) — and the main PC makes the same key of its own
-// checkout: the same, they ran the same files on the same bytes; anything
-// else, and nothing is taken.
+// them by itself. Its answer gives each file's key in their order — of the
+// bytes of all it reads and Flutter's version, and of nothing of the machine
+// ([ResultCache.keyFor]) — and the main PC makes the same of its own checkout:
+// a file is taken where they are one, and asked here where they are not.
 //
 // THE MAC SEES THE PUBLIC REPOSITORY ALONE, so its share is sent there, a
 // branch for a check (`check/wide-…`), taken away when it is over. 관제
@@ -94,46 +93,53 @@ Share? _dealtTo(String file, String source) {
   return part % 100 < kSurfacesPart ? Share.surface : null;
 }
 
-/// One key of every file of [files], of what each reads ([of]).
-String keyOfShare(List<String> files, String Function(String file) of) =>
-    keyOf(files, {for (final file in files) file: of(file)}, outside: 'share');
+/// How much of a file's key is told. What it has to tell apart is one file's
+/// bytes from the same file's others: one in sixteen million.
+const _toldOfAKey = 6;
 
-/// What a machine told of [commit] for its [share]: the files that were not
-/// green, or null while nothing of these [files] and this [key] is told.
-Set<String>? notGreenOf(
+/// The keys of [files] ([of]) as they are told: in their order, unbroken.
+String keysOfShare(List<String> files, String Function(String file) of) =>
+    [for (final file in files) of(file).substring(0, _toldOfAKey)].join();
+
+/// The files of [files] that a machine told were green for its [share] of
+/// [commit], on the bytes that give [keys] here — or null where nothing is
+/// told of that commit, or of another number of files.
+Set<String>? greenTold(
   Iterable<Map<String, dynamic>> records, {
   required Share share,
   required String commit,
-  required int files,
-  required String key,
+  required List<String> files,
+  required String keys,
 }) {
   final told = RegExp(
     '^shared-check done share=${share.name} commit=$commit '
-    r'files=(\d+) key=([0-9a-f]+) not=(\S*)$',
+    r'not=(\S*) keys=([0-9a-f]+)$',
   );
-  Set<String>? last;
+  RegExpMatch? last;
   for (final record in records) {
-    final match = switch (record['note']) {
-      final String note => told.firstMatch(note),
-      _ => null,
-    };
-    if (match == null) continue;
-    last = match[1] == '$files' && match[2] == key
-        ? {for (final file in match[3]!.split(',')) if (file.isNotEmpty) file}
-        : null;
+    if (record['note'] case final String note) {
+      last = told.firstMatch(note) ?? last;
+    }
   }
-  return last;
+  if (last == null || last[2]!.length != keys.length) return null;
+  final not = last[1]!.split(',').toSet();
+  String keyAt(String all, int i) =>
+      all.substring(i * _toldOfAKey, (i + 1) * _toldOfAKey);
+  return {
+    for (var i = 0; i < files.length; i++)
+      if (keyAt(last[2]!, i) == keyAt(keys, i) && !not.contains(files[i]))
+        files[i],
+  };
 }
 
 String toldOf(
   Share share,
   String commit, {
-  required int files,
-  required String key,
+  required String keys,
   required Iterable<String> not,
 }) =>
-    'shared-check done share=${share.name} commit=$commit files=$files '
-    'key=$key not=${(not.toList()..sort()).join(',')}';
+    'shared-check done share=${share.name} commit=$commit '
+    'not=${(not.toList()..sort()).join(',')} keys=$keys';
 
 /// Why commits written by [authors], adding the lines [added] and the files
 /// that are not text [binaries], do not go to the public repository — or
@@ -257,7 +263,7 @@ class _Here {
   final ResultCache cache;
 
   List<String> filesOf(Share share) => shareOf(share, tests);
-  String keyOf(List<String> files) => keyOfShare(files, cache.keyFor);
+  String keysOf(List<String> files) => keysOfShare(files, cache.keyFor);
 }
 
 Future<void> main(List<String> args) async {
@@ -288,7 +294,7 @@ Future<void> main(List<String> args) async {
 Future<int> _run(Share share, String board) async {
   final here = _Here.read();
   final files = here.filesOf(share);
-  final key = here.keyOf(files);
+  final keys = here.keysOf(files);
   final temp = Directory.systemTemp.createTempSync('shared_check_');
   try {
     final list = File('${temp.path}/files')..writeAsStringSync(files.join('\n'));
@@ -309,7 +315,7 @@ Future<int> _run(Share share, String board) async {
       return 2;
     }
     final after = _Here.read();
-    if (after.commit != here.commit || after.keyOf(files) != key) {
+    if (after.commit != here.commit || after.keysOf(files) != keys) {
       stderr.writeln('shared_check: the checkout moved while it ran');
       return 2;
     }
@@ -326,8 +332,7 @@ Future<int> _run(Share share, String board) async {
       'note': toldOf(
         share,
         here.commit,
-        files: files.length,
-        key: key,
+        keys: keys,
         not: not,
       ),
     };
@@ -354,26 +359,26 @@ Future<int> _take(String board) async {
   var missing = false;
   for (final share in Share.values) {
     final files = here.filesOf(share);
-    final not = notGreenOf(
+    final green = greenTold(
       records,
       share: share,
       commit: here.commit,
-      files: files.length,
-      key: here.keyOf(files),
+      files: files,
+      keys: here.keysOf(files),
     );
-    if (not == null) {
+    if (green == null) {
       missing = true;
       stdout.writeln('shared_check: ${share.name} — ${files.length} files, '
-          'and no answer of these bytes');
+          'and no answer of them');
       continue;
     }
-    final green = files.toSet().difference(not);
+    final left = [for (final file in files) if (!green.contains(file)) file];
     here.cache.keep([
       for (final file in green) (path: file, ms: null, green: true),
     ], bundled: true);
     stdout.writeln('shared_check: ${share.name} — ${green.length} of '
         '${files.length} files taken as green'
-        '${not.isEmpty ? '' : ', asked here again: ${not.join(', ')}'}');
+        '${left.isEmpty ? '' : ', asked here: ${left.take(20).join(', ')}'}');
   }
   return missing ? 2 : 0;
 }
