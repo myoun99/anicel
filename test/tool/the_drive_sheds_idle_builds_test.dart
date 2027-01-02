@@ -75,7 +75,7 @@ void main() {
     );
     expect(
       RegExp(
-        r'''find "\$tree/build" -mindepth 1 -maxdepth 1 ! \\\( -type f -name '\*\.log' \\\) \\\n\s+-exec rm -rf \{\} \+''',
+        r'''find "\$tree/build/" -mindepth 1 -maxdepth 1 ! \\\( -type f -name '\*\.log' \\\) \\\n\s+-exec rm -rf \{\} \+''',
       ).hasMatch(shed),
       isTrue,
       reason: "a land's gate writes its red logs at build/'s top",

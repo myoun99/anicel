@@ -47,6 +47,7 @@ void main() {
       'turn': 'a land\'s turn whose holder is gone',
       '1': 'a turn this run holds, or one whose holder is gone',
       'one': 'the turn of landing what is firm, held by this run',
+      'note': 'the build/ of a lane that is gone, as the note beside it says',
     },
     'tool/msix_pack.sh': {
       'out': 'build/windows/msix, as it is written in the file',

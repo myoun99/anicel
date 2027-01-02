@@ -461,7 +461,8 @@ the_builds_left_go() {
   for note in "$place"/*.lane; do
     [ -f "$note" ] || continue
     lane="$(head -n 1 "$note")"
-    [ -n "$lane" ] && [ ! -e "$lane" ] || continue
+    [ -n "$lane" ] && [ ! -e "$lane" ] \
+      && [ "$(basename "$lane").lane" = "$(basename "$note")" ] || continue
     rm -rf "${note%.lane}" && rm -f "$note"
   done
 }
