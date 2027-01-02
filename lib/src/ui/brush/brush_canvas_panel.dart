@@ -2078,6 +2078,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// released from the object it was taken on.
   ValueListenable<int>? _listenedCelPixels;
 
+  /// What says a cel came to hold a picture, or holds none now, remembered
+  /// the same way ([_listenedCelPixels]).
+  ValueListenable<int>? _listenedCelContent;
+
   /// What says a cel would not read, or reads again, remembered the same way
   /// ([_listenedCelPixels]).
   ValueListenable<int>? _listenedCelReads;
@@ -2111,6 +2115,13 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// bumps, `markCelEdited` being the only mutation signal there is. So the
   /// panel follows the fact rather than the caller.
   ///
+  /// 🚨AND A PICTURE MOVED FROM CEL TO CEL, or a kept one copied, is no
+  /// pixel written ([BrushFrameStore.celContentRevision]). ↩️A step that
+  /// does that alone leaves the document as it was, and nobody had told this
+  /// panel: a picture given back to a row and the giving undone, the canvas
+  /// showed it still, till the playhead left the frame (검증/메인PC
+  /// 2027-01-02).
+  ///
   /// And what the colour edit list's preview shows is cels too — drawn
   /// again as it turns (I-164).
   ///
@@ -2124,8 +2135,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     final next = store?.celPixelRevision;
     rebindListener(_listenedCelPixels, next, _handleCelPixelsChanged);
     _listenedCelPixels = next;
+    final content = store?.celContentRevision;
+    rebindListener(_listenedCelContent, content, _handleCelsMoved);
+    _listenedCelContent = content;
     final reads = store?.refusedThisMomentMoved;
-    rebindListener(_listenedCelReads, reads, _handleCelReadsMoved);
+    rebindListener(_listenedCelReads, reads, _handleCelsMoved);
     _listenedCelReads = reads;
     final preview = widget.pixelVerbPreview;
     rebindListener(_listenedPreview, preview, _handleCelPixelsChanged);
@@ -2138,8 +2152,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
   }
 
-  /// A read can come mid-build.
-  void _handleCelReadsMoved() => tellOutsideTheBuild(_handleCelPixelsChanged);
+  /// A read can come mid-build, and say what the cel holds.
+  void _handleCelsMoved() => tellOutsideTheBuild(_handleCelPixelsChanged);
 
   /// The tool settings panel lives in another subtree, so the slot carries
   /// the verb and this panel — the only thing here that can reach a cel —
@@ -2248,7 +2262,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // the viewport: the widget's may already point somewhere else.
     _listenedCelPixels?.removeListener(_handleCelPixelsChanged);
     _listenedCelPixels = null;
-    _listenedCelReads?.removeListener(_handleCelReadsMoved);
+    _listenedCelContent?.removeListener(_handleCelsMoved);
+    _listenedCelContent = null;
+    _listenedCelReads?.removeListener(_handleCelsMoved);
     _listenedCelReads = null;
     _listenedPreview?.removeListener(_handleCelPixelsChanged);
     _listenedPreview = null;

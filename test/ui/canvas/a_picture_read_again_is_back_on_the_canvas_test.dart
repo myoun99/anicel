@@ -14,6 +14,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/brush_frame_store.dart'
     show CelUnreadableNow;
+import 'package:anicel/src/services/commands/give_cel_pictures_command.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -305,6 +306,56 @@ void main() {
         });
       }, skip: held && !Platform.isWindows); // A lock refuses a read there.
     }
+  }
+
+  // 🔬검증/메인PC 2027-01-02, pictures a file had lost given back to a row
+  // and the giving undone: a step that moves pictures alone changes nothing
+  // of the document, and the canvas heard of pixels written alone. Where the
+  // frame is made anew with the picture, its landing had the canvas look;
+  // without it the frame is the one before, and nothing lands.
+  for (final (stands, row) in const [
+    ('the row the canvas stands on', FrameId('u0')),
+    ('a row under the one it stands on', FrameId('o0')),
+  ]) {
+    testWidgets('🚨a picture given to $stands by a step that gives it alone is '
+        'on the canvas, and gone from it as the step is undone', (
+      tester,
+    ) async {
+      final session = await up(tester, row);
+      final store = session.renderCaches.brushFrameStore;
+      const first = FrameId('u0');
+      final cel = keyOf(session, first);
+      final lost = session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        const LayerId('a row deleted'),
+        const PictureId.first(first),
+      );
+      store.storeBakedSurface(
+        lost,
+        inkedLike(session.pixelEditing.coordinator!.currentSurfaceOf(cel)),
+      );
+      Future<bool> shows({required bool ink}) => settleAsync(
+        tester,
+        () async => await inkOnScreen(tester) == ink,
+      );
+      expect(await shows(ink: false), isTrue, reason: '⛔premise');
+
+      session.historyManager.execute(
+        GiveCelPicturesCommand(
+          store: store,
+          given: [(lost, cel)],
+          paperOf: (_) => session.requireActiveCut.canvasSize,
+          cacheInvalidationSink: session.renderCaches.cacheInvalidationHub,
+        ),
+      );
+      expect(await shows(ink: true), isTrue, reason: 'given');
+      session.undo();
+      expect(await shows(ink: false), isTrue, reason: 'undone');
+      session.redo();
+      expect(await shows(ink: true), isTrue, reason: 'redone');
+      session.undo();
+      expect(await shows(ink: false), isTrue, reason: 'undone again');
+    });
   }
 
   // 🔬2026-12-23: the moment another reads it, moved along the step in 162
