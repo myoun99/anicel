@@ -35,9 +35,9 @@ part of '../interactive_brush_edit_canvas_view.dart';
 /// VM, a 100px square of a 4px brush in 45–110 ms in the debug app (I-69-Q4)
 /// — which in one go would take the outline the hand drags down with it.
 ///
-/// 🚨AN AREA IS LAID WITH NO WAIT FOR THE GPU: its pieces are asked one on
-/// another and told ([_ShapeLaying.layOnceTold]), and it is up as the last
-/// is told ([_putUpTheArea]); a landing alone lays them waited ([land]).
+/// 🚨AN AREA IS LAID WITH NO WAIT FOR THE GPU: its pieces are asked together
+/// and told ([_ShapeLaying.layOnceTold]), and it is up as the last is told
+/// ([_putUpTheArea]); a landing alone lays them waited ([land]).
 /// 🗣️the-stamp-cursor-rebuilds-on-every-hover-move-Q1 = a (유저 2026-12-10):
 /// 「한 프레임 늦게 따라가도 된다 — 앱이 안 멈춤」 — 🔬the stamp's ghost, an
 /// area laid where the cursor rests, stood the UI's thread 3.5 ms a frame for
@@ -682,10 +682,9 @@ class _ShapeLaying {
     return true;
   }
 
-  /// Lays every piece as [layNext] does, with no wait for the GPU — each
-  /// asked once the one before it is told ([promoteFillDabOnceTold]) — and
-  /// tells [then] once [done], or [failed]; [unput] where tiles it answered
-  /// were not put after all. Asked once.
+  /// Lays every piece as [layNext] does, with no wait for the GPU
+  /// ([promoteFillDabOnceTold]) — and tells [then] once [done], or [failed];
+  /// [unput] where tiles it answered were not put after all. Asked once.
   void layOnceTold(
     void Function(_ShapeLaying laying) then, {
     required void Function(_ShapeLaying laying) unput,
@@ -708,13 +707,45 @@ class _ShapeLaying {
   Future<void> _layEveryPieceOnceTold(
     void Function(_ShapeLaying laying) unput,
   ) async {
-    while (!failed && _pieces.moveNext()) {
-      final dab = _nextDab();
-      _put(
-        await promoteFillDabOnceTold(
+    var more = _pieces.moveNext();
+    while (!failed && more) {
+      final asked = <Future<List<PromotedStrokeTile>>>[];
+      more = _askTheNextTogether(asked, unput);
+      for (final laid in await Future.wait(asked)) {
+        _put(laid);
+      }
+    }
+    done = !failed;
+  }
+
+  /// Asks the piece [_pieces] stands on, into [asked], and each after it
+  /// that shares no tile of the cel with one asked here — no more of them
+  /// than [shapeShowFrameShare] takes of this thread. Whether one is left.
+  ///
+  /// 🔬Card F-783 (검증/서피스 2027-01-02): a gradient dragged came 9 to 10
+  /// pictures a second. ↩️Each piece — a run along one row of tiles — was
+  /// asked once the one before it was told: an area ten rows high went to
+  /// the GPU and back ten times, a frame of the canvas between any two.
+  bool _askTheNextTogether(
+    List<Future<List<PromotedStrokeTile>>> asked,
+    void Function(_ShapeLaying laying) unput,
+  ) {
+    final clock = Stopwatch()..start();
+    final taken = <TileCoord>{};
+    do {
+      final dab = _pieces.current;
+      final its = dab.stamp!
+          .landingRect(dab.center)
+          .toTileCoords(tileSize: base.tileSize);
+      if (its.any(taken.contains)) {
+        return true;
+      }
+      taken.addAll(its);
+      asked.add(
+        promoteFillDabOnceTold(
           (
             surface: _laidOn,
-            dab: dab,
+            dab: _nextDab(),
             blendMode: area.blend,
             selection: area.selection(),
           ),
@@ -724,8 +755,11 @@ class _ShapeLaying {
           },
         ),
       );
-    }
-    done = !failed;
+      if (!_pieces.moveNext()) {
+        return false;
+      }
+    } while (clock.elapsed < shapeShowFrameShare);
+    return true;
   }
 
   /// The piece [_pieces] stands on, under the area's blend — kept with the

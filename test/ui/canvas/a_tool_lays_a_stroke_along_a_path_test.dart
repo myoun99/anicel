@@ -1120,6 +1120,83 @@ void main() {
     // grid, one the app never draws on (board
     // `the-off-engine-cpu-commit-lives-only-for-tests`).
 
+    // Card F-783 (2027-01-02): an area's pieces went to the GPU one at a
+    // time, each once the one before it was told.
+    for (final (said, sharing, together) in [
+      ('a row of tiles each: all of them go to the GPU in one frame', false, 3),
+      ('in one tile: the second waits for the first, and both are there', true,
+          1),
+    ]) {
+      testWidgets('🚨an area of pieces $said', (tester) async {
+        shapeShowFrameShare = const Duration(minutes: 1);
+        final tall = BitmapSurface(
+          canvasSize: CanvasSize(width: 200, height: 3 * gpuTileSide),
+          tileSize: gpuTileSide,
+        );
+        final host = _Host();
+        final overlay = ActiveStrokeOverlayModel();
+        addTearDown(overlay.dispose);
+        theTreeGoesFirst(tester);
+        await _pump(tester, host, _brush(), overlay: overlay, cel: tall);
+        CanvasSelectionRegion band(double left, double bottom) =>
+            CanvasSelectionRegion.shape(
+              CanvasSelectionShape.rect(
+                left: left,
+                top: 10,
+                right: left + 20,
+                bottom: bottom,
+              ),
+            );
+        final regions = sharing
+            ? [band(10, 40), band(50, 40)]
+            : [band(10, 3 * gpuTileSide - 10)];
+        var taken = 0;
+        final area = (
+          shape: said,
+          pieces: () sync* {
+            for (final region in regions) {
+              for (final piece in regionFillPieces(
+                region: region,
+                color: 0xFFFF0000,
+                antiAlias: false,
+              )) {
+                yield piece;
+                // Passed: the piece was asked, and the next is looked at.
+                taken += 1;
+              }
+            }
+          },
+          blend: BrushBlendMode.color,
+          selection: () => null,
+          ready: () => true,
+        );
+
+        host.show!.show(area);
+        await tester.pump();
+        expect(taken, together, reason: 'asked before any is told');
+        await untilAreaShown(tester, overlay);
+
+        expect(host.show!.land(area), isTrue);
+        final landed = {
+          for (final tile in host.data.single.promotedTiles!)
+            tile.coord: tile.tile,
+        };
+        expect(landed, hasLength(sharing ? 1 : 3));
+        int alphaAt(int x, int y) => landed[TileCoord(
+          x: x ~/ gpuTileSide,
+          y: y ~/ gpuTileSide,
+        )]!.readPixels(
+          (_, pixels) => pixels[
+              ((y % gpuTileSide) * gpuTileSide + x % gpuTileSide) * 4 + 3],
+        );
+        for (final x in sharing ? [20, 60] : [20]) {
+          for (final y in sharing ? [20] : [20, 2 * gpuTileSide + 20]) {
+            expect(alphaAt(x, y), 255, reason: '($x, $y)');
+          }
+        }
+      });
+    }
+
     // brush-fidelity-Q11: the dabs a shape lands with are what the commit
     // re-derives it from, and what 확정 lays again. Cut already, the
     // selection's ramp would be taken twice. On the engine's grid, where a
