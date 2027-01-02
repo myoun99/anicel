@@ -220,6 +220,47 @@ void main() {
     return (s: s, synced: synced);
   }
 
+  // ↩️Next to the conte in the cut it was added in, and past the conte's rows
+  // in the one whose conte is in a folder: the structure read two rows of it,
+  // and gave each cut the other's (2027-01-02, 1.0.1 too).
+  for (final side in AttachedPlacement.values) {
+    test('🎯a row added next to the conte of one of two linked cuts, which '
+        'stands in a folder in the other alone, is one row in each '
+        '(${side.name})', () {
+      final s = EditorSessionManager(initialProject: conteTrackProject());
+      addTearDown(s.dispose);
+      standIn(s, first);
+      s.selectLayer(conteOf(s.requireActiveCut).first.id);
+      s.folders.addAttachedLayer(side);
+      copy(s, first);
+      StoryboardToolbarPanelContext(s).pasteIndependentFrame();
+      final copied = s.requireActiveCut.id;
+      s.selectLayer(conteOf(s.requireActiveCut).first.id);
+      groupTheActiveRowIntoAFolder(s);
+      standIn(s, first);
+      s.cutVerbs.convertActiveCutToLinked(copied);
+      Cut cutOf(CutId id) => cutsOf(s, 0).firstWhere((cut) => cut.id == id);
+      Layer conteIn(CutId id) =>
+          conteOf(cutOf(id)).firstWhere((row) => row.attachedToLayerId == null);
+      expect(conteIn(first).folderId, isNull, reason: '⛔전제');
+      expect(conteIn(copied).folderId, isNotNull, reason: '⛔전제');
+      expect(namesOf(cutOf(first)), hasLength(2), reason: '⛔전제');
+
+      s.selectLayer(conteIn(first).id);
+      s.folders.addAttachedLayer(side);
+
+      expect(namesOf(cutOf(first)), hasLength(3));
+      expect(namesOf(cutOf(copied)), namesOf(cutOf(first)));
+      expect(
+        conteOf(cutOf(copied)).map((row) => row.folderId).toSet(),
+        {conteIn(copied).folderId},
+      );
+      s.undo();
+      expect(namesOf(cutOf(first)), hasLength(2));
+      expect(namesOf(cutOf(copied)), namesOf(cutOf(first)));
+    });
+  }
+
   // ↩️The cut took the other's rows with the folder each is in THERE: none,
   // so its own timeline's conte took that for a row moved out, and let go of
   // the folder in every cut it has (2027-01-02, 1.0.1 too).

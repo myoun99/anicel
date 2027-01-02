@@ -923,8 +923,8 @@ typedef RowHome = ({
 ///
 /// An attach group is one run, and what files its rows holds no other: a row
 /// of none stands past the group and out of its folders, one that rides
-/// stands in the group — where its folder holds other rows there, at the
-/// group's end, in the base's folder.
+/// stands in the group — where its folder holds other rows there, in the
+/// base's folder, by the row of the group it stands by.
 ///
 /// ⛔ONE law for every row a 겸용 cut takes because its twin did — a row
 /// added (`AddLayerCommand`), a linked paste (`LinkDuplicateLayerCommand`),
@@ -968,19 +968,22 @@ typedef RowHome = ({
     attachedGroupStartIndex(base.id, rows),
     attachedGroupEndIndex(base.id, rows),
   );
-  if (folderId == base.folderId) {
-    final index = seatIn(folderId);
-    final (from, to) = side == AttachedPlacement.below
-        ? (start, at)
-        : (at + 1, end);
-    if (index >= from && index <= to) {
-      return (index: index, folderId: folderId);
-    }
-  } else if (_filesTheRowsOf(base, folderId, rows, side: side)) {
+  if (folderId != base.folderId &&
+      _filesTheRowsOf(base, folderId, rows, side: side)) {
     return (index: seatIn(folderId), folderId: folderId);
   }
+  // ↩️Where the base is in a folder here and its twin in none, or in another,
+  // the group's end was its seat whatever it stood by: a row added next to
+  // the conte stood next to it in one cut and past its rows in the other, and
+  // the conte's structure read two rows of it (2027-01-02, 1.0.1 too).
+  final index = seatIn(base.folderId);
+  final (from, to) = side == AttachedPlacement.below
+      ? (start, at)
+      : (at + 1, end);
   return (
-    index: newAttachedRowIndex(base.id, rows, side),
+    index: index >= from && index <= to
+        ? index
+        : newAttachedRowIndex(base.id, rows, side),
     folderId: base.folderId,
   );
 }

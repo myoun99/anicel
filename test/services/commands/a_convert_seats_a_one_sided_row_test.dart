@@ -186,6 +186,27 @@ void main() {
 
   List<String> names(List<Layer> rows) => [for (final row in rows) row.name];
 
+  // The rows stand the other way round there: what it stands by in its own
+  // cut is out of the base's run in the other.
+  test('🎯a row that rides its base stands by it, on its own side, in a cut '
+      'whose rows stand the other way round', () {
+    final (:repository, convert: _, plan: _) = converted(
+      origin: [
+        cel('b', 'B'),
+        rider('a-1', 'under A', on: 'a', placement: AttachedPlacement.below),
+        cel('a', 'A'),
+        rider('a+1', 'over A', on: 'a'),
+        cel('c', 'C'),
+      ],
+      target: [cel('tc', 'C'), cel('ta', 'A'), cel('tb', 'B')],
+    );
+
+    expect(
+      names(rowsOf(repository, targetId)),
+      ['C', 'under A', 'A', 'over A', 'B'],
+    );
+  });
+
   test('an attach row only the origin holds rides the TARGET\'s base, right '
       'above it — and undo takes it back out', () {
     final (:repository, :convert, plan: _) = converted(
