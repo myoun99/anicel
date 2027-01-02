@@ -11,6 +11,8 @@ import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/services/brush_dab_interpolator.dart';
+import 'package:anicel/src/services/brush_dab_share.dart';
 import 'package:anicel/src/services/brush_ground_color_mixing.dart';
 import 'package:anicel/src/services/brush_preset_defaults.dart';
 import 'package:anicel/src/services/brush_stroke_landing.dart';
@@ -88,6 +90,45 @@ void main() {
         for (var i = 0; i < over; i += 1) dabAt(20 + i * 10.0, black),
         for (var i = 0; i < after; i += 1) dabAt(bareFrom + i * 10.0, black),
       ]).map(redOf).toList();
+
+  test('🎯a stamp is a tenth of how thick the tip is: a flat mixing brush lays '
+      'whole stamps where a round one lays a share', () {
+    final mixer = BrushGroundColorMixer(
+      shape: const BrushShape(
+        mixesGroundColor: true,
+        paintAmount: 1,
+        colorStretch: 0.5,
+      ),
+    );
+    BrushDab laid(double roundness) => mixer.apply([
+      BrushDab(
+        center: CanvasPoint(x: 0, y: 0),
+        color: 0xFF000000,
+        size: 40,
+        opacity: 1,
+        flow: 1,
+        hardness: 1,
+        roundness: roundness,
+        tipShape: BrushTipShape.round,
+        pressure: 1,
+        sequence: 0,
+        pathStep: 0.8,
+      ),
+    ]).single;
+    expect(stampShareOf(laid(1)), closeTo(0.2, 0.001));
+    expect(stampShareOf(laid(0.2)), 1);
+    expect(stampShareOf(laid(0.4)), closeTo(0.5, 0.002));
+    // And no dab stands for more than one.
+    double stride(double roundness, {bool mixes = true}) =>
+        BrushDabInterpolator.of(
+          BrushShape(mixesGroundColor: mixes, roundness: roundness),
+        ).strideForBrushSize(40, 0.4);
+    expect(stride(0.2), closeTo(0.8, 1e-9));
+    expect(stride(1), closeTo(2, 1e-9));
+    expect(stride(0.2, mixes: false), closeTo(2, 1e-9));
+    // What it picks up is its share of that stamp as well.
+    expect(laid(0.2).mix!.pull, greaterThan(laid(1).mix!.pull));
+  });
 
   test('a brush that does not mix returns its dabs untouched', () {
     final mixer = BrushGroundColorMixer(shape: const BrushShape());

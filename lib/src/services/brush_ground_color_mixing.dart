@@ -100,9 +100,11 @@ class BrushGroundColorMixer {
     }
     return [
       for (final dab in dabs)
-        dab.copyWith(opens: _steps == 0, mix: _step(dab), mixes: true),
+        _stepped(dab.copyWith(opens: _steps == 0, mixes: true)),
     ];
   }
+
+  BrushDab _stepped(BrushDab dab) => dab.copyWith(mix: _step(dab));
 
   /// [dab]'s step of the stroke ([apply]).
   BrushDabMix _step(BrushDab dab) {
