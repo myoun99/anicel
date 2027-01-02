@@ -277,7 +277,9 @@ void main() {
 
       var seenChain = false;
       var seenNeither = false;
-      for (var height = 60.0; height <= valueLength + 140; height += 2) {
+      // As far as the lane that has one: the navigator's room is laid on a
+      // lane without it too, so that the names begin in one place (F-774).
+      for (var height = 60.0; height <= valueLength + 200; height += 2) {
         final shown = await shownAt(tester, height, on, navigator: false);
         expect(shown.navigator, isFalse, reason: 'at $height');
         if (shown.chain) {
