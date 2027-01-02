@@ -135,7 +135,6 @@ class _LayersFoldedLinesState extends State<LayersFoldedLines> {
     final layers = _session.layers;
     final attach = AttachStands.of(layers);
     return FoldedOverArtwork(
-      height: LayersFoldedLines.heightIn(context, widget.view),
       child: RailEyes.forLayers(
         layers,
         stack: layers,

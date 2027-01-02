@@ -86,11 +86,9 @@ const double collapsedRowOverlayOpacity = 0.7;
 class FoldedOverArtwork extends StatelessWidget {
   const FoldedOverArtwork({
     super.key,
-    required this.height,
     required this.child,
   });
 
-  final double height;
   final Widget child;
 
   // ★ONE translucency for the whole row (유저 확정 2026-08-14: 「반투명 =
@@ -117,7 +115,7 @@ class FoldedOverArtwork extends StatelessWidget {
     child: RepaintBoundary(
       child: Opacity(
         opacity: collapsedRowOverlayOpacity,
-        child: SizedBox(height: height, child: child),
+        child: child,
       ),
     ),
   );
@@ -400,69 +398,71 @@ class _CollapsedRowOverlayState extends State<CollapsedRowOverlay> {
     }
     final colorScheme = Theme.of(context).colorScheme;
     return FoldedOverArtwork(
-      height: widget.height,
-      // ★The rail window is CLAMPED to the room that exists. The stored
-      // width is the splitter's answer for a panel as wide as the region,
-      // and the collapsed row is laid over a region that can be pulled
-      // narrower than that — an inflexible 434 beside an `Expanded` then
-      // overflows by the difference rather than yielding, which is exactly
-      // what the region tests caught. Clamping keeps the rail model's own
-      // rule: the window never exceeds what there is to window.
-      child: LayoutBuilder(
-        builder: (context, constraints) => Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // ★THE RAIL MODEL, from the widget that owns it rather than
-            // rebuilt by hand: 「레일은 자기 자연 크기로 눕고, 스플리터는
-            // 그 위의 창을 정하고, 꼬리가 그냥 잘린다」.
-            //
-            // ⛔This was a `SizedBox(min(railWidth, maxWidth))` wrapping a
-            // `ClipRect` + `OverflowBox` — the same three jobs
-            // [LayerRailWindow] does, spelled out a second time. The copy
-            // could not answer the one question that mattered: a stored
-            // extent of null means NATURAL, and only the window widget
-            // knows that. `availableExtent` carries over the clamp the
-            // `min()` was doing, which is what keeps a narrowed region
-            // from overflowing — the open grid's own, so in a dock as
-            // narrow as a side's the frames keep their two cells here
-            // too (F-771).
-            LayerRailWindow(
-              axis: Axis.horizontal,
-              rail: widget.rail ?? (_ownedRail ??= LayerRailExtent()),
-              naturalExtent: widget.naturalRailWidth,
-              availableExtent: layerRailAvailableExtent(
-                constraints,
-                railAxis: Axis.horizontal,
-                scrollbarLaneExtent: timelineVerticalScrollbarWidth,
-              ),
-              child: _haloed(
-                context,
-                // A layer row is the REAL row, chromeless. A property
-                // lane is its name and its value, which is what the rail
-                // shows there — so the caller hands null instead.
-                widget.railChild ?? _rail(row, colorScheme),
-              ),
-            ),
-            Expanded(
-              child: ClipRect(
-                child: LayoutBuilder(
-                  builder: (context, frameConstraints) {
-                    _viewport = frameConstraints.maxWidth;
-                    return ValueListenableBuilder<double>(
-                      valueListenable:
-                          widget.frameAxisOffset ?? _axisAtItsStart,
-                      builder: (context, origin, _) => _frameHalf(
-                        context,
-                        row,
-                        viewport: frameConstraints.maxWidth,
-                        origin: origin,
-                      ),
-                    );
-                  },
+      child: SizedBox(
+        height: widget.height,
+        // ★The rail window is CLAMPED to the room that exists. The stored
+        // width is the splitter's answer for a panel as wide as the region,
+        // and the collapsed row is laid over a region that can be pulled
+        // narrower than that — an inflexible 434 beside an `Expanded` then
+        // overflows by the difference rather than yielding, which is exactly
+        // what the region tests caught. Clamping keeps the rail model's own
+        // rule: the window never exceeds what there is to window.
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ★THE RAIL MODEL, from the widget that owns it rather than
+              // rebuilt by hand: 「레일은 자기 자연 크기로 눕고, 스플리터는
+              // 그 위의 창을 정하고, 꼬리가 그냥 잘린다」.
+              //
+              // ⛔This was a `SizedBox(min(railWidth, maxWidth))` wrapping a
+              // `ClipRect` + `OverflowBox` — the same three jobs
+              // [LayerRailWindow] does, spelled out a second time. The copy
+              // could not answer the one question that mattered: a stored
+              // extent of null means NATURAL, and only the window widget
+              // knows that. `availableExtent` carries over the clamp the
+              // `min()` was doing, which is what keeps a narrowed region
+              // from overflowing — the open grid's own, so in a dock as
+              // narrow as a side's the frames keep their two cells here
+              // too (F-771).
+              LayerRailWindow(
+                axis: Axis.horizontal,
+                rail: widget.rail ?? (_ownedRail ??= LayerRailExtent()),
+                naturalExtent: widget.naturalRailWidth,
+                availableExtent: layerRailAvailableExtent(
+                  constraints,
+                  railAxis: Axis.horizontal,
+                  scrollbarLaneExtent: timelineVerticalScrollbarWidth,
+                ),
+                child: _haloed(
+                  context,
+                  // A layer row is the REAL row, chromeless. A property
+                  // lane is its name and its value, which is what the rail
+                  // shows there — so the caller hands null instead.
+                  widget.railChild ?? _rail(row, colorScheme),
                 ),
               ),
-            ),
-          ],
+              Expanded(
+                child: ClipRect(
+                  child: LayoutBuilder(
+                    builder: (context, frameConstraints) {
+                      _viewport = frameConstraints.maxWidth;
+                      return ValueListenableBuilder<double>(
+                        valueListenable:
+                            widget.frameAxisOffset ?? _axisAtItsStart,
+                        builder: (context, origin, _) => _frameHalf(
+                          context,
+                          row,
+                          viewport: frameConstraints.maxWidth,
+                          origin: origin,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
