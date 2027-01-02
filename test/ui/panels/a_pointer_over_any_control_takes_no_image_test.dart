@@ -25,6 +25,7 @@ import '../../helpers/app_faces.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/rail_group_button.dart';
+import '../../helpers/test_window.dart';
 import '../../helpers/until_the_brushes_land.dart';
 import '../../helpers/until_the_panel_pictures_land.dart';
 
@@ -101,8 +102,7 @@ void main() {
   /// The page with the app's own brushes, on temp files: under FLUTTER_TEST
   /// the library loads from nothing and is empty.
   Future<TestGesture> pumpPage(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(_size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, _size);
     final directory = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('presets'),
     ))!;

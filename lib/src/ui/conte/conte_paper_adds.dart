@@ -218,7 +218,7 @@ class _Plus extends StatelessWidget {
         child: Icon(
           editorActionIcon(EditorActionIds.cutNew),
           size: circle * 0.8,
-          color: ink,
+          color: AppColors.addGlyph(enabled: true),
         ),
       ),
     ),

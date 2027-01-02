@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 
 import '../../helpers/look_test_binding.dart';
+import '../../helpers/test_window.dart';
 
 /// WHAT STANDS APART OVER A LIVE LAYER IS KEPT APART in a still region's
 /// image: a scrollbar at a page's side, the band under it and the pill at its
@@ -151,8 +152,7 @@ void main() {
   testWidgets('a sheet\'s dock holds its page once: what stands around the '
       'page is a layer of its own size, and what shows nothing leaves no '
       'picture', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );
