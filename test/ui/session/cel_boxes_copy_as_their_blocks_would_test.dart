@@ -376,10 +376,9 @@ void main() {
     final room = t.rowOf(t.two).timeline.entries.last;
     standThere(room.key + room.value.length!);
     final was = shownIn(t.two);
-    // It asks first, as a band's does: the row holds a drawing of that name.
-    expect(s.clipboard.pasteLinkedFrameAtCurrentFrame(), isNotNull);
-    expect(shownIn(t.two), was);
-    s.clipboard.pasteLinkedFrameAtCurrentFrame(joinTakenNames: true);
+    // It asks nothing, as on the row's own: the drawing of that name there is
+    // the very one pasted.
+    expect(s.clipboard.pasteLinkedFrameAtCurrentFrame(), isNull);
     expect(shownIn(t.two), [...was, t.cel]);
     s.undo();
     s.pasteIndependentFrameAtCurrentFrame();

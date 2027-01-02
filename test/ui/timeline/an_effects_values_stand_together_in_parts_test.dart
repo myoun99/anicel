@@ -195,7 +195,9 @@ void main() {
   });
 
   for (final axis in Axis.values) {
-    testWidgets('its twirl stands a step in from its effect\'s '
+    // Its name alone stands in, behind a line (F-774). ↩️Its twirl went with
+    // it.
+    testWidgets('its twirl stands where its effect\'s does '
         '(${axis.name})', (tester) async {
       Future<double> twirlStart(PropertyLaneRow lane) async {
         await tester.pumpWidget(
@@ -226,7 +228,7 @@ void main() {
       }
 
       final [ofWhole, _, ofShape, ...] = rows();
-      expect(await twirlStart(ofShape) - await twirlStart(ofWhole), 16);
+      expect(await twirlStart(ofShape), await twirlStart(ofWhole));
     });
   }
 
