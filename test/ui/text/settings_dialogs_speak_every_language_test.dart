@@ -416,9 +416,7 @@ void main() {
   /// 「Inner Layer Up」 · 「Inner Layer Down」 — each answered in the other
   /// languages by id (`shortcutAction.inner-layer-*`), and five fewer that
   /// were never words: the names popups are told apart by
-  /// ([_aName] — 「brush-tip-picker-popup」), which no screen shows. ⚠️A
-  /// screen reader says them, as the window's way out (`barrierLabel`): one
-  /// word there is owed by `showAnchoredPopup`, and not one by each.
+  /// ([_aName] — 「brush-tip-picker-popup」), which no screen shows.
   const untranslatedElsewhere = 158;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {

@@ -1,4 +1,6 @@
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/ui/dialogs/dialog_verb.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/anchored_popup.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
@@ -113,6 +115,22 @@ Future<void> _pumpOpener(
 }
 
 void main() {
+  for (final language in [AppLanguage.ko, AppLanguage.ja, AppLanguage.en]) {
+    testWidgets('a screen reader says the way out of an anchored popup in the '
+        'app\'s words (${language.name})', (tester) async {
+      AppText.settings.value = AppLanguageSettings(programLanguage: language);
+      addTearDown(() => AppText.settings.value = const AppLanguageSettings());
+      await _pumpOpener(tester, _kinds['an anchored popup']!);
+      expect(_standing(), findsWidgets, reason: '⛔CONTROL');
+      expect(
+        tester
+            .widget<ModalBarrier>(find.byType(ModalBarrier).last)
+            .semanticsLabel,
+        AppText.strings.commonClose,
+      );
+    });
+  }
+
   for (final kind in _kinds.entries) {
     group(kind.key, () {
       for (final press in _presses.entries) {

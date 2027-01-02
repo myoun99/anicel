@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../text/app_strings.dart';
 import '../theme/app_theme.dart';
 import 'ellipsis_text.dart';
 import 'press_outside_closes.dart';
@@ -137,7 +138,9 @@ class AnchoredPopupHeader extends StatelessWidget {
 /// list. It lands right-aligned under the anchor, flipped above when there
 /// is no room below, clamped into the overlay either way
 /// ([_placeAnchoredPopup]). [passesBy] names the presses outside that are
-/// for what is under it instead.
+/// for what is under it instead. [label] is the name the code tells this
+/// popup by, and nobody hears it: a screen reader says the way out in the
+/// app's words.
 ///
 /// 🪦A second, PINNED kind stood here (`PinnedAnchoredPopup`), for the
 /// colour window: it stayed while you worked the canvas underneath, so a
@@ -172,7 +175,7 @@ Future<T?> showAnchoredPopup<T>(
   open?.add(popup);
   return showGeneralDialog<T>(
     context: anchorContext,
-    barrierLabel: label,
+    barrierLabel: AppText.strings.commonClose,
     // ↩️`false` from R27 #5 (2026-07-22) to F-450 (2026-10-23), and Escape
     // went with it: Flutter hands a route's Escape to this flag
     // (`_DismissModalAction`), and R27 #5 meant only the barrier's TAP. That
