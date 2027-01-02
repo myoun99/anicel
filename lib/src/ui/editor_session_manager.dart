@@ -1500,6 +1500,12 @@ class EditorSessionManager extends ChangeNotifier
   ///
   /// ⛔Not a cut switch and a seek one after the other: a seek asked while
   /// the switch waits is a move in the cut still stood in, and replaces it.
+  ///
+  /// 🗣️Under the pen it is no move, now or once the pen lifts (유저
+  /// 2027-01-02: 「서있는곳 옮기는거 막을지는 tvp확인해서 그거대로
+  /// 통일해줘」 — TVPaint drops what is pressed under a stroke). ↩️The cut
+  /// refused to open under it, but the move went on waiting for its picture:
+  /// one that came after the pen had lifted opened the cut by itself.
   @override
   void goToCut(
     CutId cutId,
@@ -1507,6 +1513,9 @@ class EditorSessionManager extends ChangeNotifier
     VoidCallback? stand,
     LayerId? onRow,
   }) {
+    if (strokeInFlight) {
+      return;
+    }
     standsWithItsPicture.moveTo(
       frame,
       () {
@@ -1578,7 +1587,12 @@ class EditorSessionManager extends ChangeNotifier
     standing.walkToRow(row, panel: panel);
   }
 
+  /// [Standing.selectLayer], by a hand — a sweep begun on another row's
+  /// lanes — which waits for the pen as [standOnRow] does.
   void selectLayer(LayerId layerId) {
+    if (strokeInFlight) {
+      return;
+    }
     historyManager.places.leave();
     standing.selectLayer(layerId);
   }

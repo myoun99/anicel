@@ -1161,8 +1161,13 @@ class Standing {
   /// The one door that stands on the storyboard WITHOUT [standOnRow] — the
   /// cells' press, which picks with [selectRow] and seeks the playback-aware
   /// way — runs its [stand] through here, so the timeline is seated after it
-  /// the way the verb seats it ([_seatTimelineOnStoryboardStand]).
+  /// the way the verb seats it ([_seatTimelineOnStoryboardStand]) — and
+  /// waits for the pen as the verb does: the [stand] refused, the seat after
+  /// it would still go to the row the storyboard stood on.
   void standInStoryboard(void Function() stand) {
+    if (_brushInputActive.value) {
+      return;
+    }
     final before = _selection.activeLayerId;
     // What the timeline's row shows at the frame gone to is on the way: the
     // seat may be on another.
@@ -1306,13 +1311,14 @@ class Standing {
   /// the cells press come through here. A track row additionally promotes
   /// that track's cut under the playhead (UI-R18 #6); a layer row has no
   /// landing verb of its own, because the drawing target is not this
-  /// selection's business.
+  /// selection's business. Under the pen it stays where it is, as every
+  /// stand does (`EditorSessionManager.standOnRow`).
   void selectRow(TimelineRowAddress row) {
+    if (_brushInputActive.value) {
+      return;
+    }
     switch (row) {
       case LayerRowAddress(:final layerId):
-        if (_brushInputActive.value) {
-          return;
-        }
         // The row lives on a track, so picking it picks that track too —
         // the rail's row selection and the track selection must not
         // disagree (the range drag that follows a press resolves its rows
