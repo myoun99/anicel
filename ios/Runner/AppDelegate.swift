@@ -128,7 +128,9 @@ import UniformTypeIdentifiers
         let home: String = documents.appendingPathComponent("Anicel").path
         result(home)
       case "appSupportPath":
-        result(AppSupportFolder.base()?.path)
+        guard let base = AppSupportFolder.base() else { return result(nil) }
+        let path: String = base.path
+        result(path)
       // The all-files-access pair is Android-only on the Dart side (it
       // short-circuits for every other platform), so no case here — the
       // macOS twin's stance: answering would be unreachable code

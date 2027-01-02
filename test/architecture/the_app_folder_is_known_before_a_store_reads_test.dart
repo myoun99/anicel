@@ -76,7 +76,8 @@ void main() {
 
     expect(
       RegExp(
-        r'case "appSupportPath":\s*result\(AppSupportFolder\.base\(\)\?\.path\)',
+        r'case "appSupportPath":\s*guard let base = AppSupportFolder\.base\(\)'
+        r'[^\n]*\s*let path: String = base\.path\s*result\(path\)',
       ).hasMatch(swift),
       isTrue,
       reason: 'iOS answers with another folder, or none',
