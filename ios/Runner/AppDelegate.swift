@@ -127,6 +127,8 @@ import UniformTypeIdentifiers
         ).first!
         let home: String = documents.appendingPathComponent("Anicel").path
         result(home)
+      case "appSupportPath":
+        result(AppSupportFolder.base()?.path)
       // The all-files-access pair is Android-only on the Dart side (it
       // short-circuits for every other platform), so no case here — the
       // macOS twin's stance: answering would be unreachable code
@@ -1483,5 +1485,64 @@ extension AnicelViewController: UIScribbleInteractionDelegate {
       if let field = fieldInHand(within: inner) { return field }
     }
     return nil
+  }
+}
+
+/// The folder the app's own files live in: its settings, its palettes and
+/// presets, the projects it opened last, and the rooms of its runs.
+///
+/// iOS starts an app with no `APPDATA`, `HOME` or `USERPROFILE`, so Dart's
+/// `appSupportFilePath` fell to the temporary folder, which iOS may empty
+/// while the app is shut (card ios-settings-live-in-the-temporary-folder,
+/// 2027-01-02) — what Android's `filesDir` answers there.
+enum AppSupportFolder {
+  /// Application Support, which iOS keeps — what 1.0.1 left in the temporary
+  /// folder moved into it first, once: where nothing of the app's stands yet.
+  ///
+  /// Nil where the folder is not to be had, or what stands in the temporary
+  /// one would not move: Dart falls to that one then, as it did, and the next
+  /// launch asks again. ⛔Answered all the same, the app would begin anew
+  /// beside the user's settings, and find a folder of its own there ever
+  /// after.
+  static func base() -> URL? {
+    let files = FileManager.default
+    guard
+      let support = try? files.url(
+        for: .applicationSupportDirectory, in: .userDomainMask,
+        appropriateFor: nil, create: true)
+    else { return nil }
+    return base(in: support, movingFrom: files.temporaryDirectory)
+  }
+
+  static func base(in support: URL, movingFrom temporary: URL) -> URL? {
+    let files = FileManager.default
+    let own = support.appendingPathComponent("anicel", isDirectory: true)
+    let before = temporary.appendingPathComponent("anicel", isDirectory: true)
+    if !files.fileExists(atPath: own.path),
+      files.fileExists(atPath: before.path)
+    {
+      do {
+        try files.moveItem(at: before, to: own)
+      } catch {
+        return nil
+      }
+    }
+    leaveOutOfBackups(["Sessions", "ShaderCache"], of: own)
+    return support
+  }
+
+  /// Marks the rooms [names] of [own] as no part of a backup: what a run
+  /// makes again or takes along into the project's file, and Apple asks that
+  /// a backup not carry. They are made first — a mark stands on a folder
+  /// that is there.
+  private static func leaveOutOfBackups(_ names: [String], of own: URL) {
+    for name in names {
+      var room = own.appendingPathComponent(name, isDirectory: true)
+      try? FileManager.default.createDirectory(
+        at: room, withIntermediateDirectories: true)
+      var left = URLResourceValues()
+      left.isExcludedFromBackup = true
+      try? room.setResourceValues(left)
+    }
   }
 }
