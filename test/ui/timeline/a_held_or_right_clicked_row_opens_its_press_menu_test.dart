@@ -746,6 +746,9 @@ void main() {
     expect(push.enabled, isTrue, reason: 'LIVENESS: there is a block to push');
     expect(push.label, pill.tooltip);
     expect(push.shortcuts, pill.shortcuts);
+    // The list runs past the window's foot, and is scrolled to.
+    await tester.ensureVisible(_menuRow('push-blocks-button'));
+    await tester.pumpAndSettle();
     await tester.tap(_menuRow('push-blocks-button'));
     await tester.pumpAndSettle();
 
