@@ -167,6 +167,51 @@ SplayTreeMap<int, TimelineExposure> timelineTakingBack(
   });
 }
 
+/// [own], the blocks of a row that tiles its cut, with [back] among them.
+///
+/// What a panel's start says is where the cut is divided: each keeps its
+/// own, and ends where the next begins — the one a block comes back into the
+/// middle of ends there, as it did before the move, which it had only grown
+/// to cover. Two of one start are the one case with a choice: the block come
+/// back has it, and the one it finds there follows it.
+///
+/// The one that follows stands past the other as far as the next division
+/// leaves it a frame, and moves that one only where there is none.
+SplayTreeMap<int, TimelineExposure> _dividedAgain(
+  List<TimelineDrawingBlock> own,
+  List<TimelineDrawingBlock> back,
+) {
+  final endOfTheOneBackAt = {
+    for (final block in back) block.startIndex: block.endIndexExclusive,
+  };
+  final blocks = [
+    for (final block in back) (order: (block.startIndex, 0), block: block),
+    for (final block in own) (order: (block.startIndex, 1), block: block),
+  ]..sort((a, b) {
+    final (atA, laterA) = a.order;
+    final (atB, laterB) = b.order;
+    return atA != atB ? atA.compareTo(atB) : laterA.compareTo(laterB);
+  });
+  final starts = [
+    for (final (order: (at, later), block: _) in blocks)
+      if (later == 0) at else endOfTheOneBackAt[at] ?? at,
+  ];
+  for (var i = starts.length - 2; i >= 0; i -= 1) {
+    starts[i] = math.min(starts[i], starts[i + 1] - 1);
+  }
+  for (var i = 0; i < starts.length; i += 1) {
+    final (order: (at, _), block: _) = blocks[i];
+    starts[i] = math.max(starts[i], i == 0 ? at : starts[i - 1] + 1);
+  }
+  return SplayTreeMap.of({
+    for (final (i, (order: _, :block)) in blocks.indexed)
+      if (i + 1 < blocks.length)
+        starts[i]: _noLongerThan(block, starts[i + 1] - starts[i])
+      else
+        starts[i]: block.entry,
+  });
+}
+
 /// [block]'s entry, cut to [frames] where it is longer.
 TimelineExposure _noLongerThan(TimelineDrawingBlock block, int frames) =>
     block.length <= frames
@@ -190,9 +235,9 @@ ConteFrames? tiledFramesOf(Layer layer, ConteFrames? conte) {
 }
 
 /// [timeline], [row]'s, taking [returned] back ([timelineTakingBack]), and
-/// every block inside the frames the row tiles ([tiledFramesOf]): one the
-/// push sends past the end of its cut comes in ([_keptBefore]). Null where
-/// the blocks are more than the frames there are.
+/// every block inside the frames the row tiles ([tiledFramesOf],
+/// [_takingBackBefore]). Null where the blocks are more than the frames
+/// there are.
 ///
 /// 🚨Only past the end: short of it a block comes back with its own length
 /// and the ones after it make way, on a row that tiles its cut as on any
@@ -236,7 +281,7 @@ SplayTreeMap<int, TimelineExposure>? rowTakingBack(
     ];
     final inside = back.isEmpty
         ? own
-        : _keptBefore(timelineTakingBack(own, back), (
+        : _takingBackBefore(own, back, (
             start: edges[cut],
             endExclusive: edges[cut + 1],
           ));
@@ -246,6 +291,26 @@ SplayTreeMap<int, TimelineExposure>? rowTakingBack(
     laid.addAll(inside);
   }
   return laid;
+}
+
+/// [own] taking [back] back as any row does, where that leaves every block
+/// starting in [tiled]; else each keeps to where it stood, the one in front
+/// cut short ([_dividedAgain]) — what stood at the cut's front stays there.
+SplayTreeMap<int, TimelineExposure>? _takingBackBefore(
+  Map<int, TimelineExposure> own,
+  List<TimelineDrawingBlock> back,
+  ConteFrames tiled,
+) {
+  final pushed = timelineTakingBack(own, back);
+  return _keptBefore(
+    pushed.keys.last < tiled.endExclusive
+        ? pushed
+        : _dividedAgain(
+            drawingBlocks(SplayTreeMap.of(own)),
+            [...back]..sort((a, b) => a.startIndex.compareTo(b.startIndex)),
+          ),
+    tiled,
+  );
 }
 
 /// [timeline], as a landing leaves [layer]'s, with every block inside the

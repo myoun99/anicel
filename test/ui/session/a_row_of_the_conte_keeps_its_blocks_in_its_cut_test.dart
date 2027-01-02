@@ -175,10 +175,10 @@ void main() {
         final session = open();
         final before = held(session);
         carry(session, cut, [1], onTheConte: onTheConte);
-        expectInItsCut(session, cut, before);
-        expect(held(session)['$cut-conte'], {
-          0: '$cut-conte0×4',
-          4: '$cut-low20×20',
+        expect(held(session), {
+          ...before,
+          '$cut-low': {0: '$cut-low0×4', 4: '$cut-conte4×20'},
+          '$cut-conte': {0: '$cut-conte0×4', 4: '$cut-low20×20'},
         });
         session.undo();
         expect(held(session), before);

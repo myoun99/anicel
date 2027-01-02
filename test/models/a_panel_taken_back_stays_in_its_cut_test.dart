@@ -153,7 +153,9 @@ void main() {
             }
             expect(
               [for (final cel in after.timeline.values) cel.frameId],
-              [for (final cel in was.timeline.values) cel.frameId],
+              unorderedEquals([
+                for (final cel in was.timeline.values) cel.frameId,
+              ]),
               reason: '$said: no panel lost',
             );
             expect(
@@ -267,6 +269,40 @@ void main() {
     )!;
     expect(shown(plan.sourceAfter), {0: 'conte0×5', 5: 'over4×3'});
   });
+
+  for (final (kind, left, said) in [
+    (
+      LayerKind.storyboard,
+      {0: 'over0×4', 4: 'conte4×20'},
+      'a row riding the conte keeps what stood in front there, cut short',
+    ),
+    (
+      LayerKind.animation,
+      {4: 'conte4×20', 24: 'over0×20'},
+      'a drawing row fills no cut, and has it make way past the end as ever',
+    ),
+  ]) {
+    // 🗣️a-trade-with-the-conte-brings-its-length-as-it-did-Q1 (유저
+    // 2027-01-02, a): 1.0.1's trade, and only where a block would go past
+    // the cut's end the one in front is shortened and stays in front.
+    test('🎯a trade that would push a block past the end: $said', () {
+      final plan = planDrawingRangeMove(
+        source: rowOf('over', kind, {0: 20, 20: 4}),
+        target: conteOf([4]),
+        rangeStartIndex: 20,
+        rangeEndIndexExclusive: 24,
+        frameDelta: 0,
+        sourceBank: CelBankLanes.unshared,
+        landing: const LandingSwapsThem(CelBankLanes.unshared),
+        conte: whole,
+      )!;
+      expect(shown(plan.sourceAfter), left);
+      expect(shown(written(plan.targetAfter!)), {
+        0: 'conte0×20',
+        20: 'over20×4',
+      });
+    });
+  }
 
   test('🚨a row riding it that holds no block yet takes them where they '
       'are, to the last frame of that conte', () {
