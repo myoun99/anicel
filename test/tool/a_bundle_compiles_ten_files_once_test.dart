@@ -316,6 +316,38 @@ void main() {
       );
     });
 
+    test('🆕a file is over when as many of its tests ended as it holds, and '
+        'not before', () {
+      final over = FilesOver();
+      String line(Map<String, Object?> event) => '${jsonEncode(event)}\n';
+      String holds(int file, int count) => line({
+        'type': 'group',
+        'group': {
+          'id': file * 100,
+          'suiteID': file,
+          'parentID': null,
+          'name': '',
+          'testCount': count,
+        },
+      });
+      String runs(int test, int file, {bool hidden = false}) =>
+          line({
+            'type': 'testStart',
+            'test': {'id': test, 'suiteID': file, 'name': 't'},
+          }) +
+          line({'type': 'testDone', 'testID': test, 'hidden': hidden});
+
+      expect(over.heard(holds(1, 2) + holds(2, 1) + runs(10, 1)), 0);
+      expect(over.heard(runs(11, 1, hidden: true)), 0, reason: 'a setUpAll');
+      expect(over.heard(runs(12, 1)), 1);
+      // The report is read as it grows: a line may come in two pieces.
+      final last = runs(20, 2);
+      final cut = last.length - 9;
+      expect(over.heard(last.substring(0, cut)), 1);
+      expect(over.heard(last.substring(cut)), 2);
+      expect(over.heard('no line of a report\n'), 2);
+    });
+
     test('of ten at most, dealt in turn from the longest, the files that '
         'cannot share left as they are', () {
       final files = [...named(23), 'test/own_test.dart'];

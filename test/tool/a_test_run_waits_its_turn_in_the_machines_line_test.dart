@@ -296,6 +296,16 @@ void main() {
       expect(decide('b', [runningAt('a', 3), waiting('b')]), 5);
     });
 
+    test('🆕but two places of one run keep nothing for each other: what one '
+        'holds no more, the other takes', () {
+      final [one, two, other] = [
+        ticketName(1, 77), ticketName(2, 77), ticketName(3, 78), //
+      ];
+      expect(decide(two, [runningAt(one, 1), waiting(two)]), 9);
+      expect(decide(two, [waiting(one), waiting(two)]), 5);
+      expect(decide(other, [runningAt(one, 1), waiting(other)]), 5);
+    });
+
     test('⛔a third waits while two hold the ten, and a run not in line '
         'takes nothing', () {
       expect(
@@ -1881,6 +1891,29 @@ void main() {
         room: () async => true,
       );
       expect(tickets(), isEmpty);
+    });
+
+    test('🚨a batch at its last files holds no more than they need, and the '
+        'rest is free to who waits', () async {
+      await standInLine(
+        'a run',
+        (turn) async {
+          expect(await turn.take(files: 40, work: 44000, longest: 90), 10);
+          final mine = tickets().single;
+          turn.keep(1);
+          final now = standingOf(line, mine);
+          expect((now.suites, now.files, now.longest), (1, 40, 90));
+          final other = turn.another();
+          expect(await other.take(files: 40, work: 44000), 9);
+          other
+            ..putDown()
+            ..stepOut();
+          turn.putDown();
+          expect(standingOf(line, mine).suites, isNull);
+        },
+        line: line,
+        room: () async => true,
+      );
     });
 
     test('🆕a place nobody wants any more stops waiting, and holds '

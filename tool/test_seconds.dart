@@ -479,6 +479,70 @@ int longestOf(Iterable<String> files, Map<String, int> known) =>
     }) ~/
     1000;
 
+/// How many of a batch's test files are over, as its report grows: one is
+/// when as many of its tests have ended as it said it holds.
+///
+/// 🚨A BATCH HOLDS NO MORE SUITES THAN IT HAS FILES LEFT (관제 2027-01-02):
+/// `flutter test` is told its suites once, and its last file runs alone on
+/// one of them. That morning a land's gate held ten for the twelve minutes
+/// its longest file took, and the line stood without them; the wide check's
+/// batches the same.
+/// ⚠️A file whose count never comes — it did not load — is not over: what
+/// cannot be told holds on.
+class FilesOver {
+  final _holds = <int, int>{};
+  final _ended = <int, int>{};
+  final _fileOf = <int, int>{};
+  var _rest = '';
+
+  /// The files that are over, with [text] — what the report grew by.
+  int heard(String text) {
+    final lines = (_rest + text).split('\n');
+    _rest = lines.removeLast();
+    for (final line in lines) {
+      // The three it reads, among every print of every test.
+      if (!line.contains('"type":"group"') &&
+          !line.contains('"type":"testStart"') &&
+          !line.contains('"type":"testDone"')) {
+        continue;
+      }
+      final Object? event;
+      try {
+        event = jsonDecode(line);
+      } on FormatException {
+        continue;
+      }
+      switch (event) {
+        case {
+          'type': 'group',
+          'group': {
+            'suiteID': final int file,
+            'parentID': null,
+            'testCount': final int count,
+          },
+        }:
+          _holds[file] = count;
+        case {
+          'type': 'testStart',
+          'test': {'id': final int test, 'suiteID': final int file},
+        }:
+          _fileOf[test] = file;
+        case {
+          'type': 'testDone',
+          'testID': final int test,
+          'hidden': false,
+        }:
+          if (_fileOf.remove(test) case final file?) {
+            _ended[file] = (_ended[file] ?? 0) + 1;
+          }
+      }
+    }
+    return _holds.entries
+        .where((held) => (_ended[held.key] ?? 0) >= held.value)
+        .length;
+  }
+}
+
 /// [files] cut into batches of about [work] machine-seconds each — the
 /// nearest whole number of them, so a batch holds two thirds of it to one
 /// and a half — every batch longest first, and none past [fits] (the

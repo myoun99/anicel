@@ -1586,6 +1586,7 @@ Future<int> _runTests(
             concurrency: suites,
             report: report.path,
             kind: kind,
+            keep: (checkout == null ? turn : twinTurn!).keep,
             checkout: checkout,
           );
           final ends = result.ranTests
@@ -2433,6 +2434,7 @@ Future<_BatchResult> _flutterTest(
   required int? concurrency,
   required String report,
   required BatchKind kind,
+  required void Function(int suites) keep,
   String? checkout,
 }) async {
   final temp = RunTemp.take(where: checkout);
@@ -2443,6 +2445,7 @@ Future<_BatchResult> _flutterTest(
       concurrency: concurrency,
       report: report,
       kind: kind,
+      keep: keep,
       checkout: checkout,
     );
   } finally {
@@ -2456,6 +2459,7 @@ Future<_BatchResult> _flutterTestIn(
   required int? concurrency,
   required String report,
   required BatchKind kind,
+  required void Function(int suites) keep,
   String? checkout,
 }) async {
   final launch = _launch;
@@ -2497,6 +2501,17 @@ Future<_BatchResult> _flutterTestIn(
     final cut = cutTree(process.pid);
     _report(cutSaid(cut, await stillStanding(cut)));
   });
+  final over = FilesOver();
+  var read = 0;
+  var held = concurrency;
+  final tail = Timer.periodic(kLookForFilesOver, (_) {
+    if (held == null) return;
+    final grown = _textFrom(report, read);
+    read += grown.length;
+    final left =
+        files.length - over.heard(utf8.decode(grown, allowMalformed: true));
+    if (left < held! && left > 0) keep(held = left);
+  });
   final memory = MemoryWatch(process.pid);
   final cpu = CpuWatch(process.pid);
   final pumped = <Future<void>>[
@@ -2521,6 +2536,7 @@ Future<_BatchResult> _flutterTestIn(
   ];
   final code = await process.exitCode;
   look.cancel();
+  tail.cancel();
   memory.stop();
   final spent = cpu.stop();
   await Future.wait(pumped);
@@ -2550,6 +2566,25 @@ Future<_BatchResult> _flutterTestIn(
     stoodIdle: stoodIdle,
     ends: ended,
   );
+}
+
+/// How often a batch is asked how many of its files are over.
+const kLookForFilesOver = Duration(seconds: 5);
+
+/// What the report at [path] holds past its first [from] bytes; nothing when
+/// it cannot be read.
+List<int> _textFrom(String path, int from) {
+  try {
+    final file = File(path).openSync();
+    try {
+      file.setPositionSync(from);
+      return file.readSync(math.max(0, file.lengthSync() - from));
+    } finally {
+      file.closeSync();
+    }
+  } on FileSystemException {
+    return const [];
+  }
 }
 
 /// What the batch's report at [path] says so far; nothing when it cannot

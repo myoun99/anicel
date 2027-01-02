@@ -328,13 +328,23 @@ int _wants(
   final others = _besideOf(
     standing,
     line,
-  ).fold<int>(0, (n, o) => n + _shareOf(o, line, machine));
+  ).fold<int>(0, (n, o) {
+    final its = _shareOf(o, line, machine);
+    // What another run does not hold yet is kept for its next batch; the
+    // other place of this one ([Turn.another]) takes what this leaves.
+    return n + (_ofOneRun(standing, o) ? math.min(its, o.suites ?? its) : its);
+  });
   final share = math.max(
     _shareOf(standing, line, machine),
     _sideOf(standing, line, machine) - others,
   );
   return [share, ?asked, ?_mostOf(standing)].reduce(math.min);
 }
+
+/// Whether [a] and [b] are two places of one run: the process their tickets
+/// are named by ([ticketName]).
+bool _ofOneRun(Standing a, Standing b) =>
+    a.name.contains('-') && a.name.split('-').last == b.name.split('-').last;
 
 /// The other runs of [standing]'s side of the [line] ([_sideOf]).
 Iterable<Standing> _besideOf(Standing standing, List<Standing> line) => line
@@ -1426,6 +1436,7 @@ class Ticket {
   final File file;
   final RandomAccessFile _lock;
   final Map<String, Object> _about;
+  Map<String, Object?> _told = const {};
 
   String get name => file.uri.pathSegments.last;
 
@@ -1433,6 +1444,7 @@ class Ticket {
   /// read on Windows while it is held, so who, what, how many suites and
   /// how many files go in a file beside it.
   void _tell(Map<String, Object?> now) {
+    _told = now;
     try {
       File('${file.path}.json').writeAsStringSync(jsonEncode({..._about, ...now}));
     } on FileSystemException {
@@ -1460,6 +1472,9 @@ class Ticket {
     'work': work,
     'longest': longest,
   });
+
+  /// Holds [suites] now, of what it said it runs.
+  void holds(int suites) => _tell({..._told, 'suites': suites});
 
   void giveBack() {
     try {
@@ -1761,6 +1776,14 @@ class Turn {
   void putDown() {
     _ticket?.waiting(null);
     _note?.waiting(null);
+    _noteUsage();
+  }
+
+  /// Holds [suites] from now on, fewer than it took: the batch has no more
+  /// files left than that ([FilesOver]).
+  void keep(int suites) {
+    _ticket?.holds(suites);
+    _note?.holds(suites);
     _noteUsage();
   }
 
