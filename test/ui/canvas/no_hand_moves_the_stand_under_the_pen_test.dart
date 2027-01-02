@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart' show IterableExtension;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -300,17 +301,31 @@ void main() {
         ),
   };
 
+  Future<void> settle(
+    WidgetTester tester,
+    EditorSessionManager session,
+  ) async {
+    await pumpFrames(tester);
+    await theMoveLands(tester, session);
+  }
+
+  /// The last stand asked for pictures too: a lay's screen is freed once the
+  /// lay ends, and the test after it.
+  Future<void> theLastLayEnds(
+    WidgetTester tester,
+    EditorSessionManager session,
+  ) async {
+    await theMoveLands(tester, session);
+    final pictures = session.playbackRig.framePictures.store;
+    expect(await settleAsync(tester, () => !pictures.debugIsLaying), isTrue);
+  }
+
   // One app, and one line drawn with every hand tried under it: an app and a
   // line for each took the file ten minutes.
   testWidgets('🎯no hand moves the stand under the pen, nor once it is up', (
     tester,
   ) async {
     final session = await pumpApp(tester);
-
-    Future<void> settle() async {
-      await pumpFrames(tester);
-      await theMoveLands(tester, session);
-    }
 
     /// The ink of one line, with [midway] done while its pen is down.
     Future<int> line([Future<void> Function()? midway]) async {
@@ -326,7 +341,7 @@ void main() {
       await pen.moveBy(const Offset(24, 12));
       await tester.pump();
       await pen.up();
-      await settle();
+      await settle(tester, session);
       return inkOf(session);
     }
 
@@ -351,7 +366,7 @@ void main() {
     final whole = await line();
     expect(whole, greaterThan(0), reason: '⛔CONTROL');
     session.undo();
-    await settle();
+    await settle(tester, session);
     expect(inkOf(session), 0, reason: '⛔CONTROL: taken back');
 
     session.playbackRig.framePictures.store.letGoUnpinnedWhere((_) => true);
@@ -367,22 +382,25 @@ void main() {
     expect(standOf(session), stood, reason: 'nor once the pen is up');
     expect(session.historyManager.undoCount, steps + 1);
     expect(drawn, whole, reason: 'the line, whole');
-
-    for (final MapEntry(key: named, value: hand) in hands.entries) {
-      await hand(tester, session);
-      await settle();
-      expect(
-        standOf(session),
-        isNot(stood),
-        reason: '⛔CONTROL: $named, the pen up',
-      );
-      await standInTheMiddle(tester, session);
-      expect(standOf(session), stood, reason: '⛔premise after $named');
-    }
-    // The last stand asked for pictures too: a lay's screen is freed once the
-    // lay ends, and the test after it.
-    await theMoveLands(tester, session);
-    final pictures = session.playbackRig.framePictures.store;
-    expect(await settleAsync(tester, () => !pictures.debugIsLaying), isTrue);
+    await theLastLayEnds(tester, session);
   });
+
+  // A few hands to a test: all of them in one outlived its ten minutes beside
+  // a full line.
+  for (final some in hands.entries.slices(5)) {
+    testWidgets('⛔CONTROL: with the pen up, ${some.map((it) => it.key).join(
+      ', ',
+    )}: each moves the stand', (tester) async {
+      final session = await pumpApp(tester);
+      final stood = standOf(session);
+      for (final MapEntry(key: named, value: hand) in some) {
+        await hand(tester, session);
+        await settle(tester, session);
+        expect(standOf(session), isNot(stood), reason: named);
+        await standInTheMiddle(tester, session);
+        expect(standOf(session), stood, reason: '⛔premise after $named');
+      }
+      await theLastLayEnds(tester, session);
+    });
+  }
 }
