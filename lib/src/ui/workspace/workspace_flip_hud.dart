@@ -31,6 +31,16 @@ class _WorkspaceFlipHud {
     _state.widget.flipHud?.framesRunVertically = vertical;
   }
 
+  /// Has the flip HUD read [session] again wherever its playhead comes to
+  /// stand ([FlipHudController.refresh]) — and no more, once [unfollow]ed.
+  void follow(EditorSessionManager session) =>
+      session.playheadCursors.trackFrame.addListener(_landed);
+
+  void unfollow(EditorSessionManager session) =>
+      session.playheadCursors.trackFrame.removeListener(_landed);
+
+  void _landed() => _state.widget.flipHud?.refresh();
+
   /// What the flip HUD draws: the rows the panel being worked in is
   /// DISPLAYING, in its order, filtered and folded exactly as they are on
   /// screen.

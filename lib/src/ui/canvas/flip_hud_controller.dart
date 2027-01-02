@@ -238,8 +238,15 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
 
   /// A step has LANDED (or the modifier changed). Re-reads the session and
   /// ticks if the picture under the cursor is a different one.
+  ///
+  /// 🚨TOLD WHEN THE STEP LANDS, NOT WHEN IT IS ASKED: a canvas goes to a
+  /// frame with its picture, so a step may land frames after the hand asked
+  /// — the fingers lifted by then, and the window held up to read what they
+  /// landed on ([holdAfterRelease]). ↩️Read as it was asked, the window stood
+  /// on the frame before till the next step (card
+  /// the-flip-hud-shows-one-step-before, 2027-01-02).
   void refresh({bool? fine}) {
-    final live = _axis;
+    final live = _axis ?? (_visible ? _displayAxis : null);
     if (live == null) {
       return;
     }
@@ -249,7 +256,7 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
     _snapshot = _snapshotOf?.call(live) ?? FlipHudSnapshot.empty;
     _visible = !_snapshot.isEmpty;
     if (_visible) {
-      _displayAxis = _axis;
+      _displayAxis = live;
     }
     // Only a LANDING re-times the slide. A modifier change re-renders
     // without moving the cursor, and letting that reset the interval
@@ -279,7 +286,6 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
     }
     final wentNoWay = _axis == FlipHudAxis.either;
     _axis = null;
-    _lastContentKey = null;
     if (!_visible || wentNoWay) {
       _visible = false;
       _displayAxis = null;

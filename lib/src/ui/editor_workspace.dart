@@ -1708,6 +1708,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // The axis belongs to the panel being worked in, and a claim moves that
     // panel without a session notify.
     session.workingPanelListenable.addListener(_flipHud.syncFlipAxis);
+    _flipHud.follow(session);
     // The viewers follow the PROJECT: seed them from it now, and again
     // whenever a different one is opened under us.
     _viewersSeededFrom = null;
@@ -1890,6 +1891,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _views.unbindSession(session);
     _foldedStoryboard.unbindSession();
     session.workingPanelListenable.removeListener(_flipHud.syncFlipAxis);
+    _flipHud.unfollow(session);
     session.removeListener(_syncViewersWithProject);
     session.removeListener(_followProjectFonts);
   }

@@ -884,8 +884,10 @@ class _CanvasViewportGestureLayerState
       // (`sheetMove`) — the keys read it too.
       widget.onInvokeAction?.call(sheetMoveActionId(read, fine: fine));
     }
-    // The action has LANDED by now (the funnel is synchronous), so the
-    // HUD reads where the session actually went rather than guessing.
+    // What lands as it is asked — another row, a layer of the cel, a frame
+    // whose picture is there — has by now, and the HUD reads where the
+    // session went rather than guessing. A frame whose picture is to be made
+    // tells it as it lands (`_WorkspaceFlipHud.follow`).
     widget.flipHud?.refresh(fine: _flipModifierActive);
   }
 

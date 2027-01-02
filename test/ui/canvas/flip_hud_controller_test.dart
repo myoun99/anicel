@@ -356,6 +356,51 @@ void main() {
       expect(controller.anchor, isNull);
     });
 
+    testWidgets('what lands after the lift is read while the window is held, '
+        'and ticks by the one rule', (tester) async {
+      var frame = 2;
+      var ticks = 0;
+      final controller =
+          FlipHudController(
+            hapticTick: () => ticks += 1,
+            hapticsEnabled: () => true,
+          )..bind(
+            _testOwner,
+            (_) => FlipHudSnapshot(
+              rows: const [rowA],
+              rowIndex: 0,
+              frameIndex: frame,
+              frameCount: 15,
+            ),
+          );
+      addTearDown(controller.dispose);
+      controller.begin(
+        axis: FlipHudAxis.frame,
+        anchor: Offset.zero,
+        fine: false,
+      );
+      controller.end();
+
+      frame = 3; // the same block's hold
+      controller.refresh();
+      expect(controller.snapshot.frameIndex, 3);
+      expect(controller.displayAxis, FlipHudAxis.frame);
+      expect(ticks, 0, reason: 'the same picture');
+      frame = 5; // onto block '2'
+      controller.refresh();
+      expect(controller.snapshot.frameIndex, 5);
+      expect(ticks, 1);
+
+      await tester.pump(FlipHudController.holdAfterRelease);
+      expect(controller.visible, isFalse, reason: 'it goes as it went');
+      frame = 10;
+      controller.refresh();
+      expect(controller.visible, isFalse, reason: 'and nothing calls it back');
+      expect(ticks, 1);
+      await tester.pump(FlipHudController.fadeOut);
+      expect(controller.displayAxis, isNull);
+    });
+
     testWidgets('a cut with nothing in it never shows the window', (
       tester,
     ) async {
